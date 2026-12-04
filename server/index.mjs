@@ -207,6 +207,7 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
   ];
 
   let status = decision.verdict;
+  const finalChecks = [...decision.checks];
   if (decision.verdict === VERDICT.ALLOW) {
     if (pi.mode === 'sandbox') {
       pi.simulatePayment({ paymentId, amount: intent.amountPi, payee: intent.payee, invoiceId: invoice.id });
@@ -222,6 +223,14 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
       });
     } catch (err) {
       status = VERDICT.UNKNOWN;
+      // The policy said yes but the platform never confirmed. An UNKNOWN receipt
+      // must carry a failing check, otherwise its own verdict is incoherent.
+      finalChecks.push({
+        id: 'approval',
+        label: 'Platform accepted the approval',
+        pass: false,
+        detail: 'approval transport failed — nothing is authorised',
+      });
       steps.push({ kind: 'approval_error', at: new Date().toISOString(), payload: { message: String(err.message || err) } });
     }
   } else {
@@ -249,7 +258,7 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
   const receipt = buildReceipt({
     subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
     steps,
-    checks: decision.checks,
+    checks: finalChecks,
     verdict: finalVerdict,
     reason:
       finalVerdict === VERDICT.ALLOW
@@ -262,7 +271,7 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     key: receiptKey(),
   });
   storeReceipt(receipt, { kind: 'authorization', status });
-  return { decision: { ...decision, verdict: finalVerdict }, receipt, steps };
+  return { decision: { ...decision, verdict: finalVerdict, checks: finalChecks }, receipt, steps };
 }
 
 async function completePayment({ intent, invoice, paymentId, session }) {
@@ -276,6 +285,31 @@ async function completePayment({ intent, invoice, paymentId, session }) {
   ];
 
   const prior = db().payments.find((p) => p.id === paymentId);
+
+  // A payment this server refused at authorization must never be settled later by
+  // a stray completion call. The refusal is final: no funds were authorised, so
+  // there is no execution to verify.
+  const refused = db().payments.find(
+    (p) => p.id === paymentId && (p.verdict === VERDICT.BLOCK || p.status === VERDICT.BLOCK)
+  );
+  if (refused) {
+    const reason = 'this payment was refused at authorization — completion is not available';
+    const receipt = buildReceipt({
+      subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
+      steps: [
+        ...baseSteps,
+        { kind: 'refusal', at: new Date().toISOString(), payload: { blocking: 'authorization', reason, completed: false, fundsOutcome: 'none' } },
+      ],
+      checks: [{ id: 'authorization', label: 'Authorization was granted before completion', pass: false, detail: reason }],
+      verdict: VERDICT.BLOCK,
+      reason,
+      network: pi.network,
+      mode: pi.mode,
+      key: receiptKey(),
+    });
+    storeReceipt(receipt, { kind: 'execution', status: VERDICT.BLOCK });
+    return { decision: { verdict: VERDICT.BLOCK, checks: receipt.checks, reason }, receipt, observed: null };
+  }
 
   // Completion may never be the first call for a payment: without a server-side
   // authorization record we cannot claim the amount was ever agreed to.
@@ -767,7 +801,16 @@ route('GET', '/api/me', async (req, res, ctx) =>
 
 route('GET', '/api/invoices', async (req, res) =>
   json(res, 200, {
-    invoices: openInvoices().map((i) => ({ id: i.id, label: i.label, memo: i.memo, amountPi: i.amountPi, kind: i.kind })),
+    // `settled` lets the checkout retire a paid invoice instead of walking the
+    // Pioneer into a duplicate-payment BLOCK.
+    invoices: openInvoices().map((i) => ({
+      id: i.id,
+      label: i.label,
+      memo: i.memo,
+      amountPi: i.amountPi,
+      kind: i.kind,
+      settled: settledInvoiceIds().includes(i.id),
+    })),
   })
 );
 
@@ -903,8 +946,8 @@ route('GET', '/api/receipts/:id', async (req, res, ctx) => {
   json(res, 200, { receipt });
 });
 
-route('POST', '/api/verify/receipt', async (req, res) => {
-  const body = req.body || {};
+route('POST', '/api/verify/receipt', async (req, res, ctx) => {
+  const body = ctx.body || {};
   // Accept either { receipt: {...} }, a bare receipt object, or { receiptId }.
   let receipt = body.receipt || (Array.isArray(body.steps) ? body : null);
   // Only fall back to storage when no receipt body was supplied — otherwise a
@@ -1019,8 +1062,10 @@ async function serveStatic(req, res, pathname) {
   }
   const rel = pathname === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
   const target = path.join(PUBLIC_DIR, rel);
-  if (!target.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403).end('forbidden');
+  // A plain startsWith() would accept a sibling directory whose name merely
+  // begins with "public". Containment needs the separator.
+  if (target !== PUBLIC_DIR && !target.startsWith(PUBLIC_DIR + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('forbidden');
     return;
   }
   try {
@@ -1029,6 +1074,13 @@ async function serveStatic(req, res, pathname) {
       'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
+      // Everything this app needs is same-origin. Two pages carry an inline module
+      // script, which is why script-src keeps 'unsafe-inline'; even so, a script
+      // tag pointing at another host can no longer load or exfiltrate.
+      'Content-Security-Policy':
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
     });
     res.end(data);
   } catch {

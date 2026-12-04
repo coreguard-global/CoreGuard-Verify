@@ -17,7 +17,7 @@ npm start                      # terminal 1
 node -e "fetch('http://127.0.0.1:3000/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accessToken:'sandbox.pioneer_demo'})}).then(r=>r.headers.get('set-cookie')).then(async c=>{const ck=c.split(';')[0];const i=await (await fetch('http://127.0.0.1:3000/api/intents',{method:'POST',headers:{'content-type':'application/json',cookie:ck},body:JSON.stringify({invoiceId:'inv_checkout_50'})})).json();const p=i.intent.id;const pid='pi_pay_demo_1';await fetch('http://127.0.0.1:3000/api/payments/authorize',{method:'POST',headers:{'content-type':'application/json',cookie:ck},body:JSON.stringify({intentId:p,paymentId:pid})});await fetch('http://127.0.0.1:3000/api/payments/complete',{method:'POST',headers:{'content-type':'application/json',cookie:ck},body:JSON.stringify({intentId:p,paymentId:pid})});console.log('seeded')})"
 
 # 3. prove the build before you record
-npm run verify                 # must print "70 checks passed, 0 failed"
+npm run verify                 # must print "74 checks passed, 0 failed"
 ```
 
 Note: the replay button only appears after a payment has run, and it exists in the sandbox lane so a

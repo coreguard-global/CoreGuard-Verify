@@ -1,5 +1,6 @@
 // Evidence receipts: a tamper-evident record of everything that happened to one
-// payment, sealed with HMAC-SHA256.
+// payment, sealed with Ed25519 (verifiable with the published public key) plus an
+// internal HMAC-SHA256 as a second seal.
 //
 // Design rules that matter for the demo:
 //  - The chain is computed from the steps themselves, so editing any step breaks
@@ -7,7 +8,8 @@
 //  - The verdict is sealed together with the chain, so you cannot flip a BLOCK
 //    into an ALLOW and keep a valid stamp.
 //  - Verification never needs CoreGuard internals: canonical JSON + sha256 +
-//    HMAC is reproducible by any third party holding the public key material.
+//    an Ed25519 signature is reproducible by any third party holding nothing but
+//    the published public key.
 
 import { createHash, createHmac, createPublicKey, sign, timingSafeEqual, verify } from 'node:crypto';
 
@@ -162,15 +164,19 @@ export function verifyReceipt(receipt, { hmacKey, issuerPublicKey } = {}) {
 
   out.checks.push({ id: 'seal', label: 'Issuer seal valid', pass: sealedOk, detail: sealDetail });
 
+  // A verdict has to be earned by the checks it carries: ALLOW with a failing
+  // check is a lie, and so is BLOCK or UNKNOWN with nothing failing.
   const failed = (receipt.checks || []).filter((c) => !c.pass);
-  const coherent = receipt.verdict === 'ALLOW' ? failed.length === 0 : true;
+  const coherent = receipt.verdict === 'ALLOW' ? failed.length === 0 : failed.length > 0;
   out.checks.push({
     id: 'coherence',
     label: 'Verdict matches evidence',
     pass: coherent,
     detail: coherent
       ? `${receipt.verdict} is consistent with ${(receipt.checks || []).length} checks`
-      : 'ALLOW claimed while a check failed',
+      : receipt.verdict === 'ALLOW'
+        ? 'ALLOW claimed while a check failed'
+        : `${receipt.verdict} claimed while every check passed`,
   });
 
   const stepSeqOk = receipt.steps.length > 0 && receipt.steps.every((s, i) => s.seq === i + 1);

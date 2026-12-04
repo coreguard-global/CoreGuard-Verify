@@ -127,13 +127,28 @@ const main = async () => {
   await req('/api/payments/complete', { method: 'POST', cookie: alice.cookie, body: { intentId: firstIntent.id, paymentId: firstPay } });
 
   const intentB = (await req('/api/intents', { method: 'POST', cookie: alice.cookie, body: { invoiceId: dupeInvoice.id } })).json?.intent;
+  const dupePaymentId = 'pi_pay_dupe_' + Date.now();
   const dupe = await req('/api/payments/authorize', {
     method: 'POST',
     cookie: alice.cookie,
-    body: { intentId: intentB.id, paymentId: 'pi_pay_dupe_' + Date.now() },
+    body: { intentId: intentB.id, paymentId: dupePaymentId },
   });
   ok('a settled invoice cannot be paid twice', dupe.json?.verdict === 'BLOCK', JSON.stringify(dupe.json?.verdict));
   ok('and the reason names the settled invoice', /already settled/i.test(dupe.json?.reason || ''), dupe.json?.reason);
+
+  // The refusal is final: a later completion call must not revive a payment whose
+  // authorization was denied, otherwise "refused before funds move" is a promise
+  // the code does not keep.
+  const lateComplete = await req('/api/payments/complete', {
+    method: 'POST',
+    cookie: alice.cookie,
+    body: { intentId: intentB.id, paymentId: dupePaymentId },
+  });
+  ok('a refused authorization cannot be completed later', lateComplete.json?.verdict === 'BLOCK', JSON.stringify(lateComplete.json?.verdict));
+  ok('and it says completion is unavailable', /refused at authorization/i.test(lateComplete.json?.reason || ''), lateComplete.json?.reason);
+  ok('the refusal receipt carries a failing check', lateComplete.json?.receipt?.checks?.some((c) => !c.pass) === true);
+  const lateSealed = await req('/api/verify/receipt', { method: 'POST', body: { receipt: lateComplete.json?.receipt } });
+  ok('and that refusal receipt still verifies VALID', lateSealed.json?.status === 'VALID', JSON.stringify(lateSealed.json?.status));
 
   section('Ownership and ordering');
   const bob = await signIn('bob');

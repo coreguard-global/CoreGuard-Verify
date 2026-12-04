@@ -41,7 +41,7 @@
             <h3>1 · Identity</h3>
             <span class="pill pill-neutral" id="auth-pill">not signed in</span>
           </div>
-          <p class="small muted">A Pi access token is verified server-side against <code>GET /v2/me</code>. Only your app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.</p>
+          <p class="small muted" id="auth-copy">The server decides who you are. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.</p>
           <div class="flex flex-wrap mt-14">
             <button class="btn btn-primary" id="btn-signin">Sign in with Pi</button>
             <button class="btn btn-ghost btn-sm hidden" id="btn-signout">Sign out</button>

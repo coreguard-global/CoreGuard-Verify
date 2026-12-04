@@ -31,12 +31,16 @@ $('#btn-check-json').addEventListener('click', () => {
 });
 
 $('#btn-sample').addEventListener('click', async () => {
-  const { receipts } = await api('/api/receipts');
-  if (!receipts.length) return toast('No receipts yet — run a payment or an attack', 'error');
-  const { receipt } = await api(`/api/receipts/${encodeURIComponent(receipts[0].receiptId)}`);
-  el.json.value = JSON.stringify(receipt, null, 2);
-  el.id.value = receipt.receiptId;
-  toast('Latest receipt loaded', 'ok');
+  try {
+    const { receipts } = await api('/api/receipts');
+    if (!receipts.length) return toast('No receipts yet — run a payment or an attack', 'error');
+    const { receipt } = await api(`/api/receipts/${encodeURIComponent(receipts[0].receiptId)}`);
+    el.json.value = JSON.stringify(receipt, null, 2);
+    el.id.value = receipt.receiptId;
+    toast('Latest receipt loaded', 'ok');
+  } catch (err) {
+    toast(err.message || 'Could not load a receipt', 'error');
+  }
 });
 
 async function check(payload) {

@@ -7,6 +7,15 @@ const cfg = await bootChrome();
 
 const state = { user: null, invoices: [], selected: null, intent: null, paymentId: null, receipt: null, cfg };
 
+// The Identity copy must match the lane: in sandbox no Pi token was verified.
+const authCopy = $('#auth-copy');
+if (authCopy) {
+  authCopy.innerHTML =
+    cfg?.mode === 'live'
+      ? 'A Pi access token is verified server-side against <code>GET /v2/me</code>. Only your app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.'
+      : 'Sandbox lane: a local identity stands in for a Pi access token, so nothing is sent to Pi and nothing is verified against it. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.';
+}
+
 const el = {
   authCard: $('#auth-card'),
   authPill: $('#auth-pill'),
@@ -92,14 +101,18 @@ async function resume(paymentId) {
 
 function setUser(user) {
   state.user = user;
-  el.authPill.textContent = user ? `verified · ${user.username}` : 'not signed in';
-  el.authPill.className = `pill ${user ? 'pill-allow' : 'pill-neutral'}`;
+  // In sandbox nothing was verified against Pi, so the page must not imply it was.
+  const live = state.cfg?.mode === 'live';
+  el.authPill.textContent = user ? `${live ? 'verified' : 'sandbox'} · ${user.username}` : 'not signed in';
+  el.authPill.className = `pill ${user ? (live ? 'pill-allow' : 'pill-unknown') : 'pill-neutral'}`;
   el.btnSignin.classList.toggle('hidden', !!user);
   el.btnSignout.classList.toggle('hidden', !user);
   el.payCard.classList.toggle('hidden', !user);
   el.flowCard.classList.toggle('hidden', !user);
   el.authNote.textContent = user
-    ? `uid ${user.uid} · verified against the Platform API · session only`
+    ? live
+      ? `uid ${user.uid} · verified against the Platform API · session only`
+      : `uid ${user.uid} · sandbox identity — no Pi credentials configured, no token was verified`
     : 'No password, no seed phrase, no wallet key ever reaches this app.';
   if (user) loadInvoices();
 }
@@ -111,20 +124,36 @@ async function loadInvoices() {
   state.invoices = invoices;
   el.invoiceList.innerHTML = invoices
     .map(
-      (i) => `<button class="invoice" data-id="${esc(i.id)}">
+      (i) => `<button class="invoice" data-id="${esc(i.id)}"${i.settled ? ' disabled aria-disabled="true"' : ''}>
         <span class="amount">${fmtPi(i.amountPi).replace(' Pi', '')}<small> Pi</small></span>
-        <span class="meta"><span class="t">${esc(i.label)}</span><span class="s">${esc(i.id)}</span></span>
+        <span class="meta"><span class="t">${esc(i.label)}</span><span class="s">${esc(i.id)}${i.settled ? ' · already settled' : ''}</span></span>
       </button>`
     )
     .join('');
   el.invoiceList.querySelectorAll('.invoice').forEach((btn) => {
     btn.addEventListener('click', () => selectInvoice(btn.dataset.id));
   });
-  selectInvoice(invoices[0]?.id || null);
+  // Selecting a settled invoice would only walk the Pioneer into a BLOCK.
+  const open = invoices.find((i) => !i.settled);
+  selectInvoice(open?.id || null);
+}
+
+function markInvoiceSettled(invoiceId) {
+  const row = el.invoiceList.querySelector(`.invoice[data-id="${CSS.escape(String(invoiceId || ''))}"]`);
+  if (row) {
+    row.disabled = true;
+    row.setAttribute('aria-disabled', 'true');
+    const id = row.querySelector('.s');
+    if (id) id.textContent = `${invoiceId} · already settled`;
+  }
+  if (state.selected?.id === invoiceId) {
+    el.btnPay.disabled = true;
+    state.selected = null;
+  }
 }
 
 function selectInvoice(id) {
-  state.selected = state.invoices.find((i) => i.id === id) || null;
+  state.selected = state.invoices.find((i) => i.id === id && !i.settled) || null;
   el.invoiceList.querySelectorAll('.invoice').forEach((b) => b.classList.toggle('selected', b.dataset.id === id));
   el.selectedAmount.textContent = state.selected ? fmtPi(state.selected.amountPi) : '—';
   el.btnPay.disabled = !state.selected;
@@ -177,7 +206,9 @@ el.btnPay.addEventListener('click', async () => {
     toast(err.message || 'Payment refused', 'error');
     el.verdictBody.innerHTML = `<p class="small" style="color:var(--block)">${esc(err.message)}</p>`;
   } finally {
-    el.btnPay.disabled = false;
+    // A settled invoice leaves nothing payable: re-enabling the button would offer
+    // a click that can only end in a duplicate BLOCK.
+    el.btnPay.disabled = !state.selected;
     el.btnPay.textContent = 'Pay with Pi';
   }
 });
@@ -206,6 +237,9 @@ async function complete(intent, paymentId, txid) {
   renderReceipt(res.receipt);
   setFlow(res.verdict.toLowerCase());
   el.replayBlock?.classList.remove('hidden');
+  // Retire the invoice in place: it stays selected so the total still matches the
+  // receipt above it, but it can no longer be paid a second time.
+  if (res.verdict === 'ALLOW') markInvoiceSettled(state.intent?.invoiceId);
   return res;
 }
 

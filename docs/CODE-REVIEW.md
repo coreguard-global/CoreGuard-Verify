@@ -2,7 +2,7 @@
 
 **Date:** 4 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (70 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (74 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -24,6 +24,13 @@ Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS !
 | 11 | Low | Correctness | `verifyReceipt` status had a tautological branch | Fixed |
 | 12 | Low | Hardening | Session cookie missing `Secure` on https | Fixed |
 | 13 | Low | Hardening | A malformed cookie produced a 500 instead of "anonymous" | Fixed |
+| 14 | High | Auth | A payment refused at authorization could still be settled by a later `complete` | Fixed |
+| 15 | Medium | Hardening | Static path containment used a bare `startsWith`, so a sibling directory named `public*` was reachable | Fixed |
+| 16 | Medium | Honesty | The sandbox UI claimed the token was "verified against `GET /v2/me`" when no token exists | Fixed |
+| 17 | Medium | Hardening | No CSP / `Referrer-Policy` / `Permissions-Policy` on served pages | Fixed |
+| 18 | Low | Integrity | An `UNKNOWN` receipt from a failed approval carried no failing check, so its verdict was incoherent | Fixed |
+| 19 | Low | UX | A just-paid invoice stayed payable, walking the buyer into a duplicate `BLOCK` | Fixed |
+| 20 | Low | Robustness | `verify.html` "load latest receipt" had no error path | Fixed |
 
 ## The two critical ones, in detail
 
@@ -83,6 +90,64 @@ curl -s http://127.0.0.1:3000/api/receipts/rcpt_xxx | node scripts/verify-receip
 A receipt re-signed with a key the issuer does not publish is refused (`TAMPERED`), so carrying the
 public key inside the receipt cannot be used to self-certify a forgery.
 
+## Round 2 — signed-in view and second pass
+
+This pass reviewed what a **signed-in** Pioneer and merchant actually see, at 390 px and 360 px, by
+driving a real browser through sign-in → pay → replay → merchant, and re-read every server and
+browser file. Screenshots were inspected, not just taken.
+
+### 14. A refusal could be undone by a late completion
+
+**What was wrong.** `authorize` could return `BLOCK` and write `status: BLOCK` to the ledger, but
+`completePayment` only checked for "no record" and "already PAID". A `complete` call for a refused
+payment therefore re-read the payment from the platform and re-judged it. In sandbox the missing
+record made it fail closed, but the invariant the product advertises — *a refusal happens before the
+wallet opens, so no funds ever move* — was enforced by luck, not by code.
+
+**Fix.** `completePayment` now refuses outright when the payment was refused at authorization, and
+seals a `BLOCK` receipt that says completion is unavailable. The refusal is final.
+
+**Proof.** Two new checks: a refused payment completed later is `BLOCK`, the reason names the
+refusal, the receipt carries a failing check, and that receipt still verifies `VALID`.
+
+### 15. Path containment, by prefix instead of by boundary
+
+`path.join(PUBLIC_DIR, rel)` was checked with `target.startsWith(PUBLIC_DIR)`, which also accepts
+`…/public-backup/x`. The check now requires the separator (`PUBLIC_DIR + path.sep`). The traversal
+assertion in `verify-all.mjs` covers the behaviour.
+
+### 16. The sandbox claimed a verification that never happened
+
+The Identity card said *"A Pi access token is verified server-side against `GET /v2/me`"* in both
+lanes. In sandbox no token is sent to Pi at all, so the sentence was false in the exact mode used for
+the demo. The copy, the pill (`sandbox · …` instead of `verified · …`) and the note under it are now
+mode-aware, and the sandbox text says plainly that nothing was verified.
+
+### 17. Pages had no security policy
+
+Static responses now carry a CSP (`default-src 'self'`, scripts same-origin, `object-src 'none'`,
+`base-uri 'none'`, `form-action 'self'`), `Referrer-Policy: no-referrer` and a restrictive
+`Permissions-Policy`. Google Fonts stays the one explicit exception (`style-src`/`font-src`), because
+the design loads Sora and Inter; everything else the app needs is same-origin. `script-src` keeps
+`'unsafe-inline'` for the two pages that ship an inline module, which is stated here rather than
+hidden. All seven pages were re-rendered under the policy with zero console violations.
+
+`frame-ancestors` / `X-Frame-Options` are deliberately **not** set: the review environment previews
+the app inside an iframe, and a deny rule would break that preview. A real deployment should send
+`frame-ancestors 'none'`.
+
+### 18–20. Smaller corrections
+
+- A receipt for a failed approval was `UNKNOWN` with every check passing, which is self-contradictory
+  evidence. The approval failure now pushes a failing `approval` check, and verification requires a
+  verdict to be earned in both directions: `ALLOW` with no failures, `BLOCK`/`UNKNOWN` with at least
+  one. `UNKNOWN` receipts are therefore still `VALID` (their seal and chain are intact) — the
+  coherence check is about the evidence, not about whether the payment succeeded.
+- A paid invoice stayed selected and payable. It now settles in place — dimmed, disabled, still
+  selected so the total keeps matching the receipt above it — and the pay button stays disabled until
+  another invoice is chosen.
+- `verify.html`'s "load latest receipt" could reject silently; it now reports the error.
+
 ## Accepted risks (deliberate, with the reason)
 
 | Risk | Why it is accepted here | What changes before mainnet |
@@ -105,5 +170,5 @@ public key inside the receipt cannot be used to self-certify a forgery.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 70 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 74 checks, exits non-zero on any disagreement
 ```
