@@ -1,0 +1,169 @@
+// Pi transport.
+//
+// `live`   — real Pi Platform API (api.minepi.com/v2). Requires a registered app
+//            and PI_API_KEY (Server API Key). The key never leaves the server.
+// `sandbox`— deterministic local ledger with the same shape, so the whole product
+//            can be demonstrated and attacked without Pi Browser credentials.
+//
+// Both modes expose the same four calls the product needs, which is the point:
+// swapping testnet for mainnet is a credential change, not a rewrite.
+
+const BASE = process.env.PI_PLATFORM_BASE || 'https://api.minepi.com/v2';
+
+/**
+ * Retry policy, and the reason it is not "retry everything":
+ *   GET  — safe to repeat. Three attempts with backoff, then the caller decides.
+ *   POST — approve/complete move money. Repeating one after a timeout can double
+ *          an approval. We never blind-retry a POST: the caller re-reads the
+ *          payment state instead, which is the only trustworthy answer.
+ */
+const RETRYABLE = new Set(['GET']);
+const ATTEMPTS = Number(process.env.PI_ATTEMPTS || 3);
+const TIMEOUT_MS = Number(process.env.PI_TIMEOUT_MS || 8000);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function createPiTransport(env = process.env) {
+  const apiKey = env.PI_API_KEY || '';
+  const mode = apiKey ? 'live' : 'sandbox';
+  const network = (env.PI_NETWORK || 'testnet').toLowerCase();
+
+  const ledger = new Map();
+
+  const sandbox = {
+    mode,
+    network,
+    async verifyUser(accessToken) {
+      // A real deployment posts the token to GET /v2/me and accepts only a 200.
+      const handle =
+        accessToken && String(accessToken).startsWith('sandbox.')
+          ? String(accessToken).slice('sandbox.'.length)
+          : 'pioneer';
+      return {
+        uid: `uid_sandbox_${handle.replace(/[^a-z0-9]/gi, '').slice(0, 24) || 'pioneer'}`,
+        username: `sandbox_${handle.replace(/[^a-z0-9]/gi, '').slice(0, 16) || 'pioneer'}`,
+        verified: true,
+        mode,
+      };
+    },
+    async approve(paymentId, payment) {
+      ledger.set(paymentId, { ...(ledger.get(paymentId) || {}), ...payment, approved: true });
+      return { ok: true, paymentId };
+    },
+    async complete(paymentId) {
+      const entry = ledger.get(paymentId) || {};
+      ledger.set(paymentId, { ...entry, completed: true });
+      return { ok: true, paymentId };
+    },
+    async getPayment(paymentId, hint = {}) {
+      const entry = ledger.get(paymentId);
+      if (hint.fault === 'transport_down') {
+        const err = new Error('Pi platform unreachable in sandbox fault injection');
+        err.code = 'TRANSPORT_DOWN';
+        throw err;
+      }
+      const base = entry || hint.payment || {};
+      return {
+        identifier: paymentId,
+        amount: base.amount,
+        payee: base.payee,
+        invoiceId: base.invoiceId,
+        txid: hint.fault === 'no_txid' ? null : base.txid,
+        verified: hint.fault === 'no_txid' ? false : true,
+        status: base.completed ? 'completed' : 'approved',
+      };
+    },
+    /** Sandbox only: pretend the Pioneer pressed Pay and the chain moved funds. */
+    simulatePayment({ paymentId, amount, payee, invoiceId }) {
+      ledger.set(paymentId, {
+        amount,
+        payee,
+        invoiceId,
+        txid: 'sbx' + Math.random().toString(16).slice(2, 18) + Math.random().toString(16).slice(2, 10),
+        approved: false,
+        completed: false,
+      });
+      return ledger.get(paymentId);
+    },
+  };
+
+  if (mode === 'sandbox') return sandbox;
+
+  const call = async (path, { method = 'GET', key = apiKey, token, body } = {}) => {
+    const attempts = RETRYABLE.has(method) ? Math.max(1, ATTEMPTS) : 1;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const res = await fetch(BASE + path, {
+          method,
+          headers: {
+            Authorization: token ? `Bearer ${token}` : `Key ${key}`,
+            'Content-Type': 'application/json',
+          },
+          body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        const text = await res.text();
+        let payload = null;
+        try {
+          payload = text ? JSON.parse(text) : null;
+        } catch {
+          payload = { raw: text };
+        }
+        if (res.ok) return payload;
+
+        const err = new Error(`Pi Platform ${path} -> ${res.status}`);
+        err.status = res.status;
+        err.payload = payload;
+        // 4xx is a decision, not a glitch: retrying spends the same answer again.
+        if (res.status < 500 && res.status !== 429) throw err;
+        lastError = err;
+      } catch (err) {
+        if (err.status && err.status < 500 && err.status !== 429) throw err;
+        lastError = err;
+      }
+      if (attempt < attempts) await sleep(150 * 2 ** (attempt - 1));
+    }
+
+    const fatal = lastError || new Error(`Pi Platform ${path} unreachable`);
+    fatal.unreachable = true;
+    throw fatal;
+  };
+
+  return {
+    mode,
+    network,
+    async verifyUser(accessToken) {
+      const me = await call('/me', { token: accessToken, key: '' });
+      return { uid: me.uid, username: me.username, verified: true, mode };
+    },
+    async approve(paymentId) {
+      return call(`/payments/${encodeURIComponent(paymentId)}/approve`, { method: 'POST', body: {} });
+    },
+    async complete(paymentId, txid) {
+      return call(`/payments/${encodeURIComponent(paymentId)}/complete`, { method: 'POST', body: { txid } });
+    },
+    /** Re-read after an ambiguous POST instead of repeating it. */
+    retryPolicy: { retryable: ['GET'], moneyMutations: 'never blindly retried; state is re-read' },
+    async getPayment(paymentId) {
+      const p = await call(`/payments/${encodeURIComponent(paymentId)}`);
+      return {
+        identifier: p.identifier,
+        amount: p.amount,
+        payee: p.to_address,
+        invoiceId: p.metadata?.invoiceId,
+        txid: p.transaction?.txid || null,
+        verified: !!p.transaction?.verified,
+        status: p.status?.developer_completed
+          ? 'completed'
+          : p.status?.developer_approved
+            ? 'approved'
+            : 'pending',
+      };
+    },
+    simulatePayment() {
+      throw new Error('simulatePayment is sandbox-only');
+    },
+  };
+}

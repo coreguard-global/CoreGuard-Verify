@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Attack Lab — CoreGuard Pi Verify</title>
+<meta name="description" content="Seven attacks against the Pi payment flow, each producing a receipt that explains the refusal.">
+<meta name="theme-color" content="#0B0F14">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/coreguard.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="/"><img src="/assets/mark.svg" alt="">Core<span class="em">Guard</span></a>
+    <nav class="nav-links">
+      <a href="/">Home</a>
+      <a href="/app.html">Pay &amp; Verify</a>
+      <a href="/merchant.html">Merchants</a>
+      <a href="/attack.html">Attack Lab</a>
+      <a href="/verify.html">Verify</a>
+      <a href="/developers.html">Developers</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-hd">
+      <span class="eyebrow"><span class="dot"></span>Attack lab · sandbox lane</span>
+      <h1>Try to steal from the store.</h1>
+      <p>Each button runs a real attempt against the same policy engine the payment flow uses — rewritten amount, swapped payee, replayed authorization, dead verifier. Nothing here moves funds; the point is what the receipt says afterwards.</p>
+    </div>
+
+    <div class="split split-attack">
+      <div class="stack-sm" id="scenario-list">
+        <div class="card"><p class="small muted">Loading scenarios…</p></div>
+      </div>
+
+      <div class="stack">
+        <div class="card" id="result-card">
+          <div class="card-hd"><h3>Result</h3><span class="tiny dim mono" id="result-lane">idle</span></div>
+          <div id="result-body">
+            <p class="small muted">Run an attack to see the verdict, the failing check and the sealed receipt it produces.</p>
+            <div class="grid grid-3 mt-14">
+              <div class="kpi"><span class="label">Attack</span><span class="value" style="font-size:15px">—</span></div>
+              <div class="kpi"><span class="label">Verdict</span><span class="value" style="font-size:15px">—</span></div>
+              <div class="kpi"><span class="label">Funds moved</span><span class="value" style="font-size:15px">none</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><h3>Receipt produced by the attempt</h3><a class="tiny" href="/verify.html">verifier →</a></div>
+          <div id="result-receipt"><p class="small muted">No receipt yet.</p></div>
+        </div>
+
+        <div class="note">
+          <strong>Read this honestly.</strong> These attacks run against the sandbox lane with injected faults. They prove the
+          policy and receipt logic, not a live mainnet incident. Every result states which lane it came from.
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-base">
+      <span>© 2026 CoreGuard Global · MIT code · Protected brand</span>
+      <span>VERIFIED ≠ SAFE · UNKNOWN ≠ success</span>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="/js/attack.js"></script>
+</body>
+</html>

@@ -1,0 +1,1116 @@
+// CoreGuard Pi Verify — HTTP server (zero dependencies, Node 20+).
+//
+// Serves the product UI plus the API used by three audiences:
+//   Pioneer  : sign in with Pi, pay an invoice, get a verifiable receipt.
+//   Merchant : price book, payments, blocked attempts, badge snippet.
+//   Developer: intents / authorize / complete / verify + published SDK.
+//
+// Nothing here trusts the client for money: amounts come from the server price
+// book, approval happens before the wallet is unlocked, and completion requires
+// the platform to report the transaction id.
+
+import http from 'node:http';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+import { db, save, secret, event, newId, keypair, APP_WALLET } from './store.mjs';
+import { VERDICT, evaluateAuthorization, verifyExecution } from './policy.mjs';
+import { buildReceipt as buildReceiptRaw, verifyReceipt } from './receipts.mjs';
+import { createPiTransport } from './pi.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(here, '..', 'public');
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+const pi = createPiTransport(process.env);
+const VERSION = '0.1.0';
+
+const receiptKey = () => secret('receipt');
+const now = () => Date.now();
+
+// Every receipt is sealed twice: Ed25519 (checkable with the published public key)
+// and HMAC (fast internal check). Call sites stay unchanged.
+const buildReceipt = (opts) => buildReceiptRaw({ key: receiptKey(), signer: keypair('issuer'), ...opts });
+const verifySeal = (receipt) => verifyReceipt(receipt, { hmacKey: receiptKey(), issuerPublicKey: keypair('issuer').publicKey });
+
+// PiNet: the app is reachable outside Pi Browser until the SDK is needed. The only
+// thing we must serve for the Pi Developer Portal is the domain ownership file.
+const PINET = {
+  subdomain: String(process.env.PI_PINET_SUBDOMAIN || '').trim(),
+  appDomain: String(process.env.PI_APP_DOMAIN || '').trim(),
+  validationKey: String(process.env.PI_VALIDATION_KEY || '').trim(),
+};
+
+/* ------------------------------------------------------------------ session */
+
+const SESSION_COOKIE = 'cg_sid';
+const SESSION_TTL = 1000 * 60 * 60 * 8;
+
+const signSession = (raw) => createHmac('sha256', secret('session')).update(raw).digest('base64url');
+
+function issueSession(user) {
+  const payload = { u: user.uid, n: user.username, m: pi.mode, exp: now() + SESSION_TTL };
+  const raw = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${raw}.${signSession(raw)}`;
+}
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const idx = part.indexOf('=');
+    if (idx < 0) continue;
+    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+function readSession(req) {
+  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+  if (!token) return null;
+  const [raw, sig] = token.split('.');
+  if (!raw || !sig) return null;
+  const expected = signSession(raw);
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    if (payload.exp < now() || payload.m !== pi.mode) return null;
+    return { uid: payload.u, username: payload.n };
+  } catch {
+    return null;
+  }
+}
+
+/* --------------------------------------------------------------- accounting */
+
+const openInvoices = () => db().invoices.filter((i) => i.active !== false);
+const settledInvoiceIds = () => db().payments.filter((p) => p.status === 'PAID').map((p) => p.invoiceId);
+const seenPaymentIds = () => db().payments.map((p) => p.id);
+
+function makeIntent({ invoice, uid, username }) {
+  const intent = {
+    id: newId('int'),
+    invoiceId: invoice.id,
+    invoiceLabel: invoice.label,
+    uid,
+    username,
+    amountPi: invoice.amountPi, // server-side value, never client supplied
+    payee: db().wallet,
+    nonce: randomBytes(12).toString('hex'),
+    issuedAt: new Date().toISOString(),
+    expiresAt: new Date(now() + 10 * 60 * 1000).toISOString(),
+    network: pi.network,
+    mode: pi.mode,
+  };
+  db().intents.unshift(intent);
+  if (db().intents.length > 400) db().intents.length = 400;
+  save();
+  event('intent.created', { intentId: intent.id, invoiceId: invoice.id, amountPi: intent.amountPi });
+  return intent;
+}
+
+function subjectFor({ intent, invoice, paymentId, receiptId }) {
+  return {
+    receiptId,
+    intentId: intent.id,
+    invoiceId: invoice?.id || intent.invoiceId,
+    invoiceLabel: invoice?.label || intent.invoiceLabel,
+    paymentId,
+    uid: intent.uid,
+    username: intent.username,
+    amountPi: intent.amountPi,
+    payee: intent.payee,
+    network: intent.network || pi.network,
+    mode: intent.mode || pi.mode,
+  };
+}
+
+function storeReceipt(receipt, meta = {}) {
+  const record = { ...receipt, ...meta };
+  db().receipts.unshift(record);
+  if (db().receipts.length > 400) db().receipts.length = 400;
+  save();
+  event('receipt.issued', { receiptId: receipt.receiptId, verdict: receipt.verdict, reason: receipt.reason });
+  return record;
+}
+
+function upsertPayment(payment) {
+  const list = db().payments;
+  const idx = list.findIndex((p) => p.id === payment.id);
+  if (idx >= 0) list[idx] = { ...list[idx], ...payment, updatedAt: new Date().toISOString() };
+  else list.unshift({ ...payment, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  save();
+  return db().payments.find((p) => p.id === payment.id);
+}
+
+/** The receipt already sealed for a payment, if any. */
+function receiptFor(paymentId, kind) {
+  return db().receipts.find((r) => r.subject?.paymentId === paymentId && (!kind || r.kind === kind)) || null;
+}
+
+/**
+ * Retry-safe answer: repeat the decision that was already made instead of judging
+ * the same payment twice. A second judgement would see the first attempt in the
+ * ledger and refuse a payment that is in fact authorised or already settled.
+ */
+function replay(record, kind) {
+  const receipt = receiptFor(record.id, kind) || null;
+  return {
+    decision: {
+      verdict: receipt?.verdict || record.verdict || record.status,
+      reason: receipt?.reason || 'replayed from the recorded decision',
+      checks: receipt?.checks || [],
+    },
+    receipt,
+    steps: receipt?.steps || [],
+    observed: null,
+    idempotent: true,
+  };
+}
+
+/* ---------------------------------------------------------- payment pipelines */
+
+async function authorizePayment({ intent, invoice, paymentId, session }) {
+  // Pi's SDK can fire onReadyForServerApproval twice, and a mobile network can
+  // duplicate the POST. The first answer is the answer: replaying it costs one
+  // read and cannot double-approve a wallet.
+  const prior = db().payments.find((p) => p.id === paymentId && p.intentId === intent.id);
+  if (prior && prior.status !== VERDICT.UNKNOWN) return replay(prior, 'authorization');
+
+  const decision = evaluateAuthorization({
+    intent,
+    invoice,
+    paymentId,
+    uid: session?.uid,
+    appWallet: db().wallet,
+    usedNonces: db().nonces,
+    settledInvoiceIds: settledInvoiceIds(),
+    // A retry of the same payment is not a duplicate payment id.
+    seenPaymentIds: prior ? seenPaymentIds().filter((id) => id !== paymentId) : seenPaymentIds(),
+    now: now(),
+  });
+
+  const steps = [
+    {
+      kind: 'intent',
+      at: intent.issuedAt,
+      payload: { intentId: intent.id, invoiceId: intent.invoiceId, amountPi: intent.amountPi, payee: intent.payee, nonce: intent.nonce },
+    },
+    {
+      kind: 'authorization',
+      at: new Date().toISOString(),
+      payload: { verdict: decision.verdict, code: decision.code, checks: decision.checks.map((c) => ({ id: c.id, pass: c.pass })) },
+    },
+  ];
+
+  let status = decision.verdict;
+  if (decision.verdict === VERDICT.ALLOW) {
+    if (pi.mode === 'sandbox') {
+      pi.simulatePayment({ paymentId, amount: intent.amountPi, payee: intent.payee, invoiceId: invoice.id });
+    }
+    try {
+      await pi.approve(paymentId);
+      status = 'APPROVED';
+      db().nonces[intent.nonce] = intent.id;
+      steps.push({
+        kind: 'approval',
+        at: new Date().toISOString(),
+        payload: { paymentId, approvedBy: 'server', keyLocation: 'server-env', transport: pi.mode },
+      });
+    } catch (err) {
+      status = VERDICT.UNKNOWN;
+      steps.push({ kind: 'approval_error', at: new Date().toISOString(), payload: { message: String(err.message || err) } });
+    }
+  } else {
+    // Refused before the wallet was ever unlocked: no funds can move.
+    steps.push({
+      kind: 'refusal',
+      at: new Date().toISOString(),
+      payload: { blocking: decision.blocking, reason: decision.reason, fundsMoved: false },
+    });
+  }
+
+  upsertPayment({
+    id: paymentId,
+    intentId: intent.id,
+    invoiceId: invoice.id,
+    uid: intent.uid,
+    amountPi: intent.amountPi,
+    payee: intent.payee,
+    status,
+    verdict: decision.verdict,
+  });
+
+  // If the platform refused the approval, the receipt must not claim ALLOW.
+  const finalVerdict = status === VERDICT.UNKNOWN ? VERDICT.UNKNOWN : decision.verdict;
+  const receipt = buildReceipt({
+    subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
+    steps,
+    checks: decision.checks,
+    verdict: finalVerdict,
+    reason:
+      finalVerdict === VERDICT.ALLOW
+        ? decision.reason
+        : finalVerdict === VERDICT.UNKNOWN
+          ? 'approval could not be confirmed by the platform — nothing is authorised'
+          : decision.reason,
+    network: pi.network,
+    mode: pi.mode,
+    key: receiptKey(),
+  });
+  storeReceipt(receipt, { kind: 'authorization', status });
+  return { decision: { ...decision, verdict: finalVerdict }, receipt, steps };
+}
+
+async function completePayment({ intent, invoice, paymentId, session }) {
+  const baseSteps = [
+    { kind: 'intent', at: intent.issuedAt, payload: { intentId: intent.id, amountPi: intent.amountPi, payee: intent.payee } },
+    {
+      kind: 'authorization',
+      at: new Date().toISOString(),
+      payload: { verdict: VERDICT.ALLOW, code: 'OK', paymentId, sessionUid: session?.uid || intent.uid },
+    },
+  ];
+
+  const prior = db().payments.find((p) => p.id === paymentId);
+
+  // Completion may never be the first call for a payment: without a server-side
+  // authorization record we cannot claim the amount was ever agreed to.
+  if (!prior || (prior.intentId && prior.intentId !== intent.id)) {
+    const reason = !prior
+      ? 'no authorization on record for this payment — completion must follow an approval'
+      : 'payment was authorized under a different intent';
+    const receipt = buildReceipt({
+      subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
+      steps: [
+        ...baseSteps,
+        { kind: 'refusal', at: new Date().toISOString(), payload: { blocking: 'authorization', reason, completed: false, fundsOutcome: 'held' } },
+      ],
+      checks: [{ id: 'authorization', label: 'Payment was authorized by this server', pass: false, detail: reason }],
+      verdict: VERDICT.BLOCK,
+      reason,
+      network: pi.network,
+      mode: pi.mode,
+      key: receiptKey(),
+    });
+    storeReceipt(receipt, { kind: 'execution', status: VERDICT.BLOCK });
+    return { decision: { verdict: VERDICT.BLOCK, checks: receipt.checks, reason }, receipt, observed: null };
+  }
+
+  // Already settled: return the sealed receipt. Re-calling the platform would fail
+  // on an already-completed payment and downgrade a paid order to UNKNOWN — the
+  // exact bug a retried completion used to expose.
+  if (prior.status === 'PAID') return replay(prior, 'execution');
+
+  let observed = null;
+  let transportError = null;
+  try {
+    observed = await pi.getPayment(paymentId);
+  } catch (err) {
+    transportError = err;
+  }
+
+  if (transportError) {
+    baseSteps.push({
+      kind: 'verification_unavailable',
+      at: new Date().toISOString(),
+      payload: { message: String(transportError.message || transportError), rule: 'UNKNOWN != success' },
+    });
+    const receipt = buildReceipt({
+      subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
+      steps: baseSteps,
+      checks: [{ id: 'transport', label: 'Platform reachable for verification', pass: false, detail: 'transport error' }],
+      verdict: VERDICT.UNKNOWN,
+      reason: 'verification service unavailable — settlement is not confirmed',
+      network: pi.network,
+      mode: pi.mode,
+      key: receiptKey(),
+    });
+    upsertPayment({ id: paymentId, intentId: intent.id, invoiceId: invoice.id, uid: intent.uid, amountPi: intent.amountPi, status: VERDICT.UNKNOWN, verdict: VERDICT.UNKNOWN });
+    storeReceipt(receipt, { kind: 'execution', status: VERDICT.UNKNOWN });
+    return { decision: { verdict: VERDICT.UNKNOWN, checks: receipt.checks, reason: receipt.reason }, receipt, observed: null };
+  }
+
+  const decision = verifyExecution({ intent, invoice, observed, appWallet: db().wallet });
+  baseSteps.push({
+    kind: 'execution',
+    at: new Date().toISOString(),
+    payload: {
+      verdict: decision.verdict,
+      observed: { amountPi: observed.amount ?? null, payee: observed.payee ?? null, txid: observed.txid ?? null, verified: !!observed.verified, status: observed.status ?? null },
+    },
+  });
+
+  let status = decision.verdict;
+  if (decision.verdict === VERDICT.ALLOW) {
+    try {
+      await pi.complete(paymentId, observed.txid);
+      status = 'PAID';
+      baseSteps.push({
+        kind: 'settlement',
+        at: new Date().toISOString(),
+        payload: { paymentId, txid: observed.txid, completedBy: 'server', transport: pi.mode },
+      });
+    } catch (err) {
+      status = VERDICT.UNKNOWN;
+      baseSteps.push({ kind: 'completion_error', at: new Date().toISOString(), payload: { message: String(err.message || err) } });
+    }
+  } else {
+    baseSteps.push({
+      kind: 'refusal',
+      at: new Date().toISOString(),
+      payload: { blocking: decision.blocking, reason: decision.reason, completed: false, fundsOutcome: 'held' },
+    });
+  }
+
+  const receipt = buildReceipt({
+    subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
+    steps: baseSteps,
+    checks: decision.checks,
+    verdict: status === 'PAID' ? VERDICT.ALLOW : decision.verdict === VERDICT.ALLOW ? VERDICT.UNKNOWN : decision.verdict,
+    reason: status === 'PAID' ? 'payment executed exactly as authorized' : decision.reason,
+    network: pi.network,
+    mode: pi.mode,
+    key: receiptKey(),
+  });
+  upsertPayment({
+    id: paymentId,
+    intentId: intent.id,
+    invoiceId: invoice.id,
+    uid: intent.uid,
+    amountPi: intent.amountPi,
+    txid: observed.txid || null,
+    status,
+    verdict: receipt.verdict,
+  });
+  storeReceipt(receipt, { kind: 'execution', status });
+  return { decision: { ...decision, verdict: receipt.verdict }, receipt, observed };
+}
+
+/* ------------------------------------------------------------- attack lab */
+
+const ATTACKS = [
+  {
+    id: 'amount_tamper',
+    title: 'Amount rewritten in flight',
+    tag: '50 Pi → 100 Pi',
+    expected: VERDICT.BLOCK,
+    naive: 'A checkout that trusts the wallet callback marks the order PAID for whatever amount came back.',
+    explain: 'The server published 50 Pi. The executed amount is compared against that published price, not against anything the browser sent.',
+    stage: 'execution',
+  },
+  {
+    id: 'payee_tamper',
+    title: 'Payee swapped to an attacker wallet',
+    tag: 'funds rerouted',
+    expected: VERDICT.BLOCK,
+    naive: 'Most stores only check "was there a payment id?" and never compare the destination wallet.',
+    explain: 'The receipt proves the destination did not match the app wallet, so completion is refused and the evidence is kept.',
+    stage: 'execution',
+  },
+  {
+    id: 'duplicate',
+    title: 'Duplicate payment for a settled invoice',
+    tag: 'double charge',
+    expected: VERDICT.BLOCK,
+    naive: 'Retrying a slow request is normal in mobile networks; without a settled-invoice ledger the buyer pays twice.',
+    explain: 'The invoice is already settled in the ledger, so a second approval is refused before any wallet opens.',
+    stage: 'authorization',
+  },
+  {
+    id: 'replay',
+    title: 'Replayed authorization',
+    tag: 'stolen intent',
+    expected: VERDICT.BLOCK,
+    naive: 'A captured intent stays valid forever in a stateless checkout.',
+    explain: 'Each intent carries a single-use nonce; reuse is refused and recorded.',
+    stage: 'authorization',
+  },
+  {
+    id: 'uncertain',
+    title: 'Platform still reports pending',
+    tag: 'uncertain result',
+    expected: VERDICT.UNKNOWN,
+    naive: 'Apps in a hurry print "Payment complete" when the callback fires.',
+    explain: 'Pending is not paid. The receipt records UNKNOWN and the order stays open.',
+    stage: 'execution',
+  },
+  {
+    id: 'missing_evidence',
+    title: 'No transaction id in the result',
+    tag: 'incomplete evidence',
+    expected: VERDICT.UNKNOWN,
+    naive: 'No txid, but the user did press approve, so it is probably fine — it is not fine.',
+    explain: 'Without a transaction id there is nothing to prove; settlement is refused.',
+    stage: 'execution',
+  },
+  {
+    id: 'verifier_down',
+    title: 'Verification service unreachable',
+    tag: 'transport failure',
+    expected: VERDICT.UNKNOWN,
+    naive: 'An exception in the verify call is swallowed and the order ships.',
+    explain: 'A failing verifier fails closed. The receipt says UNKNOWN, never ALLOW.',
+    stage: 'execution',
+  },
+];
+
+async function runAttack(id) {
+  const attack = ATTACKS.find((a) => a.id === id);
+  if (!attack) return null;
+  const invoice = db().invoices.find((i) => i.id === 'inv_checkout_50') || openInvoices()[0];
+  const uid = 'uid_attack_lab';
+  const intent = {
+    id: newId('int'),
+    invoiceId: invoice.id,
+    invoiceLabel: invoice.label,
+    uid,
+    username: 'attack_lab',
+    amountPi: invoice.amountPi,
+    payee: db().wallet,
+    nonce: randomBytes(12).toString('hex'),
+    issuedAt: new Date().toISOString(),
+    expiresAt: new Date(now() + 10 * 60 * 1000).toISOString(),
+    network: 'testnet',
+    mode: 'sandbox',
+  };
+  const paymentId = newId('pi_pay');
+  const clean = { amount: invoice.amountPi, payee: db().wallet, txid: 'sbx' + randomBytes(8).toString('hex'), verified: true, status: 'approved', invoiceId: invoice.id };
+  const attackerWallet = 'GATTACKER' + randomBytes(20).toString('hex').toUpperCase();
+
+  let decision;
+  const steps = [
+    {
+      kind: 'intent',
+      at: intent.issuedAt,
+      payload: { intentId: intent.id, invoiceId: invoice.id, amountPi: intent.amountPi, payee: intent.payee, nonce: intent.nonce, lane: 'sandbox' },
+    },
+  ];
+
+  if (attack.stage === 'authorization') {
+    decision = evaluateAuthorization({
+      intent,
+      invoice,
+      paymentId,
+      uid,
+      appWallet: db().wallet,
+      usedNonces: attack.id === 'replay' ? { [intent.nonce]: 'prior_intent' } : {},
+      settledInvoiceIds: attack.id === 'duplicate' ? [invoice.id] : [],
+      seenPaymentIds: [],
+      now: now(),
+    });
+    steps.push({
+      kind: 'authorization',
+      at: new Date().toISOString(),
+      payload: { verdict: decision.verdict, blocking: decision.blocking, checks: decision.checks.map((c) => ({ id: c.id, pass: c.pass })) },
+    });
+    steps.push({
+      kind: 'refusal',
+      at: new Date().toISOString(),
+      payload: { reason: decision.reason, fundsMoved: false, walletOpened: false },
+    });
+  } else {
+    const authz = evaluateAuthorization({
+      intent,
+      invoice,
+      paymentId,
+      uid,
+      appWallet: db().wallet,
+      usedNonces: {},
+      settledInvoiceIds: [],
+      seenPaymentIds: [],
+      now: now(),
+    });
+    steps.push({
+      kind: 'authorization',
+      at: new Date().toISOString(),
+      payload: { verdict: authz.verdict, checks: authz.checks.map((c) => ({ id: c.id, pass: c.pass })) },
+    });
+    steps.push({
+      kind: 'approval',
+      at: new Date().toISOString(),
+      payload: { paymentId, approvedBy: 'server', transport: 'sandbox' },
+    });
+
+    let observed = { ...clean };
+    if (attack.id === 'amount_tamper') observed.amount = invoice.amountPi * 2;
+    if (attack.id === 'payee_tamper') observed.payee = attackerWallet;
+    if (attack.id === 'uncertain') Object.assign(observed, { txid: null, verified: false, status: 'pending' });
+    if (attack.id === 'missing_evidence') Object.assign(observed, { txid: null, verified: false });
+
+    if (attack.id === 'verifier_down') {
+      steps.push({
+        kind: 'verification_unavailable',
+        at: new Date().toISOString(),
+        payload: { message: 'verification transport error (injected)', rule: 'UNKNOWN != success' },
+      });
+      decision = {
+        verdict: VERDICT.UNKNOWN,
+        reason: 'verification service unavailable — settlement is not confirmed',
+        checks: [{ id: 'transport', label: 'Platform reachable for verification', pass: false, detail: 'transport error' }],
+      };
+    } else {
+      decision = verifyExecution({ intent, invoice, observed, appWallet: db().wallet });
+      steps.push({
+        kind: 'execution',
+        at: new Date().toISOString(),
+        payload: {
+          verdict: decision.verdict,
+          observed: { amountPi: observed.amount ?? null, payee: observed.payee, txid: observed.txid, verified: !!observed.verified, status: observed.status },
+        },
+      });
+      steps.push({
+        kind: 'refusal',
+        at: new Date().toISOString(),
+        payload: { reason: decision.reason, completed: false, fundsOutcome: 'held', walletOpened: true },
+      });
+    }
+  }
+
+  const receipt = buildReceipt({
+    subject: {
+      receiptId: newId('rcpt'),
+      intentId: intent.id,
+      invoiceId: invoice.id,
+      invoiceLabel: invoice.label,
+      paymentId,
+      uid,
+      username: 'attack_lab',
+      amountPi: invoice.amountPi,
+      payee: db().wallet,
+      network: 'testnet',
+      mode: 'sandbox',
+    },
+    steps,
+    checks: decision.checks,
+    verdict: decision.verdict,
+    reason: decision.reason,
+    network: 'testnet',
+    mode: 'sandbox',
+    key: receiptKey(),
+  });
+  storeReceipt(receipt, { kind: 'attack', attack: attack.id, status: decision.verdict });
+
+  return {
+    id: attack.id,
+    title: attack.title,
+    tag: attack.tag,
+    expected: attack.expected,
+    naive: attack.naive,
+    explain: attack.explain,
+    stage: attack.stage,
+    verdict: decision.verdict,
+    reason: decision.reason,
+    checks: decision.checks,
+    receipt,
+    lane: 'sandbox',
+    fundsMoved: false,
+  };
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+function json(res, status, body, headers = {}) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...headers,
+  });
+  res.end(payload);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    let rejected = false;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      if (rejected) return;
+      size += chunk.length;
+      if (size > 512 * 1024) {
+        rejected = true;
+        chunks.length = 0;
+        reject(Object.assign(new Error('payload too large'), { status: 413 }));
+        // Drain instead of destroying the socket: the caller still has to send
+        // its 413, and a reset would look like a network failure to the client.
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (rejected) return;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(Object.assign(new Error('invalid JSON body'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function maskUid(uid) {
+  if (!uid) return 'anon';
+  return String(uid).length <= 12 ? String(uid) : `${String(uid).slice(0, 8)}…${String(uid).slice(-4)}`;
+}
+
+/* ------------------------------------------------------------------- routes */
+
+const routes = [];
+const route = (method, pattern, handler) => {
+  const keys = [];
+  const regex = new RegExp(
+    '^' +
+      pattern.replace(/:[A-Za-z0-9_]+/g, (m) => {
+        keys.push(m.slice(1));
+        return '([^/]+)';
+      }) +
+      '$'
+  );
+  routes.push({ method, regex, keys, handler });
+};
+
+const publicConfig = () => ({
+  name: 'CoreGuard Pi Verify',
+  version: VERSION,
+  mode: pi.mode,
+  network: pi.network,
+  wallet: db().wallet,
+  sdkVersions: { client: '2.0', platform: 'v2' },
+  capabilities: {
+    piAuth: pi.mode === 'live' ? 'LIVE' : 'SANDBOX',
+    piPayments: pi.mode === 'live' ? 'LIVE' : 'SANDBOX',
+    receipts: 'BUILT',
+    replayProtection: 'BUILT',
+    retrySafety: 'BUILT',
+    attackLab: 'BUILT',
+    piNetHosting: 'BUILT',
+    piNetSubdomain: PINET.subdomain ? 'DECLARED' : 'PLAN_ONLY',
+    mainnet: 'PLAN_ONLY',
+  },
+  pinet: {
+    subdomain: PINET.subdomain || null,
+    appDomain: PINET.appDomain || null,
+    url: PINET.subdomain ? `https://${PINET.subdomain}.pinet.com` : null,
+    validationKeyConfigured: !!PINET.validationKey,
+    hosting: PINET.validationKey ? 'READY' : 'NEEDS_VALIDATION_KEY',
+    registration: PINET.subdomain ? 'DECLARED_IN_PORTAL' : 'PENDING_DEVELOPER_PORTAL',
+    rule: 'Non-Pioneers may browse; Pi SDK actions are only available inside Pi Browser.',
+  },
+});
+
+route('GET', '/api/pinet', async (req, res) =>
+  json(res, 200, {
+    ...publicConfig().pinet,
+    validationKeyUrl: '/validation-key.txt',
+    ecosystemListingRequired: true,
+    steps: [
+      'Register the app in the Developer Portal inside Pi Browser (testnet first).',
+      'Complete Checklist → Validate Domain Ownership: serve the key at /validation-key.txt.',
+      'Register a PiNet subdomain on the app checklist (subdomain of the verified domain).',
+      'List the app in the Ecosystem so the PiNet URL is eligible.',
+    ],
+  })
+);
+
+route('GET', '/api/health', async (req, res) => json(res, 200, { ok: true, mode: pi.mode, network: pi.network, uptime: process.uptime() }));
+
+// The public half of the issuer key. With it, a receipt can be checked offline by
+// anyone — no account, no call back to this server, no shared secret.
+route('GET', '/api/issuer-key', async (req, res) =>
+  json(res, 200, {
+    alg: 'ed25519',
+    publicKey: keypair('issuer').publicKey,
+    format: 'base64 SPKI (DER)',
+    fingerprint: createHmac('sha256', 'coreguard-issuer').update(keypair('issuer').publicKey).digest('hex').slice(0, 32),
+    usage: 'verify(null, utf8(`cg-pi-receipt/1|${chainHead}|${verdict}`), publicKey, seal.value)',
+  })
+);
+
+route('GET', '/api/config', async (req, res) => json(res, 200, publicConfig()));
+
+route('POST', '/api/session', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  let user;
+  try {
+    if (pi.mode === 'live') {
+      if (!body.accessToken) return json(res, 400, { error: 'accessToken required' });
+      user = await pi.verifyUser(body.accessToken);
+    } else {
+      user = await pi.verifyUser(body.accessToken || 'sandbox.pioneer');
+    }
+  } catch (err) {
+    return json(res, 401, { error: 'Pi identity could not be verified', detail: String(err.message || err) });
+  }
+  event('session.verified', { uid: user.uid });
+  const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const secure = forwarded === 'https' || req.socket.encrypted ? ' Secure;' : '';
+  const cookie = `${SESSION_COOKIE}=${encodeURIComponent(issueSession(user))}; Path=/; HttpOnly; SameSite=Lax;${secure} Max-Age=${SESSION_TTL / 1000}`;
+  json(res, 200, { user, mode: pi.mode, network: pi.network }, { 'Set-Cookie': cookie });
+});
+
+route('DELETE', '/api/session', async (req, res) =>
+  json(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` })
+);
+
+route('GET', '/api/me', async (req, res, ctx) =>
+  json(res, 200, { user: ctx.session || null, mode: pi.mode, network: pi.network, wallet: db().wallet })
+);
+
+route('GET', '/api/invoices', async (req, res) =>
+  json(res, 200, {
+    invoices: openInvoices().map((i) => ({ id: i.id, label: i.label, memo: i.memo, amountPi: i.amountPi, kind: i.kind })),
+  })
+);
+
+route('POST', '/api/invoices', async (req, res, ctx) => {
+  // A price book entry is a claim about what a store charges. Only a signed-in
+  // merchant may write one; reading stays public so PiNet visitors can browse.
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required — publishing a price is a signed statement' });
+  const body = ctx.body || {};
+  const amount = Number(body.amountPi);
+  const label = String(body.label || '').trim();
+  if (!label || !Number.isFinite(amount) || amount <= 0 || amount > 10000) {
+    return json(res, 400, { error: 'label and a positive amountPi (<= 10000) are required' });
+  }
+  const invoice = {
+    id: newId('inv'),
+    label: label.slice(0, 120),
+    memo: String(body.memo || label).slice(0, 120),
+    amountPi: Math.round(amount * 100) / 100,
+    kind: 'custom',
+    active: true,
+    createdBy: ctx.session.uid,
+    createdAt: new Date().toISOString(),
+  };
+  db().invoices.unshift(invoice);
+  save();
+  event('invoice.created', { invoiceId: invoice.id, amountPi: invoice.amountPi });
+  json(res, 201, { invoice });
+});
+
+route('DELETE', '/api/invoices/:id', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const invoice = db().invoices.find((i) => i.id === ctx.params.id);
+  if (!invoice) return json(res, 404, { error: 'invoice not found' });
+  // Money already moved against this price: retiring it keeps the history intact.
+  invoice.active = false;
+  invoice.retiredAt = new Date().toISOString();
+  invoice.retiredBy = ctx.session.uid;
+  save();
+  event('invoice.retired', { invoiceId: invoice.id });
+  json(res, 200, { ok: true, invoice });
+});
+
+route('POST', '/api/intents', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required — sign in first' });
+  const invoice = openInvoices().find((i) => i.id === (ctx.body || {}).invoiceId);
+  if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
+  const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
+  json(res, 201, { intent });
+});
+
+const reply = (res, result, extra = {}) =>
+  json(res, 200, {
+    verdict: result.decision.verdict,
+    reason: result.decision.reason,
+    checks: result.decision.checks,
+    receipt: result.receipt,
+    idempotent: !!result.idempotent,
+    ...extra,
+  });
+
+route('POST', '/api/payments/authorize', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { intentId, paymentId } = ctx.body || {};
+  const intent = db().intents.find((i) => i.id === intentId);
+  if (!intent) return json(res, 404, { error: 'authorization intent not found' });
+  if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
+  if (intent.uid !== ctx.session.uid) return json(res, 403, { error: 'this authorization belongs to another Pioneer' });
+  const invoice = db().invoices.find((i) => i.id === intent.invoiceId);
+  const result = await authorizePayment({ intent, invoice, paymentId, session: ctx.session });
+  reply(res, result);
+});
+
+route('POST', '/api/payments/complete', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { intentId, paymentId } = ctx.body || {};
+  const intent = db().intents.find((i) => i.id === intentId);
+  if (!intent) return json(res, 404, { error: 'authorization intent not found' });
+  if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
+  if (intent.uid !== ctx.session.uid) return json(res, 403, { error: 'this authorization belongs to another Pioneer' });
+  const invoice = db().invoices.find((i) => i.id === intent.invoiceId);
+  const result = await completePayment({ intent, invoice, paymentId, session: ctx.session });
+  reply(res, result);
+});
+
+// Pi hands an interrupted payment back to the app with nothing but its id
+// (onIncompletePaymentFound). Resuming is safe and idempotent: it completes what
+// was already authorized, and it never invents an ALLOW for a payment it cannot
+// tie to a server-side intent.
+route('POST', '/api/payments/resume', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { paymentId } = ctx.body || {};
+  if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
+
+  const record = db().payments.find((p) => p.id === paymentId);
+  const unknown = (reason) =>
+    json(res, 200, {
+      verdict: VERDICT.UNKNOWN,
+      reason,
+      checks: [{ id: 'resume', label: 'Interrupted payment matches a server intent', pass: false, detail: reason }],
+      receipt: null,
+      resumed: true,
+    });
+
+  if (!record) return unknown('no authorization intent exists on this server for that payment');
+  if (record.uid && record.uid !== ctx.session.uid) return json(res, 403, { error: 'this payment belongs to another Pioneer' });
+  const intent = db().intents.find((i) => i.id === record.intentId);
+  if (!intent) return unknown('the authorization intent behind this payment is no longer stored');
+  const invoice = db().invoices.find((i) => i.id === intent.invoiceId);
+
+  const result = await completePayment({ intent, invoice, paymentId, session: ctx.session });
+  reply(res, result, { resumed: true });
+});
+
+route('GET', '/api/receipts', async (req, res) => {
+  const recent = db()
+    .receipts.slice(0, 12)
+    .map((r) => ({
+      receiptId: r.receiptId,
+      verdict: r.verdict,
+      invoiceLabel: r.subject?.invoiceLabel,
+      amountPi: r.subject?.amountPi,
+      issuedAt: r.issuedAt,
+      uid: maskUid(r.subject?.uid),
+      kind: r.kind || 'flow',
+      reason: r.reason,
+    }));
+  json(res, 200, { receipts: recent });
+});
+
+route('GET', '/api/receipts/:id', async (req, res, ctx) => {
+  const receipt = db().receipts.find((r) => r.receiptId === ctx.params.id);
+  if (!receipt) return json(res, 404, { error: 'receipt not found' });
+  json(res, 200, { receipt });
+});
+
+route('POST', '/api/verify/receipt', async (req, res) => {
+  const body = req.body || {};
+  // Accept either { receipt: {...} }, a bare receipt object, or { receiptId }.
+  let receipt = body.receipt || (Array.isArray(body.steps) ? body : null);
+  // Only fall back to storage when no receipt body was supplied — otherwise a
+  // caller could "verify" an edited receipt and silently get the stored copy.
+  if (!receipt && body.receiptId) receipt = db().receipts.find((r) => r.receiptId === body.receiptId);
+  if (!receipt) return json(res, 404, { error: 'receipt not found — pass receiptId or a receipt object' });
+  const result = verifySeal(receipt);
+  json(res, 200, { status: result.status, checks: result.checks, receiptId: result.receiptId, verdict: result.verdict });
+});
+
+route('GET', '/api/stats', async (req, res) => {
+  const receipts = db().receipts;
+  const count = (v) => receipts.filter((r) => r.verdict === v).length;
+  json(res, 200, {
+    receipts: receipts.length,
+    allow: count(VERDICT.ALLOW),
+    block: count(VERDICT.BLOCK),
+    unknown: count(VERDICT.UNKNOWN),
+    paidPi: db()
+      .payments.filter((p) => p.status === 'PAID')
+      .reduce((sum, p) => sum + Number(p.amountPi || 0), 0),
+    mode: pi.mode,
+    network: pi.network,
+  });
+});
+
+route('GET', '/api/merchant/summary', async (req, res) => {
+  const payments = db().payments;
+  const totals = { paidPi: 0, paid: 0, blocked: 0, unknown: 0, approved: 0 };
+  for (const p of payments) {
+    if (p.status === 'PAID') {
+      totals.paid += 1;
+      totals.paidPi += Number(p.amountPi || 0);
+    } else if (p.verdict === VERDICT.BLOCK || p.status === VERDICT.BLOCK) totals.blocked += 1;
+    else if (p.status === VERDICT.UNKNOWN) totals.unknown += 1;
+    else if (p.status === 'APPROVED') totals.approved += 1;
+  }
+  json(res, 200, {
+    wallet: db().wallet,
+    invoices: db().invoices.filter((i) => i.active !== false).slice(0, 30),
+    payments: payments.slice(0, 25).map((p) => ({
+      id: p.id,
+      invoiceId: p.invoiceId,
+      amountPi: p.amountPi,
+      status: p.status,
+      verdict: p.verdict,
+      txid: p.txid || null,
+      createdAt: p.createdAt,
+      uid: maskUid(p.uid),
+    })),
+    totals: { ...totals, paidPi: Math.round(totals.paidPi * 100) / 100 },
+    // Raw request logs are noise in a merchant view; keep the business events.
+    events: db().events.filter((e) => e.type !== 'request').slice(0, 12),
+  });
+});
+
+route('GET', '/api/badge/:invoiceId', async (req, res, ctx) => {
+  const invoice = db().invoices.find((i) => i.id === ctx.params.invoiceId);
+  const settled = db().payments.filter((p) => p.invoiceId === ctx.params.invoiceId && p.status === 'PAID');
+  const verified = settled.length > 0;
+  json(
+    res,
+    200,
+    {
+      invoiceId: ctx.params.invoiceId,
+      verified, // fails closed: no settled receipt, no badge
+      payments: settled.length,
+      amountPi: Math.round(settled.reduce((sum, p) => sum + Number(p.amountPi || 0), 0) * 100) / 100,
+      label: invoice?.label || null,
+      basis: verified ? 'settled receipts only' : 'no settled receipt — badge withheld',
+    },
+    { 'Access-Control-Allow-Origin': '*' }
+  );
+});
+
+route('GET', '/api/attack/scenarios', async (req, res) =>
+  json(res, 200, {
+    scenarios: ATTACKS.map(({ id, title, tag, expected, naive, explain, stage }) => ({ id, title, tag, expected, naive, explain, stage })),
+    lane: 'sandbox',
+  })
+);
+
+route('POST', '/api/attack/:id', async (req, res, ctx) => {
+  const result = await runAttack(ctx.params.id);
+  if (!result) return json(res, 404, { error: 'unknown scenario' });
+  json(res, 200, result);
+});
+
+/* ------------------------------------------------------------------- static */
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+};
+
+async function serveStatic(req, res, pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('bad request');
+    return;
+  }
+  const rel = pathname === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  const target = path.join(PUBLIC_DIR, rel);
+  if (!target.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403).end('forbidden');
+    return;
+  }
+  try {
+    const data = await fs.readFile(target);
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(data);
+  } catch {
+    if (!path.extname(target)) {
+      try {
+        const data = await fs.readFile(path.join(PUBLIC_DIR, 'index.html'));
+        res.writeHead(200, { 'Content-Type': MIME['.html'] }).end(data);
+        return;
+      } catch {
+        /* fall through */
+      }
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('not found');
+  }
+}
+
+/* ------------------------------------------------------------------ server */
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+  const started = Date.now();
+
+  // Pi proves domain ownership by fetching this exact file. It must be plain
+  // text, byte-for-byte the key from the Developer Portal, and never cached.
+  if (pathname === '/validation-key.txt') {
+    res.writeHead(PINET.validationKey ? 200 : 404, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(PINET.validationKey || 'PI_VALIDATION_KEY is not configured on this deployment\n');
+    return;
+  }
+
+  if (!pathname.startsWith('/api/')) {
+    await serveStatic(req, res, pathname);
+    return;
+  }
+
+  const match = routes.find((r) => r.method === req.method && r.regex.test(pathname));
+  if (!match) return json(res, 404, { error: 'no such endpoint' });
+
+  const values = match.regex.exec(pathname).slice(1);
+  const params = Object.fromEntries(match.keys.map((k, i) => [k, values[i]]));
+
+  let body = {};
+  if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      if (err.status === 413) res.setHeader('Connection', 'close');
+      return json(res, err.status || 400, { error: String(err.message || err) });
+    }
+  }
+  req.body = body;
+
+  let session = null;
+  try {
+    session = readSession(req);
+  } catch {
+    session = null; // a malformed cookie is not a session, not a 500 either
+  }
+
+  try {
+    await match.handler(req, res, { params, body, session });
+    event('request', { path: pathname, ms: Date.now() - started });
+  } catch (err) {
+    console.error('[api]', pathname, err);
+    if (!res.headersSent) json(res, err.status || 500, { error: 'request failed', detail: String(err.message || err) });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`CoreGuard Pi Verify v${VERSION} — http://${HOST}:${PORT}  mode=${pi.mode} network=${pi.network}`);
+  if (pi.mode === 'sandbox') {
+    console.log('SANDBOX: no Pi credentials detected. Set PI_API_KEY (and PI_NETWORK) to use the live Platform API.');
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+  });
+}

@@ -1,0 +1,163 @@
+/* Shared browser helpers — no framework, no build step. */
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+export async function api(path, { method = 'GET', body } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: 'same-origin',
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const err = new Error((data && (data.error || data.detail)) || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export const fmtPi = (n) => `${Number(n) % 1 === 0 ? Number(n) : Number(n).toFixed(2)} Pi`;
+
+export function shortId(id, head = 10, tail = 4) {
+  const s = String(id || '');
+  return s.length <= head + tail + 1 ? s : `${s.slice(0, head)}…${s.slice(-tail)}`;
+}
+
+export function timeAgo(iso) {
+  if (!iso) return '';
+  const diff = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diff)) return '';
+  const s = Math.round(diff / 1000);
+  if (s < 60) return `${Math.max(s, 0)}s ago`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}
+
+export function pill(verdict) {
+  const v = String(verdict || '').toUpperCase();
+  const cls = v === 'ALLOW' || v === 'PAID' ? 'pill-allow' : v === 'BLOCK' ? 'pill-block' : v === 'UNKNOWN' ? 'pill-unknown' : 'pill-neutral';
+  return `<span class="pill ${cls}">${esc(v || '—')}</span>`;
+}
+
+export function stamp(verdict) {
+  const v = String(verdict || '').toUpperCase();
+  const cls = v === 'ALLOW' ? 'stamp-allow' : v === 'BLOCK' ? 'stamp-block' : 'stamp-unknown';
+  const label = v === 'ALLOW' ? 'VERIFIED' : v;
+  const sub = v === 'ALLOW' ? 'payment matches authorization' : v === 'BLOCK' ? 'refused · evidence kept' : 'not proven · never success';
+  return `<div class="stamp ${cls}">${esc(label)}<span>${esc(sub)}</span></div>`;
+}
+
+export function checksTable(checks = []) {
+  if (!checks.length) return '<p class="tiny dim">no checks recorded</p>';
+  return `<div class="checks">${checks
+    .map(
+      (c) => `<div class="check-row">
+        <span class="mark ${c.pass ? 'pass' : 'fail'}">${c.pass ? '✓' : '✕'}</span>
+        <span>${esc(c.label)}</span>
+        <span class="detail">${esc(c.detail || '')}</span>
+      </div>`
+    )
+    .join('')}</div>`;
+}
+
+export function receiptLine(key, value, cls = '') {
+  return `<div><span class="k">${esc(key)}</span> <span class="v ${cls}">${esc(value)}</span></div>`;
+}
+
+export function receiptBlock(receipt) {
+  if (!receipt) return '<p class="tiny dim">no receipt yet</p>';
+  const steps = receipt.steps || [];
+  return `<div class="receipt">
+    ${receiptLine('receipt   ', receipt.receiptId)}
+    ${receiptLine('schema    ', receipt.schemaVersion)}
+    ${receiptLine('network   ', `${receipt.network} · ${receipt.mode}`)}
+    ${receiptLine('invoice   ', `${receipt.subject?.invoiceLabel} (${fmtPi(receipt.subject?.amountPi)})`)}
+    ${receiptLine('payment   ', receipt.subject?.paymentId || '—')}
+    ${receiptLine('uid       ', receipt.subject?.uid || '—')}
+    <div class="hr" style="margin:10px 0"></div>
+    ${steps
+      .map(
+        (s) =>
+          `<div><span class="k">${String(s.seq).padStart(2, '0')} ${esc(s.kind)}</span> <span class="v">${
+            s.payload?.verdict ? `<span class="${s.payload.verdict === 'ALLOW' ? 'ok' : s.payload.verdict === 'BLOCK' ? 'no' : 'un'}">${esc(s.payload.verdict)}</span>` : ''
+          }${s.payload?.txid ? ' · ' + esc(shortId(s.payload.txid, 12, 6)) : ''}</span></div>`
+      )
+      .join('')}
+    <div class="hr" style="margin:10px 0"></div>
+    ${receiptLine('chainHead ', shortId(receipt.chainHead, 18, 10))}
+    ${receiptLine('signature ', shortId(receipt.signature, 18, 10))}
+    ${receiptLine('verdict   ', receipt.verdict, receipt.verdict === 'ALLOW' ? 'ok' : receipt.verdict === 'BLOCK' ? 'no' : 'un')}
+  </div>`;
+}
+
+export function toast(message, kind = '') {
+  let host = document.getElementById('toast-host');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'toast-host';
+    document.body.appendChild(host);
+  }
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied to clipboard', 'ok');
+  } catch {
+    toast('Copy failed — select the text manually', 'error');
+  }
+}
+
+export async function bootChrome() {
+  try {
+    const cfg = await api('/api/config');
+    const chip = document.querySelector('[data-mode-chip]');
+    if (chip) {
+      chip.textContent = `${cfg.mode} · ${cfg.network}`;
+      chip.classList.add(cfg.mode === 'live' ? 'live' : 'sandbox');
+      chip.title =
+        cfg.mode === 'live'
+          ? 'Live Pi Platform API credentials detected — Server API Key stays on the server.'
+          : 'Sandbox: deterministic local Pi ledger. No real Pi moves, no credentials in the repo.';
+    }
+    document.querySelectorAll('[data-mode-text]').forEach((el) => {
+      el.textContent = cfg.mode.toUpperCase();
+    });
+    return cfg;
+  } catch {
+    return null;
+  }
+}
+
+export function markActiveNav() {
+  const here = location.pathname === '/' ? '/' : location.pathname.replace(/\/$/, '');
+  document.querySelectorAll('.nav-links a').forEach((a) => {
+    const href = a.getAttribute('href');
+    if (href === here || (href !== '/' && here.startsWith(href))) a.classList.add('active');
+  });
+}
+
+export function footer() {
+  return `© 2026 CoreGuard Global · MIT code · Protected brand`;
+}

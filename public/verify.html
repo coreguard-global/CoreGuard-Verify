@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verify a receipt — CoreGuard Pi Verify</title>
+<meta name="description" content="Check a CoreGuard payment receipt without trusting the merchant or the issuer's server.">
+<meta name="theme-color" content="#0B0F14">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/coreguard.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="/"><img src="/assets/mark.svg" alt="">Core<span class="em">Guard</span></a>
+    <nav class="nav-links">
+      <a href="/">Home</a>
+      <a href="/app.html">Pay &amp; Verify</a>
+      <a href="/merchant.html">Merchants</a>
+      <a href="/attack.html">Attack Lab</a>
+      <a href="/verify.html">Verify</a>
+      <a href="/developers.html">Developers</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-hd">
+      <span class="eyebrow"><span class="dot"></span>Receipt verifier · no account needed</span>
+      <h1>Don't trust the receipt. Check it.</h1>
+      <p>Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant's word is taken into account.</p>
+    </div>
+
+    <div class="split">
+      <div class="stack">
+        <section class="card">
+          <div class="card-hd"><h3>By receipt id</h3><span class="tiny dim mono">uid is not required</span></div>
+          <div class="flex" style="gap:10px">
+            <input id="receipt-id" type="text" placeholder="rcpt_…" class="grow">
+            <button class="btn btn-primary" id="btn-check-id">Verify</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-hd"><h3>Or paste the receipt JSON</h3><button class="btn btn-ghost btn-sm" id="btn-sample">Load latest</button></div>
+          <textarea id="receipt-json" rows="9" placeholder='{"schemaVersion":"cg-pi-receipt/1", …}'></textarea>
+          <button class="btn btn-primary mt-14" id="btn-check-json">Verify pasted receipt</button>
+          <p class="tiny dim mt-8">Editing any step breaks the chain. That is the whole test.</p>
+        </section>
+
+        <section class="card">
+          <div class="card-hd"><h3>Recent receipts</h3><span class="tiny dim mono">latest 12</span></div>
+          <div class="stack-sm" id="recent-list"><p class="small muted">loading…</p></div>
+        </section>
+      </div>
+
+      <aside class="sidebar">
+        <div class="card" id="verify-panel">
+          <div class="card-hd"><h3>Verification</h3><span class="tiny dim mono" id="verify-state">idle</span></div>
+          <div id="verify-body"><p class="small muted">Nothing verified yet.</p></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-base">
+      <span>© 2026 CoreGuard Global · MIT code · Protected brand</span>
+      <span>VERIFIED ≠ SAFE · UNKNOWN ≠ success</span>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="/js/verify.js"></script>
+</body>
+</html>
