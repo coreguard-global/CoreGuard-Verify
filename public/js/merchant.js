@@ -263,22 +263,46 @@ await refreshIdentity();
 await load().catch(() => {});
 setInterval(() => load().catch(() => {}), 15000);
 
-/* Live badge preview using the same embed script merchants would ship. */
+/* Live badge preview using the same embed script merchants would ship. The note
+   follows what the embed actually drew — verified, withheld, or unavailable — so
+   it can never claim a badge that is not on the page. */
 const mount = document.getElementById('badge-mount');
-if (mount) mount.id = 'badge-mount';
-const s = document.createElement('script');
-s.src = '/embed-badge.js';
-s.dataset.invoice = BADGE_INVOICE;
-s.dataset.target = 'badge-mount';
-document.body.appendChild(s);
+const badgeNote = document.getElementById('badge-note');
 
-// Explain the fail-closed behaviour instead of leaving an empty box.
-try {
-  const b = await api(`/api/badge/${encodeURIComponent(BADGE_INVOICE)}`);
-  const note = document.getElementById('badge-note');
-  if (note) {
-    note.textContent = b.verified
-      ? `Rendered from ${b.payments} settled receipt${b.payments === 1 ? '' : 's'} on ${BADGE_INVOICE}.`
-      : `Withheld: no settled receipt exists yet for ${BADGE_INVOICE}, so the badge renders nothing. Pay that invoice from Pay & Verify to turn it on.`;
+const badgeWording = (state, payments) => {
+  if (state === 'verified') {
+    const n = Number(payments);
+    if (n === 1) return `Rendered from 1 settled receipt on ${BADGE_INVOICE}.`;
+    if (n > 1) return `Rendered from ${n} settled receipts on ${BADGE_INVOICE}.`;
+    return `Rendered from settled receipts on ${BADGE_INVOICE}.`;
   }
-} catch {}
+  if (state === 'unverified') {
+    return `Withheld: no settled receipt exists yet for ${BADGE_INVOICE}, so the badge renders nothing. Pay that invoice from Pay & Verify to turn it on.`;
+  }
+  if (state === 'unavailable') {
+    return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this server.';
+  }
+  return 'Loading the badge preview…';
+};
+
+const syncBadgeNote = () => {
+  if (!badgeNote) return;
+  badgeNote.textContent = mount
+    ? badgeWording(mount.getAttribute('data-cg-badge'), mount.getAttribute('data-cg-payments'))
+    : 'The badge preview could not load here, so nothing is drawn.';
+};
+
+if (mount) {
+  syncBadgeNote();
+  // The embed marks its host once its own request settles; those attributes are
+  // the only trustworthy signal that a badge was really drawn.
+  new MutationObserver(syncBadgeNote).observe(mount, {
+    attributes: true,
+    attributeFilter: ['data-cg-badge', 'data-cg-payments'],
+  });
+  const s = document.createElement('script');
+  s.src = '/embed-badge.js';
+  s.dataset.invoice = BADGE_INVOICE;
+  s.dataset.target = 'badge-mount';
+  document.body.appendChild(s);
+}
