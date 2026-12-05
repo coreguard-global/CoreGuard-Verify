@@ -107,13 +107,21 @@ the same sealed receipt** instead of approving twice or judging twice.
 | `PI_VALIDATION_KEY` | domain-ownership key, served at `/validation-key.txt` (PiNet / Pi Sign-in) |
 | `PI_APP_DOMAIN` | verified app domain, reported by `/api/pinet` |
 | `PI_PINET_SUBDOMAIN` | PiNet subdomain once the Developer Portal issues it |
+| `PI_SESSION_SECRET` / `PI_RECEIPT_SECRET` | HMAC secrets (≥32 chars) instead of the generated ones in the ledger |
+| `PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE` | Ed25519 issuer key (base64 PKCS#8 DER or PEM) from a secret store or mounted file |
+| `PI_ALLOWED_ORIGINS` | extra comma-separated origins trusted for mutating browser requests |
+| `PI_PIAR1` | `1` enables the PIAR/1 pre-payment authorization bridge |
+| `PI_LOCK` | `0` disables the single-writer data-directory lock (not recommended) |
+| `PI_LOG_LEVEL` / `PI_LOG_REQUESTS` | structured log level (`info`) and per-request lines (`1`) |
 
-No secret is committed. `.data/` (the local ledger and the Ed25519 issuer key) is git-ignored.
+No secret is committed. `.data/` (the local ledger, evidence file and Ed25519 issuer key) is
+git-ignored. The complete configuration, retention, proxy, secret-rotation and observability story is
+in `docs/OPERATIONS.md`.
 
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 123 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 166 end-to-end checks, exits non-zero on failure
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -167,10 +175,34 @@ testnet read-back (`npm --prefix piar1 run live:testnet`). It never submits a
 transaction and never holds funds. Licensing: MIT, with one verify-only Ed25519
 file under PiOS; see `piar1/NOTICE`.
 
+With `PI_PIAR1=1`, the live server issues a PIAR/1 receipt from the exact
+server-side intent **before** it asks the platform to approve a payment. If the
+receipt cannot be issued, the payment is not approved. The bridge is additive:
+`GET /api/piar1` reports its state, `POST /api/piar1/verify` checks a receipt
+offline, and `/api/payments/authorize` attaches the receipt as `piar1`. Off by
+default, so the existing product behaves exactly as before.
+
+## Operations
+
+`docs/OPERATIONS.md` is the operator reference: configuration, append-only
+evidence retention and backup, the single-writer lock, reverse-proxy/TLS and
+CSRF rules, secret rotation, and structured logs/metrics. Two facts worth
+repeating here:
+
+- receipts are immutable evidence in `receipts.ndjson` and are never truncated;
+- one server owns one `PI_DATA_DIR`; a second one refuses to start instead of
+  silently overwriting the ledger.
+
+`docs/RECEIPTS.md` is the decision table for both receipt families and the
+`ALLOW`/`BLOCK`/`UNKNOWN` ↔ `PASS`/`BLOCK` mapping.
+
+
 ## Documents
 
 - `docs/PI-CAPABILITY-MATRIX.md` — every capability with its literal state.
 - `docs/CODE-REVIEW.md` — what was wrong, what was fixed, what is deliberately accepted.
+- `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.
+- `docs/OPERATIONS.md` — configuration, retention, lock, proxy, secrets, logs and metrics.
 - `docs/DEMO-SCRIPT.md` — the three-minute judge demo, beat by beat, with recovery lines.
 - `docs/PI-NET-INTEGRATION.md` — PiNet rules, what is implemented, what is still blocked.
 - `docs/THIRD-PARTY-LICENSES.md` — Pi SDK / Platform API terms, PiOS, and dependency licensing.
@@ -182,9 +214,11 @@ file under PiOS; see `piar1/NOTICE`.
 
 ```
 server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
-           receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) · store.mjs
+           receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) ·
+           store.mjs (mutable bookkeeping) · evidence.mjs (append-only NDJSON) ·
+           lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (123 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+scripts/   verify-all.mjs (166 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            set-merchant.mjs (operator-only owner setup and handover)
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 71-test suite and docs

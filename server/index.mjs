@@ -19,6 +19,23 @@ import { db, save, secret, event, newId, keypair, APP_WALLET } from './store.mjs
 import { VERDICT, evaluateAuthorization, verifyExecution } from './policy.mjs';
 import { buildReceipt as buildReceiptRaw, verifyReceipt } from './receipts.mjs';
 import { createPiTransport } from './pi.mjs';
+import {
+  addReceipt,
+  allReceipts,
+  evidenceFileBytes,
+  findReceiptById,
+  findReceiptForPayment,
+  receiptCounts,
+  RECEIPTS_FILE,
+} from './evidence.mjs';
+import { acquireDataLock } from './lock.mjs';
+import { log, LOG_REQUESTS } from './log.mjs';
+import {
+  PIAR1_ENABLED,
+  issueAuthorizationReceipt,
+  piar1Info,
+  verifyAuthorizationReceipt,
+} from './piar1.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -29,6 +46,34 @@ const VERSION = '0.1.0';
 
 const receiptKey = () => secret('receipt');
 const now = () => Date.now();
+
+// Origins explicitly trusted beyond this server's own Host. A deployment behind a
+// proxy whose public host differs can name it here (comma separated). Same-origin is
+// always derived from the Host header, so the common case needs no configuration.
+const ALLOWED_ORIGINS = new Set(
+  String(process.env.PI_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+);
+
+/* ----------------------------------------------------------------- metrics */
+
+// Small, bounded, in-process counters. This is an operations surface, not a billing
+// record; the evidence receipts are the record.
+const metrics = {
+  startedAt: Date.now(),
+  http: new Map(), // `${method} ${statusClass}` -> count
+  durationMs: 0,
+  requests: 0,
+};
+
+function recordHttp(method, status, ms) {
+  metrics.requests += 1;
+  metrics.durationMs += ms;
+  const key = `${method} ${Math.floor(status / 100)}xx`;
+  metrics.http.set(key, (metrics.http.get(key) || 0) + 1);
+}
 
 // Every receipt is sealed twice: Ed25519 (checkable with the published public key)
 // and HMAC (fast internal check). Call sites stay unchanged.
@@ -82,6 +127,47 @@ function readSession(req) {
   } catch {
     return null;
   }
+}
+
+/* -------------------------------------------------------------- CSRF guard */
+
+// A browser sends `Origin` on every cross-origin POST/fetch and `Sec-Fetch-Site` on
+// modern engines. A command-line client (the verification suite, the SDK) sends
+// neither. So: when a browser tells us where the request came from, it must be this
+// origin; when it says it is cross-site, refuse; when it says nothing, allow.
+//
+// This closes cookie-authenticated CSRF without a token round-trip and without
+// breaking non-browser clients. SameSite=Strict on the cookie is the second layer.
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function allowedOrigins(req) {
+  const host = String(req.headers.host || '').trim();
+  const out = new Set(ALLOWED_ORIGINS);
+  if (host) {
+    out.add(`http://${host}`);
+    out.add(`https://${host}`);
+  }
+  return out;
+}
+
+/** @returns {{code:string, detail:string}|null} */
+function csrfViolation(req) {
+  if (!MUTATING_METHODS.has(req.method)) return null;
+
+  const origin = String(req.headers.origin || '');
+  const originAllowed = !origin || allowedOrigins(req).has(origin);
+  if (origin && !originAllowed) {
+    return { code: 'CSRF_ORIGIN', detail: `origin ${origin} is not this application` };
+  }
+
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  // same-origin and none (address bar, extensions) are always fine. same-site is
+  // a sibling subdomain: acceptable only when that exact origin was allowlisted.
+  if (site === 'cross-site' || (site === 'same-site' && !originAllowed)) {
+    return { code: 'CSRF_SITE', detail: `Sec-Fetch-Site: ${site}` };
+  }
+
+  return null;
 }
 
 /* -------------------------------------------------------- merchant identity */
@@ -177,9 +263,8 @@ function subjectFor({ intent, invoice, paymentId, receiptId }) {
 
 function storeReceipt(receipt, meta = {}) {
   const record = { ...receipt, ...meta };
-  db().receipts.unshift(record);
-  if (db().receipts.length > 400) db().receipts.length = 400;
-  save();
+  // Append-only: no cap, no rewrite, no silent loss. See server/evidence.mjs.
+  addReceipt(record);
   event('receipt.issued', { receiptId: receipt.receiptId, verdict: receipt.verdict, reason: receipt.reason });
   return record;
 }
@@ -195,7 +280,7 @@ function upsertPayment(payment) {
 
 /** The receipt already sealed for a payment, if any. */
 function receiptFor(paymentId, kind) {
-  return db().receipts.find((r) => r.subject?.paymentId === paymentId && (!kind || r.kind === kind)) || null;
+  return findReceiptForPayment(paymentId, kind);
 }
 
 /**
@@ -212,6 +297,7 @@ function replay(record, kind) {
       checks: receipt?.checks || [],
     },
     receipt,
+    piar1: record.piar1 || null,
     steps: receipt?.steps || [],
     observed: null,
     idempotent: true,
@@ -254,31 +340,85 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
   ];
 
   let status = decision.verdict;
+  let approvalAttempted = false;
+  let piar1 = null;
   const finalChecks = [...decision.checks];
+
   if (decision.verdict === VERDICT.ALLOW) {
-    if (pi.mode === 'sandbox') {
-      pi.simulatePayment({ paymentId, amount: intent.amountPi, payee: intent.payee, invoiceId: invoice.id });
+    // PIAR/1, when enabled, is issued from the exact server-side intent before the
+    // wallet is unlocked. If it cannot be issued, the payment is not approved: the
+    // pre-payment authorization is part of the promise, not an optional extra.
+    if (PIAR1_ENABLED) {
+      const issued = issueAuthorizationReceipt({
+        paymentId,
+        amountPi: intent.amountPi,
+        destination: intent.payee,
+        memo: invoice?.id || intent.invoiceId,
+      });
+      if (!issued.ok) {
+        status = VERDICT.UNKNOWN;
+        finalChecks.push({
+          id: 'piar1_issue',
+          label: 'PIAR/1 pre-payment authorization issued',
+          pass: false,
+          detail: `${issued.code}: ${issued.error}`,
+        });
+        steps.push({
+          kind: 'piar1_error',
+          at: new Date().toISOString(),
+          payload: { code: issued.code, error: issued.error, rule: 'no approval without a pre-payment receipt' },
+        });
+      } else {
+        piar1 = {
+          receipt: issued.receipt,
+          intent: issued.intent,
+          policy: issued.policy,
+          network: issued.network,
+          issuerPublicKey: issued.issuerPublicKey,
+          binding: issued.bindingKind,
+          policyEnforcement: issued.policyEnforcement,
+          executionProof: 'NOT_INCLUDED',
+        };
+        steps.push({
+          kind: 'piar1',
+          at: new Date().toISOString(),
+          payload: {
+            receiptDigest: issued.receipt.digest,
+            network: issued.network,
+            binding: issued.bindingKind,
+            policyEnforcement: issued.policyEnforcement,
+            executionProof: 'NOT_INCLUDED',
+          },
+        });
+      }
     }
-    try {
-      await pi.approve(paymentId);
-      status = 'APPROVED';
-      db().nonces[intent.nonce] = intent.id;
-      steps.push({
-        kind: 'approval',
-        at: new Date().toISOString(),
-        payload: { paymentId, approvedBy: 'server', keyLocation: 'server-env', transport: pi.mode },
-      });
-    } catch (err) {
-      status = VERDICT.UNKNOWN;
-      // The policy said yes but the platform never confirmed. An UNKNOWN receipt
-      // must carry a failing check, otherwise its own verdict is incoherent.
-      finalChecks.push({
-        id: 'approval',
-        label: 'Platform accepted the approval',
-        pass: false,
-        detail: 'approval transport failed — nothing is authorised',
-      });
-      steps.push({ kind: 'approval_error', at: new Date().toISOString(), payload: { message: String(err.message || err) } });
+
+    if (!PIAR1_ENABLED || piar1) {
+      approvalAttempted = true;
+      if (pi.mode === 'sandbox') {
+        pi.simulatePayment({ paymentId, amount: intent.amountPi, payee: intent.payee, invoiceId: invoice.id });
+      }
+      try {
+        await pi.approve(paymentId);
+        status = 'APPROVED';
+        db().nonces[intent.nonce] = intent.id;
+        steps.push({
+          kind: 'approval',
+          at: new Date().toISOString(),
+          payload: { paymentId, approvedBy: 'server', keyLocation: 'server-env', transport: pi.mode },
+        });
+      } catch (err) {
+        status = VERDICT.UNKNOWN;
+        // The policy said yes but the platform never confirmed. An UNKNOWN receipt
+        // must carry a failing check, otherwise its own verdict is incoherent.
+        finalChecks.push({
+          id: 'approval',
+          label: 'Platform accepted the approval',
+          pass: false,
+          detail: 'approval transport failed — nothing is authorised',
+        });
+        steps.push({ kind: 'approval_error', at: new Date().toISOString(), payload: { message: String(err.message || err) } });
+      }
     }
   } else {
     // Refused before the wallet was ever unlocked: no funds can move.
@@ -289,6 +429,10 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     });
   }
 
+  // If the platform refused the approval, the receipt must not claim ALLOW. The same
+  // is true when PIAR/1 could not be issued: no pre-payment receipt, no approval.
+  const finalVerdict = status === VERDICT.UNKNOWN ? VERDICT.UNKNOWN : decision.verdict;
+
   upsertPayment({
     id: paymentId,
     intentId: intent.id,
@@ -297,11 +441,10 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     amountPi: intent.amountPi,
     payee: intent.payee,
     status,
-    verdict: decision.verdict,
+    verdict: finalVerdict,
+    piar1,
   });
 
-  // If the platform refused the approval, the receipt must not claim ALLOW.
-  const finalVerdict = status === VERDICT.UNKNOWN ? VERDICT.UNKNOWN : decision.verdict;
   const receipt = buildReceipt({
     subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
     steps,
@@ -311,14 +454,16 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
       finalVerdict === VERDICT.ALLOW
         ? decision.reason
         : finalVerdict === VERDICT.UNKNOWN
-          ? 'approval could not be confirmed by the platform — nothing is authorised'
+          ? approvalAttempted
+            ? 'approval could not be confirmed by the platform — nothing is authorised'
+            : 'PIAR/1 pre-payment authorization could not be issued — nothing is authorised'
           : decision.reason,
     network: pi.network,
     mode: pi.mode,
     key: receiptKey(),
   });
   storeReceipt(receipt, { kind: 'authorization', status });
-  return { decision: { ...decision, verdict: finalVerdict, checks: finalChecks }, receipt, steps };
+  return { decision: { ...decision, verdict: finalVerdict, checks: finalChecks }, receipt, piar1, steps };
 }
 
 async function completePayment({ intent, invoice, paymentId, session }) {
@@ -884,7 +1029,9 @@ const publicConfig = () => ({
     piNetHosting: 'BUILT',
     piNetSubdomain: PINET.subdomain ? 'DECLARED' : 'PLAN_ONLY',
     mainnet: 'PLAN_ONLY',
+    piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
   },
+  piar1: piar1Info(),
   rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, buckets: RATE_LIMITS },
   pinet: {
     subdomain: PINET.subdomain || null,
@@ -911,7 +1058,17 @@ route('GET', '/api/pinet', async (req, res) =>
   })
 );
 
-route('GET', '/api/health', async (req, res) => json(res, 200, { ok: true, mode: pi.mode, network: pi.network, uptime: process.uptime() }));
+route('GET', '/api/health', async (req, res) =>
+  json(res, 200, {
+    ok: true,
+    mode: pi.mode,
+    network: pi.network,
+    uptime: process.uptime(),
+    version: VERSION,
+    evidence: { format: 'ndjson/1', receipts: allReceipts().length },
+    piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
+  })
+);
 
 // The public half of the issuer key. With it, a receipt can be checked offline by
 // anyone — no account, no call back to this server, no shared secret.
@@ -926,6 +1083,42 @@ route('GET', '/api/issuer-key', async (req, res) =>
 );
 
 route('GET', '/api/config', async (req, res) => json(res, 200, publicConfig()));
+
+// PIAR/1 is the portable authorization layer in `piar1/`. These endpoints are
+// additive: the existing receipt API above is untouched. The verify endpoint is
+// pure — it never touches the store, the network or the Pi platform.
+route('GET', '/api/piar1', async (req, res) => json(res, 200, piar1Info()));
+
+route('POST', '/api/piar1/verify', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  if (!PIAR1_ENABLED) {
+    return json(res, 503, {
+      error: 'PIAR/1 is disabled on this deployment',
+      code: 'PIAR1_DISABLED',
+      hint: 'set PI_PIAR1=1 to enable pre-payment authorization receipts',
+    });
+  }
+  const receipt = body.receipt;
+  const intent = body.intent || receipt?.binding?.intent || null;
+  if (!receipt || typeof receipt !== 'object' || !intent || typeof intent !== 'object') {
+    return json(res, 400, {
+      error: 'receipt and the exact intent it binds are required',
+      code: 'MALFORMED_INPUT',
+      rule: 'a receipt is not verifiable without the intent it was issued for',
+    });
+  }
+  const result = verifyAuthorizationReceipt({
+    receipt,
+    intent,
+    expectedPolicy: body.expectedPolicy,
+  });
+  json(res, 200, {
+    ...result,
+    schema: 'PIAR/1',
+    executionProof: 'NOT_INCLUDED',
+    note: 'PASS proves authorization for this exact intent, never that the payment executed.',
+  });
+});
 
 route('POST', '/api/session', async (req, res, ctx) => {
   const body = ctx.body || {};
@@ -943,12 +1136,12 @@ route('POST', '/api/session', async (req, res, ctx) => {
   event('session.verified', { uid: user.uid });
   const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
   const secure = forwarded === 'https' || req.socket.encrypted ? ' Secure;' : '';
-  const cookie = `${SESSION_COOKIE}=${encodeURIComponent(issueSession(user))}; Path=/; HttpOnly; SameSite=Lax;${secure} Max-Age=${SESSION_TTL / 1000}`;
+  const cookie = `${SESSION_COOKIE}=${encodeURIComponent(issueSession(user))}; Path=/; HttpOnly; SameSite=Strict;${secure} Max-Age=${SESSION_TTL / 1000}`;
   json(res, 200, { user, mode: pi.mode, network: pi.network }, { 'Set-Cookie': cookie });
 });
 
 route('DELETE', '/api/session', async (req, res) =>
-  json(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` })
+  json(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0` })
 );
 
 route('GET', '/api/me', async (req, res, ctx) =>
@@ -1026,6 +1219,7 @@ const reply = (res, result, extra = {}) =>
     reason: result.decision.reason,
     checks: result.decision.checks,
     receipt: result.receipt,
+    piar1: result.piar1 || null,
     idempotent: !!result.idempotent,
     ...extra,
   });
@@ -1084,23 +1278,38 @@ route('POST', '/api/payments/resume', async (req, res, ctx) => {
 });
 
 route('GET', '/api/receipts', async (req, res) => {
-  const recent = db()
-    .receipts.slice(0, 12)
-    .map((r) => ({
-      receiptId: r.receiptId,
-      verdict: r.verdict,
-      invoiceLabel: r.subject?.invoiceLabel,
-      amountPi: r.subject?.amountPi,
-      issuedAt: r.issuedAt,
-      uid: maskUid(r.subject?.uid),
-      kind: r.kind || 'flow',
-      reason: r.reason,
-    }));
-  json(res, 200, { receipts: recent });
+  const url = new URL(req.url, 'http://localhost');
+  const rawLimit = url.searchParams.get('limit');
+  const parsed = rawLimit === null ? NaN : Number(rawLimit);
+  const limit = Number.isFinite(parsed) ? Math.min(200, Math.max(1, Math.floor(parsed))) : 12;
+  const verdict = url.searchParams.get('verdict');
+  const kind = url.searchParams.get('kind');
+
+  let list = allReceipts();
+  if (verdict) list = list.filter((r) => r.verdict === verdict);
+  if (kind) list = list.filter((r) => (r.kind || 'flow') === kind);
+
+  const recent = list.slice(0, limit).map((r) => ({
+    receiptId: r.receiptId,
+    verdict: r.verdict,
+    invoiceLabel: r.subject?.invoiceLabel,
+    amountPi: r.subject?.amountPi,
+    issuedAt: r.issuedAt,
+    uid: maskUid(r.subject?.uid),
+    kind: r.kind || 'flow',
+    reason: r.reason,
+  }));
+  json(res, 200, {
+    receipts: recent,
+    total: list.length,
+    limit,
+    hasMore: list.length > recent.length,
+    evidenceFormat: 'ndjson/1',
+  });
 });
 
 route('GET', '/api/receipts/:id', async (req, res, ctx) => {
-  const receipt = db().receipts.find((r) => r.receiptId === ctx.params.id);
+  const receipt = findReceiptById(ctx.params.id);
   if (!receipt) return json(res, 404, { error: 'receipt not found' });
   json(res, 200, { receipt });
 });
@@ -1111,25 +1320,54 @@ route('POST', '/api/verify/receipt', async (req, res, ctx) => {
   let receipt = body.receipt || (Array.isArray(body.steps) ? body : null);
   // Only fall back to storage when no receipt body was supplied — otherwise a
   // caller could "verify" an edited receipt and silently get the stored copy.
-  if (!receipt && body.receiptId) receipt = db().receipts.find((r) => r.receiptId === body.receiptId);
+  if (!receipt && body.receiptId) receipt = findReceiptById(body.receiptId);
   if (!receipt) return json(res, 404, { error: 'receipt not found — pass receiptId or a receipt object' });
   const result = verifySeal(receipt);
   json(res, 200, { status: result.status, checks: result.checks, receiptId: result.receiptId, verdict: result.verdict });
 });
 
 route('GET', '/api/stats', async (req, res) => {
-  const receipts = db().receipts;
-  const count = (v) => receipts.filter((r) => r.verdict === v).length;
+  const counts = receiptCounts();
+  const receipts = allReceipts();
   json(res, 200, {
     receipts: receipts.length,
-    allow: count(VERDICT.ALLOW),
-    block: count(VERDICT.BLOCK),
-    unknown: count(VERDICT.UNKNOWN),
+    allow: counts[VERDICT.ALLOW],
+    block: counts[VERDICT.BLOCK],
+    unknown: counts[VERDICT.UNKNOWN],
+    evidenceFormat: 'ndjson/1',
+    evidenceBytes: evidenceFileBytes(),
     paidPi: db()
       .payments.filter((p) => p.status === 'PAID')
       .reduce((sum, p) => sum + Number(p.amountPi || 0), 0),
     mode: pi.mode,
     network: pi.network,
+  });
+});
+
+// Operations surface: aggregate counters only, never a payment id, a uid or a
+// secret. It is safe to expose to an internal scraper.
+route('GET', '/api/metrics', async (req, res) => {
+  const counts = receiptCounts();
+  const mem = process.memoryUsage();
+  json(res, 200, {
+    version: VERSION,
+    uptimeSeconds: Math.floor(process.uptime()),
+    mode: pi.mode,
+    network: pi.network,
+    requests: metrics.requests,
+    averageDurationMs: metrics.requests ? Math.round((metrics.durationMs / metrics.requests) * 10) / 10 : 0,
+    http: Object.fromEntries([...metrics.http.entries()].sort()),
+    receipts: {
+      total: counts.ALLOW + counts.BLOCK + counts.UNKNOWN,
+      allow: counts.ALLOW,
+      block: counts.BLOCK,
+      unknown: counts.UNKNOWN,
+      evidenceFormat: 'ndjson/1',
+      evidenceBytes: evidenceFileBytes(),
+    },
+    rateBuckets: rateBuckets.size,
+    memory: { rss: mem.rss, heapUsed: mem.heapUsed },
+    piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
   });
 });
 
@@ -1302,6 +1540,22 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
   const started = Date.now();
+  const requestId = String(req.headers['x-request-id'] || '').trim() || randomBytes(8).toString('hex');
+  res.setHeader('X-Request-Id', requestId);
+
+  res.on('finish', () => {
+    const ms = Date.now() - started;
+    recordHttp(req.method, res.statusCode, ms);
+    if (LOG_REQUESTS) {
+      log('info', 'http.request', {
+        requestId,
+        method: req.method,
+        path: pathname,
+        status: res.statusCode,
+        ms,
+      });
+    }
+  });
 
   // Pi proves domain ownership by fetching this exact file. It must be plain
   // text, byte-for-byte the key from the Developer Portal, and never cached.
@@ -1322,6 +1576,14 @@ const server = http.createServer(async (req, res) => {
 
   const match = routes.find((r) => r.method === req.method && r.regex.test(pathname));
   if (!match) return json(res, 404, { error: 'no such endpoint' });
+
+  // Refuse a cookie-authenticated write coming from another site before a body
+  // byte is read. SameSite=Strict is the second layer; this is the explicit one.
+  const csrf = csrfViolation(req);
+  if (csrf) {
+    log('warn', 'csrf.refused', { requestId, path: pathname, code: csrf.code });
+    return json(res, 403, { error: 'cross-site request refused', code: csrf.code, detail: csrf.detail });
+  }
 
   const values = match.regex.exec(pathname).slice(1);
   const params = Object.fromEntries(match.keys.map((k, i) => [k, values[i]]));
@@ -1351,15 +1613,31 @@ const server = http.createServer(async (req, res) => {
   req.body = body;
 
   try {
-    await match.handler(req, res, { params, body, session });
+    await match.handler(req, res, { params, body, session, requestId });
     event('request', { path: pathname, ms: Date.now() - started });
   } catch (err) {
-    console.error('[api]', pathname, err);
-    if (!res.headersSent) json(res, err.status || 500, { error: 'request failed', detail: String(err.message || err) });
+    log('error', 'http.error', { requestId, path: pathname, message: String(err?.message || err) });
+    if (!res.headersSent) json(res, err.status || 500, { error: 'request failed', detail: String(err.message || err), requestId });
   }
 });
 
+const releaseDataLock = acquireDataLock();
+
+// Fail fast on a broken security configuration. A short secret or an unreadable
+// issuer key must stop the process at boot, never weaken a request later.
+try {
+  secret('session');
+  secret('receipt');
+  keypair('issuer');
+} catch (err) {
+  log('error', 'config.invalid', { message: String(err?.message || err) });
+  console.error(`REFUSING TO START: ${err.message}`);
+  releaseDataLock();
+  process.exit(1);
+}
+
 server.listen(PORT, HOST, () => {
+  log('info', 'server.started', { version: VERSION, host: HOST, port: PORT, mode: pi.mode, network: pi.network, piar1: PIAR1_ENABLED });
   console.log(`CoreGuard Pi Verify v${VERSION} — http://${HOST}:${PORT}  mode=${pi.mode} network=${pi.network}`);
   if (pi.mode === 'sandbox') {
     console.log('SANDBOX: no Pi credentials detected. Set PI_API_KEY (and PI_NETWORK) to use the live Platform API.');
@@ -1367,6 +1645,8 @@ server.listen(PORT, HOST, () => {
   console.log(
     `RATE: per-IP and per-session fixed windows (attack ${RATE_LIMITS.attack.ip}/${RATE_LIMITS.attack.session}, money ${RATE_LIMITS.money.ip}/${RATE_LIMITS.money.session} per minute); PI_RATE_LIMITS overrides, PI_TRUST_PROXY=1 behind a proxy`
   );
+  console.log(`EVIDENCE: append-only NDJSON at ${RECEIPTS_FILE} — ${allReceipts().length} receipt(s) loaded`);
+  if (PIAR1_ENABLED) console.log('PIAR/1: enabled — a pre-payment authorization receipt is issued before every approval.');
   const owner = merchantOwner();
   if (owner) {
     console.log(`MERCHANT: store owner = ${owner.username} (${owner.source})`);
@@ -1379,6 +1659,9 @@ server.listen(PORT, HOST, () => {
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    server.close(() => {
+      releaseDataLock();
+      process.exit(0);
+    });
   });
 }

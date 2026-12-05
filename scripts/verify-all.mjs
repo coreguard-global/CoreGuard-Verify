@@ -10,7 +10,8 @@
 // disagreement, so it can gate a release or a demo rehearsal.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,12 +36,13 @@ function section(title) {
   console.log(`\n${title}`);
 }
 
-async function req(path, { method = 'GET', body, cookie, base = BASE } = {}) {
+async function req(path, { method = 'GET', body, cookie, base = BASE, headers = {} } = {}) {
   const res = await fetch(base + path, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
+      ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
     redirect: 'manual',
@@ -73,6 +75,7 @@ function startServer(port, env) {
   child.stdout.on('data', (d) => (log += d));
   child.stderr.on('data', (d) => (log += d));
   child.tail = () => log.trim().split('\n').slice(-2).join(' | ');
+  child.all = () => log;
   return child;
 }
 
@@ -94,6 +97,13 @@ function stopServer(child) {
     if (!child || child.exitCode !== null) return resolve();
     child.once('exit', resolve);
     child.kill('SIGTERM');
+  });
+}
+
+function waitExit(child) {
+  return new Promise((resolve) => {
+    if (!child || child.exitCode !== null) return resolve(child?.exitCode ?? null);
+    child.once('exit', (code, signal) => resolve(code ?? signal));
   });
 }
 
@@ -565,6 +575,294 @@ const main = async () => {
   ok('unknown endpoint is a 404', unknown.status === 404);
   const bigBody = await req('/api/verify/receipt', { method: 'POST', body: { pad: 'x'.repeat(600 * 1024) } });
   ok('an oversized body is refused (413)', bigBody.status === 413, `got ${bigBody.status}`);
+
+  section('CSRF guard');
+  const evilOrigin = await req('/api/session', {
+    method: 'POST',
+    body: { accessToken: 'sandbox.csrf' },
+    headers: { Origin: 'https://evil.example' },
+  });
+  ok(
+    'a mutating request from a foreign origin is refused (403)',
+    evilOrigin.status === 403 && evilOrigin.json?.code === 'CSRF_ORIGIN',
+    `got ${evilOrigin.status} ${evilOrigin.json?.code || ''}`
+  );
+  const crossSite = await req('/api/session', {
+    method: 'POST',
+    body: { accessToken: 'sandbox.csrf' },
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+  });
+  ok(
+    'a cross-site fetch is refused even without Origin (403)',
+    crossSite.status === 403 && crossSite.json?.code === 'CSRF_SITE',
+    `got ${crossSite.status} ${crossSite.json?.code || ''}`
+  );
+  const sameOrigin = await req('/api/session', {
+    method: 'POST',
+    body: { accessToken: 'sandbox.csrf' },
+    headers: { Origin: BASE, 'Sec-Fetch-Site': 'same-origin' },
+  });
+  ok('a same-origin browser request is accepted', sameOrigin.status === 200, `got ${sameOrigin.status}`);
+  ok('the session cookie is SameSite=Strict', /SameSite=Strict/i.test(sameOrigin.headers.get('set-cookie') || ''));
+  const readWithEvilOrigin = await req('/api/invoices', { headers: { Origin: 'https://evil.example' } });
+  ok('reads are not blocked by the CSRF guard', readWithEvilOrigin.status === 200, `got ${readWithEvilOrigin.status}`);
+
+  section('Observability');
+  const healthHeaders = await req('/api/health');
+  ok('every response carries a request id', /^[0-9a-f]{16}$/.test(healthHeaders.headers.get('x-request-id') || ''), healthHeaders.headers.get('x-request-id'));
+  const echoed = await req('/api/health', { headers: { 'X-Request-Id': 'req_verify_123' } });
+  ok('a caller request id is echoed back', echoed.headers.get('x-request-id') === 'req_verify_123');
+  const metricsRes = await req('/api/metrics');
+  ok(
+    'metrics publish counters, not payment data',
+    metricsRes.status === 200 &&
+      metricsRes.json?.requests > 0 &&
+      !!metricsRes.json?.receipts &&
+      !/pi_pay_|uid_|secret/i.test(JSON.stringify(metricsRes.json)),
+    JSON.stringify(metricsRes.json)?.slice(0, 160)
+  );
+
+  section('Evidence is append-only');
+  const evDir = mkdtempSync(join(tmpdir(), 'cg-evidence-'));
+  const evPort = 3300 + (process.pid % 400);
+  const evBase = `http://127.0.0.1:${evPort}`;
+  let evChild = null;
+  try {
+    evChild = startServer(evPort, { PI_DATA_DIR: evDir });
+    ok('the evidence store starts', await waitForServer(evBase), evChild.tail());
+    const jsonLines = evChild
+      .all()
+      .split('\n')
+      .filter((line) => line.trim().startsWith('{'));
+    ok(
+      'the server logs structured JSON records',
+      jsonLines.length > 0 &&
+        jsonLines.every((line) => {
+          try {
+            const record = JSON.parse(line);
+            return typeof record.event === 'string' && typeof record.level === 'string' && typeof record.ts === 'string';
+          } catch {
+            return false;
+          }
+        }),
+      jsonLines.slice(-1)[0]
+    );
+
+    const before = await req('/api/stats', { base: evBase });
+    for (let i = 0; i < 5; i += 1) await req('/api/attack/amount_tamper', { method: 'POST', base: evBase });
+    const after = await req('/api/stats', { base: evBase });
+    ok('each sealed decision appends one receipt', after.json?.receipts === before.json?.receipts + 5, `${before.json?.receipts} → ${after.json?.receipts}`);
+
+    const evidenceFile = join(evDir, 'receipts.ndjson');
+    const lines = readFileSync(evidenceFile, 'utf8').split('\n').filter(Boolean);
+    ok('the evidence file has one record per line', lines.length === after.json?.receipts, `${lines.length} lines vs ${after.json?.receipts} receipts`);
+    ok(
+      'every evidence line is a complete JSON record',
+      lines.every((line) => {
+        try {
+          const record = JSON.parse(line);
+          return typeof record.receiptId === 'string' && typeof record.verdict === 'string';
+        } catch {
+          return false;
+        }
+      })
+    );
+    const bookkeeping = JSON.parse(readFileSync(join(evDir, 'store.json'), 'utf8'));
+    ok('the mutable store no longer carries receipts', !('receipts' in bookkeeping) && bookkeeping.evidenceFormat === 'ndjson/1');
+
+    await stopServer(evChild);
+    evChild = null;
+    evChild = startServer(evPort, { PI_DATA_DIR: evDir });
+    ok('the store restarts on the same evidence', await waitForServer(evBase), evChild.tail());
+    const reloaded = await req('/api/stats', { base: evBase });
+    ok('receipts survive the restart, none truncated', reloaded.json?.receipts === after.json?.receipts, `${after.json?.receipts} → ${reloaded.json?.receipts}`);
+    const firstRecord = JSON.parse(lines[0]);
+    const byId = await req(`/api/receipts/${encodeURIComponent(firstRecord.receiptId)}`, { base: evBase });
+    ok('a kept receipt is readable by id after restart', byId.status === 200 && byId.json?.receipt?.receiptId === firstRecord.receiptId);
+  } finally {
+    await stopServer(evChild);
+    rmSync(evDir, { recursive: true, force: true });
+  }
+
+  const bulkDir = mkdtempSync(join(tmpdir(), 'cg-bulk-'));
+  try {
+    const bulk = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { addReceipt, allReceipts, reloadReceipts } from ${JSON.stringify(join(ROOT, 'server/evidence.mjs'))};\n` +
+          `for (let i = 0; i < 405; i += 1) addReceipt({ receiptId: 'rcpt_bulk_' + i, verdict: 'ALLOW' });\n` +
+          `reloadReceipts();\n` +
+          `console.log(allReceipts().length);`,
+      ],
+      { env: { ...process.env, PI_DATA_DIR: bulkDir }, encoding: 'utf8' }
+    );
+    ok('405 receipts are kept, not capped at 400', bulk.stdout.trim() === '405', (bulk.stderr || '').trim() || bulk.stdout.trim());
+  } finally {
+    rmSync(bulkDir, { recursive: true, force: true });
+  }
+
+  section('Proxy trust');
+  const pxDir = mkdtempSync(join(tmpdir(), 'cg-proxy-'));
+  const pxPort = 3400 + (process.pid % 400);
+  const pxBase = `http://127.0.0.1:${pxPort}`;
+  const pxLimits = JSON.stringify({ read: { ip: 3, session: 0 } });
+  let pxChild = null;
+  try {
+    pxChild = startServer(pxPort, { PI_DATA_DIR: pxDir, PI_TRUST_PROXY: '', PI_RATE_LIMITS: pxLimits });
+    ok('the proxy-off store starts', await waitForServer(pxBase), pxChild.tail());
+    const offCfg = await req('/api/config', { base: pxBase });
+    ok('proxy trust is off by default', offCfg.json?.rateLimits?.trustProxy === false, JSON.stringify(offCfg.json?.rateLimits?.trustProxy));
+    await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.1' } });
+    await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.2' } });
+    const offSpoof = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.3' } });
+    ok(
+      'X-Forwarded-For is ignored unless PI_TRUST_PROXY=1',
+      offSpoof.status === 429,
+      `got ${offSpoof.status}`
+    );
+
+    await stopServer(pxChild);
+    pxChild = null;
+    pxChild = startServer(pxPort, { PI_DATA_DIR: pxDir, PI_TRUST_PROXY: '1', PI_RATE_LIMITS: pxLimits });
+    ok('the proxy-on store starts', await waitForServer(pxBase), pxChild.tail());
+    const onCfg = await req('/api/config', { base: pxBase });
+    ok('PI_TRUST_PROXY=1 is announced', onCfg.json?.rateLimits?.trustProxy === true);
+    const a1 = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.1' } });
+    const b1 = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.2' } });
+    const a2 = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.1' } });
+    const a3 = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.1' } });
+    const a4 = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.1' } });
+    ok(
+      'behind a proxy each forwarded IP has its own budget',
+      [a1, b1, a2, a3].every((r) => r.status === 200) && a4.status === 429,
+      [a1, b1, a2, a3, a4].map((r) => r.status).join(',')
+    );
+    const b2 = await req('/api/invoices', { base: pxBase, headers: { 'X-Forwarded-For': '198.51.100.2' } });
+    ok('and a different forwarded IP is still served', b2.status === 200, `got ${b2.status}`);
+  } finally {
+    await stopServer(pxChild);
+    rmSync(pxDir, { recursive: true, force: true });
+  }
+
+  section('Single writer lock');
+  const lockDir = mkdtempSync(join(tmpdir(), 'cg-lock-'));
+  const lockPort = 3500 + (process.pid % 400);
+  const lockBase = `http://127.0.0.1:${lockPort}`;
+  let lockChild = null;
+  try {
+    lockChild = startServer(lockPort, { PI_DATA_DIR: lockDir });
+    ok('the first server owns the data directory', await waitForServer(lockBase), lockChild.tail());
+
+    const second = startServer(lockPort + 1, { PI_DATA_DIR: lockDir });
+    const secondCode = await waitExit(second);
+    ok(
+      'a second server on the same directory refuses to start',
+      secondCode !== 0 && /REFUSING TO START/.test(second.all()),
+      second.tail()
+    );
+
+    await stopServer(lockChild);
+    lockChild = null;
+    lockChild = startServer(lockPort, { PI_DATA_DIR: lockDir });
+    ok('a clean stop releases the directory', await waitForServer(lockBase), lockChild.tail());
+
+    const killed = waitExit(lockChild);
+    lockChild.kill('SIGKILL');
+    await killed;
+    lockChild = null;
+    lockChild = startServer(lockPort, { PI_DATA_DIR: lockDir });
+    ok('a lock left by a crash is reclaimed', await waitForServer(lockBase), lockChild.tail());
+  } finally {
+    await stopServer(lockChild);
+    rmSync(lockDir, { recursive: true, force: true });
+  }
+
+  section('Secrets come from the environment');
+  const secDir = mkdtempSync(join(tmpdir(), 'cg-secrets-'));
+  const secPort = 3600 + (process.pid % 400);
+  const secBase = `http://127.0.0.1:${secPort}`;
+  let secChild = null;
+  try {
+    const short = startServer(secPort, { PI_DATA_DIR: secDir, PI_SESSION_SECRET: 'too-short' });
+    const shortCode = await waitExit(short);
+    ok(
+      'a short PI_SESSION_SECRET is refused at boot',
+      shortCode !== 0 && /PI_SESSION_SECRET/.test(short.all()),
+      short.tail()
+    );
+
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const pkcs8 = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+    const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+    secChild = startServer(secPort, {
+      PI_DATA_DIR: secDir,
+      PI_SESSION_SECRET: 's'.repeat(64),
+      PI_RECEIPT_SECRET: 'r'.repeat(64),
+      PI_ISSUER_KEY: pkcs8,
+    });
+    ok('a server with env secrets starts', await waitForServer(secBase), secChild.tail());
+    const issuerKey = await req('/api/issuer-key', { base: secBase });
+    ok('the issuer key comes from PI_ISSUER_KEY', issuerKey.json?.publicKey === spki, JSON.stringify(issuerKey.json?.publicKey)?.slice(0, 40));
+  } finally {
+    await stopServer(secChild);
+    rmSync(secDir, { recursive: true, force: true });
+  }
+
+  section('PIAR/1 bridge');
+  const piDir = mkdtempSync(join(tmpdir(), 'cg-piar1-'));
+  const piPort = 3700 + (process.pid % 400);
+  const piBase = `http://127.0.0.1:${piPort}`;
+  let piChild = null;
+  try {
+    piChild = startServer(piPort, { PI_DATA_DIR: piDir, PI_PIAR1: '1' });
+    ok('the PIAR/1-enabled server starts', await waitForServer(piBase), piChild.tail());
+    const piInfo = await req('/api/piar1', { base: piBase });
+    ok('PIAR/1 is announced as enabled', piInfo.json?.enabled === true && piInfo.json?.schema === 'PIAR/1', JSON.stringify(piInfo.json));
+    ok('and it never claims execution proof', piInfo.json?.executionProof === 'NOT_INCLUDED');
+
+    const payer = await signIn('piar1_payer', piBase);
+    const piIntent = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: 'inv_checkout_50' }, base: piBase })).json?.intent;
+    const piAuth = await req('/api/payments/authorize', {
+      method: 'POST',
+      cookie: payer.cookie,
+      body: { intentId: piIntent?.id, paymentId: 'pi_pay_piar1_' + Date.now() },
+      base: piBase,
+    });
+    ok('authorize still returns ALLOW', piAuth.json?.verdict === 'ALLOW', JSON.stringify(piAuth.json?.reason));
+    const piar1 = piAuth.json?.piar1;
+    ok(
+      'a PIAR/1 pre-payment receipt is attached',
+      piar1?.receipt?.v === 'PIAR/1' && piar1?.receipt?.binding?.kind === 'PAYMENT' && /^[0-9a-f]{128}$/.test(piar1?.receipt?.signature || ''),
+      JSON.stringify(piar1?.receipt)?.slice(0, 200)
+    );
+
+    const piarVerify = await req('/api/piar1/verify', {
+      method: 'POST',
+      base: piBase,
+      body: { receipt: piar1?.receipt, intent: piar1?.intent, expectedPolicy: piar1?.policy },
+    });
+    ok('the PIAR/1 receipt verifies PASS', piarVerify.json?.decision === 'PASS', JSON.stringify(piarVerify.json?.reasons));
+    ok('and the verifier repeats that execution is not proven', piarVerify.json?.executionProof === 'NOT_INCLUDED');
+
+    const tamperedIntent = JSON.parse(JSON.stringify(piar1?.intent));
+    tamperedIntent.amount = '999';
+    const piarBad = await req('/api/piar1/verify', { method: 'POST', base: piBase, body: { receipt: piar1?.receipt, intent: tamperedIntent } });
+    ok('a tampered intent BLOCKs', piarBad.json?.decision === 'BLOCK', JSON.stringify(piarBad.json?.decision));
+
+    await stopServer(piChild);
+    piChild = null;
+    piChild = startServer(piPort, { PI_DATA_DIR: piDir });
+    ok('the default server starts without PIAR/1', await waitForServer(piBase), piChild.tail());
+    const piOff = await req('/api/piar1/verify', { method: 'POST', base: piBase, body: { receipt: {}, intent: {} } });
+    ok('the verify endpoint answers 503 when PIAR/1 is off', piOff.status === 503 && piOff.json?.code === 'PIAR1_DISABLED', `got ${piOff.status}`);
+    const piOffInfo = await req('/api/piar1', { base: piBase });
+    ok('and the info endpoint says disabled', piOffInfo.json?.enabled === false);
+  } finally {
+    await stopServer(piChild);
+    rmSync(piDir, { recursive: true, force: true });
+  }
 
   section('Clean up');
   for (const id of [tempInvoice, dupeInvoice?.id].filter(Boolean)) {
