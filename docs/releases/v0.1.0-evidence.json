@@ -1,0 +1,52 @@
+{
+  "release": "v0.1.0",
+  "releaseUrl": "https://github.com/coreguard-global/CoreGuard-Verify/releases/tag/v0.1.0",
+  "repository": "https://github.com/coreguard-global/CoreGuard-Verify",
+  "taggedCommit": "6e99ebd098c630a69476afd6c6ab479abba287b8",
+  "date": "2026-12-05",
+  "scope": "Pi Testnet / sandbox only. No custody, no mainnet execution claim.",
+  "environment": {
+    "node": "v22.23.2",
+    "npm": "10.9.8",
+    "runtimeDependencies": 0
+  },
+  "ci": {
+    "workflow": ".github/workflows/verify.yml",
+    "commit": "6e99ebd098c630a69476afd6c6ab479abba287b8",
+    "jobs": {
+      "verify": "success",
+      "piar1": "success"
+    }
+  },
+  "verification": {
+    "method": "fresh clone of main at the tagged commit, server on an isolated port and data directory",
+    "command": "BASE=http://127.0.0.1:3001 npm run verify",
+    "checksPassed": 166,
+    "checksFailed": 0,
+    "covers": [
+      "CSRF Origin/Sec-Fetch-Site guard and SameSite=Strict cookie",
+      "append-only evidence retention across restart (no 400-record cap)",
+      "405 evidence records kept",
+      "PI_TRUST_PROXY off/on behaviour",
+      "single-writer data-directory lock and stale-lock reclaim",
+      "secrets from the environment, short secret refused at boot",
+      "PIAR/1 bridge issue/verify behind PI_PIAR1=1",
+      "request ids, structured logs, /api/metrics",
+      "existing payment, receipt, attack-lab, ownership and rate-limit checks"
+    ]
+  },
+  "piar1": {
+    "tests": "npm run test:piar1",
+    "passed": 71,
+    "failed": 0,
+    "demo": "npm run demo:piar1: passed",
+    "claims": "npm run claims:piar1: passed (16 files scanned)"
+  },
+  "claims": {
+    "verifiedIsNotSafe": true,
+    "unknownIsNotSuccess": true,
+    "passIsNotExecuted": true,
+    "mainnet": "NOT_CLAIMED",
+    "securityAudit": "NONE"
+  }
+}

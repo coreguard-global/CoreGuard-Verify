@@ -5,6 +5,23 @@ Status: implementation draft, testnet-first.
 Canonical profile: `PIAR/1` only. Do not mix bytes with PEP/1 or any other
 profile.
 
+## Which receipt is this?
+
+PIAR/1 answers one question: **was this exact payment intent authorized by a
+pinned key before anything moved?** It is not the evidence receipt that records
+what the product did afterwards.
+
+| you have | verify with | verdicts |
+| --- | --- | --- |
+| a PIAR/1 receipt and the exact intent (or XDR) it binds | `verifyReceipt()` here, or `POST /api/piar1/verify` in the product | `PASS` / `BLOCK` |
+| a `cg-pi-receipt/1` evidence receipt | `scripts/verify-receipt.mjs` in the product | `ALLOW` / `BLOCK` / `UNKNOWN` |
+
+`PASS` maps to the product's `ALLOW` (authorization succeeded for this exact
+intent), `BLOCK` maps to `BLOCK`, and `UNKNOWN` has no PIAR/1 equivalent: an
+unproven result must never be expressible as a pass. `PASS != SAFE` and
+`PASS != executed`. The full decision table is in `docs/RECEIPTS.md` at the
+repository root.
+
 ## 1. Scope
 
 PIAR/1 is a signed authorization object for one Pi payment action. It binds:
