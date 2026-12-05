@@ -29,9 +29,17 @@ let checkBusy = false;
 function setCheckBusy(busy) {
   checkBusy = busy;
   checkButtons.forEach((b) => {
-    b.disabled = busy;
-    if (busy) b.setAttribute('aria-busy', 'true');
-    else b.removeAttribute('aria-busy');
+    if (busy) {
+      // Remember each button's own label: they read differently.
+      if (!b.dataset.label) b.dataset.label = b.textContent;
+      b.disabled = true;
+      b.setAttribute('aria-busy', 'true');
+      b.textContent = 'Verifying…';
+    } else {
+      b.disabled = false;
+      b.removeAttribute('aria-busy');
+      if (b.dataset.label) b.textContent = b.dataset.label;
+    }
   });
   el.recent.querySelectorAll('.invoice').forEach((b) => (b.disabled = busy));
 }
