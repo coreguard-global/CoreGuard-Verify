@@ -105,6 +105,7 @@ const main = async () => {
   ok('config exposes mode + network', !!cfg.json?.mode && !!cfg.json?.network);
   ok('config exposes a PiNet block', !!cfg.json?.pinet, 'missing pinet');
   ok('sandbox mode is announced, not hidden', cfg.json?.mode === 'sandbox' || cfg.json?.mode === 'live');
+  ok('config publishes the rate-limit policy', cfg.json?.rateLimits?.buckets?.attack?.ip > 0, JSON.stringify(cfg.json?.rateLimits));
 
   section('Identity');
   const alice = await signIn('alice');
@@ -254,6 +255,87 @@ const main = async () => {
   } finally {
     await stopServer(opChild);
     rmSync(storeDir, { recursive: true, force: true });
+  }
+
+  section('Rate limits');
+  // A separate store with tight budgets proves the limiter without touching this
+  // server's counters. A refused call must answer 429 and write nothing.
+  const rlDir = mkdtempSync(join(tmpdir(), 'cg-rate-'));
+  const rlPort = 3200 + (process.pid % 400);
+  const rlBase = `http://127.0.0.1:${rlPort}`;
+  let rlChild = null;
+  try {
+    rlChild = startServer(rlPort, {
+      PI_DATA_DIR: rlDir,
+      PI_RATE_LIMITS: JSON.stringify({
+        attack: { ip: 6, session: 3 },
+        money: { ip: 20, session: 4 },
+        write: { ip: 50, session: 50 },
+        session: { ip: 6, session: 0 },
+        read: { ip: 30, session: 0 },
+      }),
+    });
+    ok('the rate-limited store starts', await waitForServer(rlBase), rlChild.tail());
+
+    const attacker = await signIn('rate_attacker', rlBase);
+    const allowed = [];
+    for (let i = 0; i < 3; i += 1) {
+      allowed.push((await req('/api/attack/amount_tamper', { method: 'POST', cookie: attacker.cookie, base: rlBase })).status);
+    }
+    ok('a session may run the attack lab within its budget', allowed.every((s) => s === 200), allowed.join(','));
+
+    const attackBefore = await req('/api/stats', { base: rlBase });
+    const blockedAttack = await req('/api/attack/amount_tamper', { method: 'POST', cookie: attacker.cookie, base: rlBase });
+    ok(
+      'flooding the attack lab is refused (429)',
+      blockedAttack.status === 429 && blockedAttack.json?.code === 'RATE_LIMITED',
+      `got ${blockedAttack.status}`
+    );
+    const attackAfter = await req('/api/stats', { base: rlBase });
+    ok(
+      'a refused call writes no receipt',
+      attackBefore.json?.receipts === attackAfter.json?.receipts,
+      `${attackBefore.json?.receipts} → ${attackAfter.json?.receipts}`
+    );
+    ok('the 429 says when to retry', Number(blockedAttack.headers.get('retry-after')) >= 1, blockedAttack.headers.get('retry-after'));
+
+    const anon = [];
+    for (let i = 0; i < 3; i += 1) {
+      anon.push((await req('/api/attack/amount_tamper', { method: 'POST', base: rlBase })).status);
+    }
+    ok('anonymous attacks are capped per IP too', anon[0] === 200 && anon[2] === 429, anon.join(','));
+
+    const payerA = await signIn('rate_payer_a', rlBase);
+    const money = [];
+    for (let i = 0; i < 5; i += 1) {
+      money.push(
+        (await req('/api/intents', { method: 'POST', cookie: payerA.cookie, body: { invoiceId: 'inv_checkout_50' }, base: rlBase })).status
+      );
+    }
+    ok('payment routes are capped per session', money.slice(0, 4).every((s) => s === 201) && money[4] === 429, money.join(','));
+    const payerB = await signIn('rate_payer_b', rlBase);
+    const otherPayer = await req('/api/intents', {
+      method: 'POST',
+      cookie: payerB.cookie,
+      body: { invoiceId: 'inv_checkout_50' },
+      base: rlBase,
+    });
+    ok('a different session keeps its own payment budget', otherPayer.status === 201, `got ${otherPayer.status}`);
+
+    for (const handle of ['rate_c', 'rate_d', 'rate_e']) await signIn(handle, rlBase);
+    const overSession = await signIn('rate_f', rlBase);
+    ok('session creation is capped per IP', overSession.status === 429, `got ${overSession.status}`);
+
+    const reads = [];
+    for (let i = 0; i < 40; i += 1) {
+      const r = await req('/api/invoices', { base: rlBase });
+      reads.push(r.status);
+      if (r.status === 429) break;
+    }
+    ok('a read flood is refused', reads[0] === 200 && reads[reads.length - 1] === 429, `stopped after ${reads.length} reads`);
+  } finally {
+    await stopServer(rlChild);
+    rmSync(rlDir, { recursive: true, force: true });
   }
 
   section('Price book is signed');

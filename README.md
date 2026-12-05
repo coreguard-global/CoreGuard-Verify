@@ -42,6 +42,24 @@ that owner:
 - Reads stay public on purpose: `GET /api/invoices` (the price book) and `GET /api/badge/:id` answer
   without an account, so a PiNet visitor can browse prices and check a store's badge.
 
+### Rate limits
+
+Every API call is counted twice — once per session and once per client IP — in a fixed one-minute
+window, and a refused call answers `429` with `Retry-After` **before** its body is read or any handler
+runs, so it writes nothing: no receipt, no intent, no ledger entry. Default budgets per minute:
+
+| Bucket | Routes | Per IP | Per session |
+|---|---|---|---|
+| attack | `POST /api/attack/:id` (one sealed receipt per call) | 40 | 15 |
+| money | `/api/intents`, `/api/payments/*` | 120 | 30 |
+| write | `POST /api/invoices`, `DELETE /api/invoices/:id`, `POST /api/merchant/claim` | 40 | 20 |
+| session | `POST /api/session` | 30 | — |
+| read | everything else | 1200 | — |
+
+`/api/health` is exempt so a load balancer can still probe. This is a coarse flood guard, not a DDoS
+defence: a distributed attacker with many IPs needs an upstream limiter as well, and that is stated as
+an accepted risk in `docs/CODE-REVIEW.md` rather than implied away.
+
 ### Retry and resume
 
 Pi can deliver the same approval twice, and a phone network can duplicate a request. Money mutations
@@ -78,6 +96,8 @@ the same sealed receipt** instead of approving twice or judging twice.
 | `PI_MERCHANT_UID` | uid of the account that owns the store — required for a real deployment (or use `scripts/set-merchant.mjs`); the env pin always wins |
 | `PI_MERCHANT_CLAIM` | `off` disables the sandbox demo's first-come claim; live mode never accepts one regardless |
 | `PI_DATA_DIR` | ledger directory, defaults to `.data/`; a verification run uses a temp dir here |
+| `PI_TRUST_PROXY` | `1` trusts the first `X-Forwarded-For` hop for the per-IP limit — set it only behind a proxy you control |
+| `PI_RATE_LIMITS` | JSON overrides for the buckets above, e.g. `{"attack":{"ip":20,"session":10}}` |
 | `PORT` / `HOST` | bind address, defaults `3000` / `0.0.0.0` |
 | `PI_PLATFORM_BASE` | override for the Platform API base, defaults `https://api.minepi.com/v2` |
 | `PI_TIMEOUT_MS` / `PI_ATTEMPTS` | Platform call timeout (8s) and attempt count for retryable GETs |
@@ -90,7 +110,7 @@ No secret is committed. `.data/` (the local ledger and the Ed25519 issuer key) i
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 103 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 114 end-to-end checks, exits non-zero on failure
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -124,6 +144,6 @@ seal against `GET /api/issuer-key`, so a receipt can be checked without trusting
 server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) · store.mjs
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (103 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+scripts/   verify-all.mjs (114 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            set-merchant.mjs (operator-only store owner setup)
 ```

@@ -91,6 +91,12 @@ app.post(<span class="s">'/api/payments/complete'</span>, <span class="k">async<
             </table>
           </div>
           <p class="tiny dim mt-14">
+            <strong style="color:var(--ice)">Rate limits.</strong> Every call is counted per session and per IP in a
+            one-minute window — the attack lab and the payment routes most tightly. A refused call answers
+            <code>429</code> with <code>Retry-After</code> and writes nothing. Budgets are published at
+            <code>/api/config</code>.
+          </p>
+          <p class="tiny dim mt-14">
             <strong style="color:var(--ice)">Retry contract.</strong> <code>authorize</code> and <code>complete</code> are idempotent on
             <code>paymentId</code>: repeating them returns the same sealed answer instead of approving, charging or judging twice. Only
             <code>GET</code> calls are retried automatically — a money mutation is never repeated blindly, the payment state is re-read.

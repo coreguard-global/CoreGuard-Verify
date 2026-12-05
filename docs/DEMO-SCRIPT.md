@@ -33,7 +33,7 @@ console.log("seeded");
 '
 
 # 3. prove the build before you record
-npm run verify                 # must print "103 checks passed, 0 failed"
+npm run verify                 # must print "114 checks passed, 0 failed"
 ```
 
 Note: the replay button only appears after a payment has run, and it exists in the sandbox lane so a
@@ -154,6 +154,7 @@ Stop at 3:00 exactly.
 | Live Pi key is absent | "Sandbox lane: deterministic ledger, labelled in the header." |
 | A payment returns `UNKNOWN` | "That is the product working — evidence is missing, so it refuses to call it paid." |
 | The verifier rejects the receipt | "Then something was edited. That is the check doing its job — here is which check failed." |
+| A request answers `429` | "That is the rate limit: the API refuses floods before they can write receipts. It says how long to wait — the demo can pause there." |
 | Merchant publish says sign in | "Correct: reading is free, writing a price needs a signature." |
 
 ## Never say

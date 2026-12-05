@@ -692,6 +692,114 @@ async function runAttack(id) {
   };
 }
 
+/* ------------------------------------------------------------- rate limits */
+
+// A coarse fixed-window guard, not a DDoS defence: it bounds how many ledger and
+// receipt writes one caller can cause before anything else runs. Two keys are
+// checked — the session uid (one account cannot flood through many connections)
+// and the client IP (many anonymous calls cannot either). A refused request is
+// answered before its body is read and before any handler runs, so it writes
+// nothing: no receipt, no intent, no event.
+const RATE_WINDOW_MS = 60_000;
+// X-Forwarded-For is only trustworthy when a proxy in front of this process sets
+// it; otherwise anyone can mint a fresh IP per request.
+const TRUST_PROXY = String(process.env.PI_TRUST_PROXY || '').trim() === '1';
+
+const RATE_DEFAULTS = {
+  attack: { ip: 40, session: 15 }, // POST /api/attack/:id — one receipt per call
+  money: { ip: 120, session: 30 }, // intents, authorize, complete, resume
+  write: { ip: 40, session: 20 }, // publishing or retiring a price, claiming a store
+  session: { ip: 30, session: 0 }, // POST /api/session — a verified identity costs a platform call
+  read: { ip: 1200, session: 0 }, // everything else
+};
+
+function readRateOverrides(raw) {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    console.warn('RATE: PI_RATE_LIMITS is not valid JSON — the default budgets are in force');
+    return {};
+  }
+}
+
+const RATE_OVERRIDES = readRateOverrides(process.env.PI_RATE_LIMITS);
+const RATE_LIMITS = Object.fromEntries(
+  Object.entries(RATE_DEFAULTS).map(([kind, def]) => {
+    const override = RATE_OVERRIDES[kind] || {};
+    const pick = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback);
+    return [kind, { ip: pick(override.ip, def.ip), session: pick(override.session, def.session) }];
+  })
+);
+
+const rateBuckets = new Map();
+let rateSweepAt = 0;
+
+const rateKey = (kind, scope, id) => `${kind}|${scope}|${id}`;
+
+function rateHit(key, limit, at) {
+  if (!limit) return null;
+  let bucket = rateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= at) {
+    bucket = { count: 0, resetAt: at + RATE_WINDOW_MS };
+    rateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  if (bucket.count <= limit) return null;
+  return Math.max(1, Math.ceil((bucket.resetAt - at) / 1000));
+}
+
+function sweepRate(at) {
+  if (at < rateSweepAt) return;
+  rateSweepAt = at + 5000;
+  for (const [key, bucket] of rateBuckets) if (bucket.resetAt <= at) rateBuckets.delete(key);
+  // A hard cap keeps an IP-spoofing flood from growing memory without bound.
+  while (rateBuckets.size > 20000) rateBuckets.delete(rateBuckets.keys().next().value);
+}
+
+function clientIp(req) {
+  if (TRUST_PROXY) {
+    const first = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (first) return first;
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function rateKind(method, pathname) {
+  if (pathname.startsWith('/api/attack/')) return 'attack';
+  if (pathname === '/api/session') return method === 'GET' ? 'read' : 'session';
+  if (pathname === '/api/intents' || pathname.startsWith('/api/payments/')) return 'money';
+  if (pathname === '/api/merchant/claim') return 'write';
+  if (pathname === '/api/invoices' || pathname.startsWith('/api/invoices/')) return method === 'GET' ? 'read' : 'write';
+  return 'read';
+}
+
+/** Answers 429 (and writes nothing) when a bucket is exhausted. Returns true when handled. */
+function limitRequest(req, res, session, pathname) {
+  const at = now();
+  sweepRate(at);
+  const kind = rateKind(req.method, pathname);
+  const limits = RATE_LIMITS[kind];
+  const ipRetry = rateHit(rateKey(kind, 'ip', clientIp(req)), limits.ip, at);
+  const sessionRetry = session ? rateHit(rateKey(kind, 'uid', session.uid), limits.session, at) : null;
+  const retryAfter = Math.max(ipRetry || 0, sessionRetry || 0);
+  if (!retryAfter) return false;
+  json(
+    res,
+    429,
+    {
+      error: 'too many requests — this endpoint is rate limited',
+      code: 'RATE_LIMITED',
+      scope: sessionRetry ? 'session' : 'ip',
+      bucket: kind,
+      retryAfter,
+    },
+    { 'Retry-After': String(retryAfter) }
+  );
+  return true;
+}
+
 /* ------------------------------------------------------------------ helpers */
 
 function json(res, status, body, headers = {}) {
@@ -777,6 +885,7 @@ const publicConfig = () => ({
     piNetSubdomain: PINET.subdomain ? 'DECLARED' : 'PLAN_ONLY',
     mainnet: 'PLAN_ONLY',
   },
+  rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, buckets: RATE_LIMITS },
   pinet: {
     subdomain: PINET.subdomain || null,
     appDomain: PINET.appDomain || null,
@@ -1217,6 +1326,19 @@ const server = http.createServer(async (req, res) => {
   const values = match.regex.exec(pathname).slice(1);
   const params = Object.fromEntries(match.keys.map((k, i) => [k, values[i]]));
 
+  // A session is read from the cookie alone, so the limiter can refuse a flood
+  // before a single body byte is parsed or a handler (or a receipt) is reached.
+  let session = null;
+  try {
+    session = readSession(req);
+  } catch {
+    session = null; // a malformed cookie is not a session, not a 500 either
+  }
+
+  // Health is what a load balancer polls; limiting it would take a store down
+  // under the very load the limits exist to survive.
+  if (pathname !== '/api/health' && limitRequest(req, res, session, pathname)) return;
+
   let body = {};
   if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
     try {
@@ -1227,13 +1349,6 @@ const server = http.createServer(async (req, res) => {
     }
   }
   req.body = body;
-
-  let session = null;
-  try {
-    session = readSession(req);
-  } catch {
-    session = null; // a malformed cookie is not a session, not a 500 either
-  }
 
   try {
     await match.handler(req, res, { params, body, session });
@@ -1249,6 +1364,9 @@ server.listen(PORT, HOST, () => {
   if (pi.mode === 'sandbox') {
     console.log('SANDBOX: no Pi credentials detected. Set PI_API_KEY (and PI_NETWORK) to use the live Platform API.');
   }
+  console.log(
+    `RATE: per-IP and per-session fixed windows (attack ${RATE_LIMITS.attack.ip}/${RATE_LIMITS.attack.session}, money ${RATE_LIMITS.money.ip}/${RATE_LIMITS.money.session} per minute); PI_RATE_LIMITS overrides, PI_TRUST_PROXY=1 behind a proxy`
+  );
   const owner = merchantOwner();
   if (owner) {
     console.log(`MERCHANT: store owner = ${owner.username} (${owner.source})`);

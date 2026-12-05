@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (103 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (114 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -33,6 +33,7 @@ Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS !
 | 20 | Low | Robustness | `verify.html` "load latest receipt" had no error path | Fixed |
 | 21 | High | Access control | Any signed-in Pioneer could read the whole ledger and retire any invoice | Fixed |
 | 22 | High | Access control | A freshly deployed store could be claimed by the first signed-in stranger | Fixed |
+| 23 | High | Availability | A loop could flood the public API into writing receipts without limit | Fixed |
 
 ## The two critical ones, in detail
 
@@ -178,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 103 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 114 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -212,7 +213,33 @@ with claims off starts unowned, offers no claim, and refuses a signed-in visitor
 and ledger read while the price book stays public; `scripts/set-merchant.mjs` then sets the owner, the
 restarted server names it, and only that account is recognised. Plus three on the main store: the
 ownership policy is reported, the store identity stays public to an anonymous visitor without leaking
-a ledger, and a repeat claim on an owned store is refused with `409` — 103 checks, 0 failed.
+a ledger, and a repeat claim on an owned store is refused with `409` — 114 checks, 0 failed.
+
+### 23. Nothing stopped a flood from writing receipts
+
+**What was wrong.** The public API had no limit at all. `POST /api/attack/:id` seals and stores a
+receipt per call and needs no session, and the payment routes write intents, payments and receipts too.
+One loop could fill the bounded ledger, drown the merchant's activity feed and burn the Platform API
+calls the live transport makes — the app would look "protected" while being trivially unusable.
+
+**Fix.** Every `/api/*` call except `/api/health` passes a fixed one-minute window checked twice —
+per session uid and per client IP — before the body is read and before any handler runs:
+
+- attack 40/min per IP, 15/min per session; money (intents, authorize, complete, resume) 120/30;
+  price and claim writes 40/20; sign-in 30 per IP; everything else 1200 per IP.
+- A refused call answers `429` with `code: RATE_LIMITED`, the bucket and a `Retry-After` header, and
+  writes nothing — no receipt, no intent, no event. `GET /api/stats` shows the receipt count unchanged.
+- `X-Forwarded-For` is ignored unless `PI_TRUST_PROXY=1`, because otherwise a caller mints a new IP per
+  request. Budgets are tunable with `PI_RATE_LIMITS` and published at `/api/config`.
+
+This is a coarse flood guard, not a DDoS defence: an attacker with many IPs still needs an upstream
+limiter, which is listed as an accepted risk rather than implied away.
+
+**Proof.** Eleven checks against a third isolated store with tight budgets: the attack lab refuses the
+fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
+the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
+own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
+114 checks, 0 failed.
 
 ## Accepted risks (deliberate, with the reason)
 
@@ -221,7 +248,7 @@ a ledger, and a repeat claim on an owned store is refused with `409` — 103 che
 | Demo claim in sandbox | A sandbox store with no configured owner can be claimed by its first signed-in visitor, because the demo needs a merchant lane without setup. It never runs in live mode, and `PI_MERCHANT_CLAIM=off` disables it. | Nothing — the live path requires an explicit owner before the store accepts writes. |
 | No CSRF token | Session cookie is `SameSite=Lax`, bodies are JSON, and every call is same-origin `fetch`. | Add an origin/`Sec-Fetch-Site` check and a per-session token. |
 | Single JSON document store (`.data/store.json`) | One process, atomic tmp+rename writes, bounded arrays. Keeps the audit surface small and dependency-free. | SQLite or Postgres with real transactions; the ledger is the system of record. |
-| No rate limiting | Demo scale; `/api/attack/:id` writes a receipt per call. | Per-IP and per-session limits before any public deployment. |
+| Fixed-window rate limiting | One in-memory counter per session and IP per minute: a determined attacker with many IPs is slowed, not stopped, and a shared NAT can legitimately hit a budget. | Add an upstream WAF/CDN limiter and a shared counter store before any mainnet traffic. |
 | `invoice_match` passes when metadata is absent | The Platform API does not always return metadata for a payment; refusing every such payment would block honest ones. It is recorded as `not provided` in the evidence. | Make metadata mandatory once the live integration is registered. |
 | Issuer private key in the data file | Prototype convenience, same file as the ledger, excluded from git. | KMS / env secret, rotation, and a published key history. |
 
@@ -236,5 +263,5 @@ a ledger, and a repeat claim on an owned store is refused with `409` — 103 che
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 103 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 114 checks, exits non-zero on any disagreement
 ```
