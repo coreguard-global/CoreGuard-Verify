@@ -152,6 +152,19 @@ function markInvoiceSettled(invoiceId) {
   }
 }
 
+/**
+ * A settled invoice leaves nothing payable, so the selection moves to the next
+ * open invoice instead of staying on the paid one. Keeping it selected would show
+ * a total for money that already moved and re-enable a click whose only possible
+ * answer is a duplicate BLOCK.
+ */
+function retireAndSelectNext(invoiceId) {
+  const paid = state.invoices.find((i) => i.id === invoiceId);
+  if (paid) paid.settled = true;
+  markInvoiceSettled(invoiceId);
+  selectInvoice(state.invoices.find((i) => !i.settled)?.id || null);
+}
+
 function selectInvoice(id) {
   state.selected = state.invoices.find((i) => i.id === id && !i.settled) || null;
   el.invoiceList.querySelectorAll('.invoice').forEach((b) => b.classList.toggle('selected', b.dataset.id === id));
@@ -237,9 +250,8 @@ async function complete(intent, paymentId, txid) {
   renderReceipt(res.receipt);
   setFlow(res.verdict.toLowerCase());
   el.replayBlock?.classList.remove('hidden');
-  // Retire the invoice in place: it stays selected so the total still matches the
-  // receipt above it, but it can no longer be paid a second time.
-  if (res.verdict === 'ALLOW') markInvoiceSettled(state.intent?.invoiceId);
+  // Retire the paid invoice and hand the selection to the next open one.
+  if (res.verdict === 'ALLOW') retireAndSelectNext(state.intent?.invoiceId);
   return res;
 }
 
