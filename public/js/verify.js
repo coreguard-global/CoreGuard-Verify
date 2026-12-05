@@ -19,37 +19,59 @@ const STATUS = {
   INCOMPLETE: { color: 'var(--unknown)', label: 'INCOMPLETE — not enough evidence to decide' },
 };
 
-const checkButtons = [$('#btn-check-id'), $('#btn-check-json')];
+/**
+ * One-at-a-time action. While a run is in flight its buttons are disabled (and
+ * relabelled when a busy label is given), the extra controls are disabled too, a
+ * second click is ignored, and only the newest run may paint its result.
+ */
+function singleFlight({ buttons = [], controls = () => [], busyLabel } = {}) {
+  let seq = 0;
+  let busy = false;
 
-// Every check trigger locks while a verification is in flight: a quick double tap
-// must not send two calls, and only the newest answer may paint the panel.
-let checkSeq = 0;
-let checkBusy = false;
+  function setBusy(on) {
+    busy = on;
+    buttons.forEach((b) => {
+      if (on) {
+        // The buttons read differently, so each one keeps its own label.
+        if (!b.dataset.label) b.dataset.label = b.textContent;
+        b.disabled = true;
+        b.setAttribute('aria-busy', 'true');
+        if (busyLabel) b.textContent = busyLabel;
+      } else {
+        b.disabled = false;
+        b.removeAttribute('aria-busy');
+        if (b.dataset.label) b.textContent = b.dataset.label;
+      }
+    });
+    controls().forEach((c) => (c.disabled = on));
+  }
 
-function setCheckBusy(busy) {
-  checkBusy = busy;
-  checkButtons.forEach((b) => {
-    if (busy) {
-      // Remember each button's own label: they read differently.
-      if (!b.dataset.label) b.dataset.label = b.textContent;
-      b.disabled = true;
-      b.setAttribute('aria-busy', 'true');
-      b.textContent = 'Verifying…';
-    } else {
-      b.disabled = false;
-      b.removeAttribute('aria-busy');
-      if (b.dataset.label) b.textContent = b.dataset.label;
-    }
-  });
-  el.recent.querySelectorAll('.invoice').forEach((b) => (b.disabled = busy));
+  return {
+    get busy() {
+      return busy;
+    },
+    /** Runs task(isCurrent); isCurrent() turns false once a newer run starts. */
+    async run(task) {
+      if (busy) return;
+      const id = ++seq;
+      setBusy(true);
+      try {
+        return await task(() => id === seq);
+      } finally {
+        if (id === seq) setBusy(false);
+      }
+    },
+  };
 }
 
-$('#btn-check-id').addEventListener('click', () => {
-  if (checkBusy) return;
-  check({ receiptId: el.id.value.trim() });
+const checkFlights = singleFlight({
+  buttons: [$('#btn-check-id'), $('#btn-check-json')],
+  controls: () => el.recent.querySelectorAll('.invoice'),
+  busyLabel: 'Verifying…',
 });
+
+$('#btn-check-id').addEventListener('click', () => check({ receiptId: el.id.value.trim() }));
 $('#btn-check-json').addEventListener('click', () => {
-  if (checkBusy) return;
   const raw = el.json.value.trim();
   if (!raw) return toast('Paste a receipt first', 'error');
   try {
@@ -60,60 +82,47 @@ $('#btn-check-json').addEventListener('click', () => {
 });
 
 // Loading fetches the list and then one receipt, so a second click would race the
-// first one's answer into the box. The button stays disabled until this load ends,
-// and a late answer from an older load can never overwrite a newer one.
+// first one's answer into the box. Same lock as a check, a different busy label.
 const btnSample = $('#btn-sample');
-let latestSeq = 0;
+const sampleFlight = singleFlight({ buttons: [btnSample], busyLabel: 'Loading…' });
 
-btnSample.addEventListener('click', async () => {
-  if (btnSample.disabled) return;
-  const label = btnSample.textContent;
-  btnSample.disabled = true;
-  btnSample.setAttribute('aria-busy', 'true');
-  btnSample.textContent = 'Loading…';
-  const seq = ++latestSeq;
-  try {
-    const { receipts } = await api('/api/receipts');
-    if (!receipts.length) {
-      if (seq === latestSeq) toast('No receipts yet — run a payment or an attack', 'error');
-      return;
+btnSample.addEventListener('click', () =>
+  sampleFlight.run(async (isCurrent) => {
+    try {
+      const { receipts } = await api('/api/receipts');
+      if (!receipts.length) {
+        if (isCurrent()) toast('No receipts yet — run a payment or an attack', 'error');
+        return;
+      }
+      const { receipt } = await api(`/api/receipts/${encodeURIComponent(receipts[0].receiptId)}`);
+      if (!isCurrent()) return;
+      el.json.value = JSON.stringify(receipt, null, 2);
+      el.id.value = receipt.receiptId;
+      toast('Latest receipt loaded', 'ok');
+    } catch (err) {
+      if (isCurrent()) toast(err.message || 'Could not load a receipt', 'error');
     }
-    const { receipt } = await api(`/api/receipts/${encodeURIComponent(receipts[0].receiptId)}`);
-    if (seq !== latestSeq) return;
-    el.json.value = JSON.stringify(receipt, null, 2);
-    el.id.value = receipt.receiptId;
-    toast('Latest receipt loaded', 'ok');
-  } catch (err) {
-    if (seq === latestSeq) toast(err.message || 'Could not load a receipt', 'error');
-  } finally {
-    if (seq === latestSeq) {
-      btnSample.disabled = false;
-      btnSample.removeAttribute('aria-busy');
-      btnSample.textContent = label;
-    }
-  }
-});
+  })
+);
 
 async function check(payload) {
-  const seq = ++checkSeq;
-  setCheckBusy(true);
-  el.state.textContent = 'computing…';
-  try {
-    const r = await api('/api/verify/receipt', { method: 'POST', body: payload });
-    if (seq !== checkSeq) return;
-    if (r.status === 'VALID' && payload.receipt) {
-      // Round-trip check: the verifier returned VALID, but did the receipt we sent survive as-is?
-      el.json.value = JSON.stringify(payload.receipt, null, 2);
+  await checkFlights.run(async (isCurrent) => {
+    el.state.textContent = 'computing…';
+    try {
+      const r = await api('/api/verify/receipt', { method: 'POST', body: payload });
+      if (!isCurrent()) return;
+      if (r.status === 'VALID' && payload.receipt) {
+        // Round-trip check: the verifier returned VALID, but did the receipt we sent survive as-is?
+        el.json.value = JSON.stringify(payload.receipt, null, 2);
+      }
+      render(r);
+    } catch (err) {
+      if (!isCurrent()) return;
+      el.state.textContent = 'error';
+      el.panel.innerHTML = `<p class="small" style="color:var(--block)">${esc(err.message)}</p>`;
+      toast(err.message, 'error');
     }
-    render(r);
-  } catch (err) {
-    if (seq !== checkSeq) return;
-    el.state.textContent = 'error';
-    el.panel.innerHTML = `<p class="small" style="color:var(--block)">${esc(err.message)}</p>`;
-    toast(err.message, 'error');
-  } finally {
-    if (seq === checkSeq) setCheckBusy(false);
-  }
+  });
 }
 
 function render(r) {
@@ -151,7 +160,7 @@ async function loadRecent() {
       .join('');
     el.recent.querySelectorAll('.invoice').forEach((b) =>
       b.addEventListener('click', () => {
-        if (checkBusy) return;
+        if (checkFlights.busy) return;
         el.id.value = b.dataset.id;
         check({ receiptId: b.dataset.id });
       })
