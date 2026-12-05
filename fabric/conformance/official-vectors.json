@@ -1,0 +1,20 @@
+{
+  "generatedWith": "fabric-protocol/fabric sdk/src/events.ts + recovery.ts (official SDK, run with tsx)",
+  "generatedAt": "2026-12-05",
+  "note": "Regenerate with: FABRIC_SDK_PATH=<checkout> npm run conformance",
+  "webhook": {
+    "secret": "conformance-secret-not-a-real-one",
+    "body": "{\"id\":\"evt_1\",\"type\":\"offer_created\",\"offer_id\":\"off_1\"}",
+    "timestamp": "1800000000",
+    "header": "t=1800000000,v1=3ec01bb0c4bc63f0002854a9eb0210a3ae4af6f6c00b8a7bd1ff7114392c72fd",
+    "officialResult": { "ok": true, "timestamp": 1800000000 }
+  },
+  "recovery": {
+    "challengeId": "ch_123",
+    "nonce": "n_456",
+    "message": "fabric-recovery:ch_123:n_456",
+    "privateKeySeedHex": "0707070707070707070707070707070707070707070707070707070707070707",
+    "publicKeyHex": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+    "signatureBase64": "VymGaBbxgG6Lpe+s85EF5pPqvflHWFrNC4So9oFD3Wb0QsZuUgFqSY0mhPug6RitR83pO5vHBApFq8NeNZQPCA=="
+  }
+}

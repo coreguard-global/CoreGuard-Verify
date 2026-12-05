@@ -17,6 +17,10 @@
     "test:piar1": "npm --prefix piar1 test",
     "test:robot": "npm --prefix robot test",
     "demo:robot": "npm --prefix robot run demo",
+    "test:x402": "npm --prefix x402 test",
+    "demo:x402": "npm --prefix x402 run demo",
+    "test:fabric": "npm --prefix fabric test",
+    "conformance:fabric": "npm --prefix fabric run conformance",
     "demo:piar1": "npm --prefix piar1 run demo",
     "claims:piar1": "npm --prefix piar1 run claims",
     "serve:piar1": "npm --prefix piar1 run verify:serve"
