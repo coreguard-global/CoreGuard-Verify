@@ -138,31 +138,21 @@ async function loadInvoices() {
   selectInvoice(open?.id || null);
 }
 
-function markInvoiceSettled(invoiceId) {
-  const row = el.invoiceList.querySelector(`.invoice[data-id="${CSS.escape(String(invoiceId || ''))}"]`);
-  if (row) {
-    row.disabled = true;
-    row.setAttribute('aria-disabled', 'true');
-    const id = row.querySelector('.s');
-    if (id) id.textContent = `${invoiceId} · already settled`;
-  }
-  if (state.selected?.id === invoiceId) {
-    el.btnPay.disabled = true;
-    state.selected = null;
-  }
-}
-
 /**
- * A settled invoice leaves nothing payable, so the selection moves to the next
- * open invoice instead of staying on the paid one. Keeping it selected would show
- * a total for money that already moved and re-enable a click whose only possible
- * answer is a duplicate BLOCK.
+ * A settled invoice cannot be paid again, so it leaves the checkout the moment the
+ * payment is sealed instead of lingering as a disabled "already settled" row (the
+ * server stops returning it on the next load anyway). Clearing the selection leaves
+ * the total and the Pay button with nothing to act on until a price is picked again.
  */
-function retireAndSelectNext(invoiceId) {
-  const paid = state.invoices.find((i) => i.id === invoiceId);
-  if (paid) paid.settled = true;
-  markInvoiceSettled(invoiceId);
-  selectInvoice(state.invoices.find((i) => !i.settled)?.id || null);
+function retireInvoice(invoiceId) {
+  state.invoices = state.invoices.filter((i) => i.id !== invoiceId);
+  el.invoiceList
+    .querySelector(`.invoice[data-id="${CSS.escape(String(invoiceId || ''))}"]`)
+    ?.remove();
+  if (!el.invoiceList.querySelector('.invoice')) {
+    el.invoiceList.innerHTML = '<p class="tiny dim">No open invoices left — the store owner has to publish a price.</p>';
+  }
+  selectInvoice(null);
 }
 
 function selectInvoice(id) {
@@ -250,8 +240,8 @@ async function complete(intent, paymentId, txid) {
   renderReceipt(res.receipt);
   setFlow(res.verdict.toLowerCase());
   el.replayBlock?.classList.remove('hidden');
-  // Retire the paid invoice and hand the selection to the next open one.
-  if (res.verdict === 'ALLOW') retireAndSelectNext(state.intent?.invoiceId);
+  // Retire the paid invoice so it is gone from the checkout right away.
+  if (res.verdict === 'ALLOW') retireInvoice(state.intent?.invoiceId);
   return res;
 }
 
