@@ -1,0 +1,35 @@
+{
+  "name": "CoreGuard Verify",
+  "tagline": "Verifiable Pi payments for robots and agents",
+  "shortDescription": "Pre-authorize a robot's spend, prove the work, and keep both receipts verifiable offline.",
+  "longDescription": "CoreGuard Verify is a payment authorization layer for Pi Network. A robot or agent receives a signed capability token with per-operation and daily spending ceilings, an allowed destination, an expiry and a sensor binding. Every job is authorized with a PIAR/1 receipt before money moves, and the measured outcome is sealed in a completion receipt linked to that authorization. Payment is released only when both verify, offline, on the device. Merchants get a public price book, a tamper-evident evidence ledger and an embeddable verification badge. An x402/2 Pi scheme lets HTTP resources charge agents through the standard 402 exchange.",
+  "category": "Developer Tools",
+  "subcategory": "Payments",
+  "network": "testnet",
+  "website": "https://github.com/coreguard-global/CoreGuard-Verify",
+  "supportUrl": "https://github.com/coreguard-global/CoreGuard-Verify/issues",
+  "privacyPolicyPath": "/privacy.html",
+  "termsPath": null,
+  "repository": "https://github.com/coreguard-global/CoreGuard-Verify",
+  "license": "MIT",
+  "icon": "/assets/mark.svg",
+  "screenshots": [],
+  "contact": {
+    "email": null,
+    "organization": "CoreGuard Global"
+  },
+  "listingClaims": {
+    "mainnet": "NOT_CLAIMED",
+    "custody": "NONE",
+    "partnership": "NONE",
+    "securityAudit": "NONE"
+  },
+  "ownerActions": [
+    "Register the app in the Pi Developer Portal and copy the Server API Key",
+    "Set PI_APP_WALLET to the app wallet that receives payments",
+    "Serve PI_VALIDATION_KEY at /validation-key.txt and complete domain validation",
+    "Register a PiNet subdomain and list the app in the Ecosystem",
+    "Add a terms URL or have the privacy policy reviewed",
+    "Capture screenshots inside Pi Browser and replace the icon with a 512x512 PNG"
+  ]
+}
