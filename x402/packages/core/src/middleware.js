@@ -105,6 +105,46 @@ export function createX402Middleware({ facilitator, accepts, resource, handler }
 }
 
 /**
+ * Client for a remote facilitator: POST /verify and POST /settle with the JSON
+ * shapes from the x402 specification. Works against any facilitator URL,
+ * including this repository's createFacilitatorServer.
+ */
+export function createFacilitatorClient({ url, fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
+  if (typeof url !== "string" || !/^https?:\/\//.test(url)) throw new TypeError("url must be an http(s) facilitator URL");
+  if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function");
+  const base = url.replace(/\/+$/, "");
+
+  async function call(route, body) {
+    const response = await fetchImpl(`${base}${route}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const text = await response.text();
+    let parsed = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    if (!response.ok || parsed === null) {
+      const err = new Error(`facilitator ${route} answered HTTP ${response.status}`);
+      err.status = response.status;
+      err.payload = parsed;
+      throw err;
+    }
+    return parsed;
+  }
+
+  return {
+    url: base,
+    verify: (args) => call("/verify", args),
+    settle: (args) => call("/settle", args),
+  };
+}
+
+/**
  * The facilitator's own HTTP surface: POST /verify and POST /settle with the
  * JSON shapes from the x402 specification.
  */
