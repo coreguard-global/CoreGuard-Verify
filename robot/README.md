@@ -69,7 +69,7 @@ the daily ceiling, so an operator can prove a fleet stayed in budget.
 ## Quick start
 
 ```bash
-npm --prefix robot test     # 24 tests (task, guard, completion, OM1 adapter)
+npm --prefix robot test     # 28 tests (task, guard, replay, completion, OM1 adapter)
 npm --prefix robot run demo # one task: authorize -> complete -> audit, offline
 ```
 

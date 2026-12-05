@@ -191,7 +191,7 @@ completion receipt linked to that authorization. Payment is released only when
 both verify — offline, on the robot, with no server in the loop.
 
 ```bash
-npm run test:robot     # 24 offline tests: task, guard, completion, OM1 adapter
+npm run test:robot     # 28 offline tests: task, guard, replay, completion, OM1 adapter
 npm run demo:robot     # one task: authorize -> complete -> audit
 ```
 
@@ -259,5 +259,5 @@ supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 71-test suite and docs
 robot/     Robot Payment Guard: capability tokens, authorization + completion
-           receipts chained to PIAR/1, OM1 register-tool prototype, 24 tests
+           receipts chained to PIAR/1, OM1 register-tool prototype, 28 tests
 ```
