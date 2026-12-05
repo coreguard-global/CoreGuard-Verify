@@ -121,21 +121,23 @@ function setUser(user) {
 
 async function loadInvoices() {
   const { invoices } = await api('/api/invoices');
-  state.invoices = invoices;
-  el.invoiceList.innerHTML = invoices
-    .map(
-      (i) => `<button class="invoice" data-id="${esc(i.id)}"${i.settled ? ' disabled aria-disabled="true"' : ''}>
+  // A settled price is history, not a choice: offering it here only walks the
+  // Pioneer into a duplicate-payment BLOCK.
+  state.invoices = invoices.filter((i) => !i.settled);
+  el.invoiceList.innerHTML = state.invoices.length
+    ? state.invoices
+        .map(
+          (i) => `<button class="invoice" data-id="${esc(i.id)}">
         <span class="amount">${fmtPi(i.amountPi).replace(' Pi', '')}<small> Pi</small></span>
-        <span class="meta"><span class="t">${esc(i.label)}</span><span class="s">${esc(i.id)}${i.settled ? ' · already settled' : ''}</span></span>
+        <span class="meta"><span class="t">${esc(i.label)}</span><span class="s">${esc(i.id)}</span></span>
       </button>`
-    )
-    .join('');
+        )
+        .join('')
+    : '<p class="tiny dim">No open invoices left — the store owner has to publish a price.</p>';
   el.invoiceList.querySelectorAll('.invoice').forEach((btn) => {
     btn.addEventListener('click', () => selectInvoice(btn.dataset.id));
   });
-  // Selecting a settled invoice would only walk the Pioneer into a BLOCK.
-  const open = invoices.find((i) => !i.settled);
-  selectInvoice(open?.id || null);
+  selectInvoice(state.invoices[0]?.id || null);
 }
 
 /**
