@@ -10,11 +10,17 @@
 // disagreement, so it can gate a release or a demo rehearsal.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
+import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
+import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
+import { decodePaymentRequired } from '../x402/packages/core/src/headers.js';
+import { stroopsToPi } from '../x402/packages/core/src/pi-scheme.js';
 
 const BASE = (process.env.BASE || 'http://127.0.0.1:3000').replace(/\/$/, '');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -1080,6 +1086,88 @@ const main = async () => {
   } else {
     section('SQLite, migration and lease');
     console.log('  skip node:sqlite requires Node 22+ (running ' + process.versions.node + ')');
+  }
+
+  section('x402 payment leg');
+  const xDir = mkdtempSync(join(tmpdir(), 'cg-x402-'));
+  const xPort = 4300 + (process.pid % 400);
+  const xBase = `http://127.0.0.1:${xPort}`;
+  let xChild = null;
+  try {
+    const mainInfo = await req('/api/x402');
+    ok('x402 is off by default and says so', mainInfo.json?.enabled === false, JSON.stringify(mainInfo.json?.enabled));
+    const mainChallenge = await req('/api/x402/requirements/inv_checkout_50');
+    ok('a disabled server refuses the challenge (503)', mainChallenge.status === 503, `got ${mainChallenge.status}`);
+
+    // Force the sandbox issuer so the test can sign with the same key the server pins.
+    xChild = startServer(xPort, { PI_DATA_DIR: xDir, PI_X402: '1', PI_KMS_PROVIDER: 'store' });
+    ok('the x402-enabled store starts', await waitForServer(xBase), xChild.tail());
+    const info = await req('/api/x402', { base: xBase });
+    ok('x402 is announced with the Pi scheme', info.json?.enabled === true && info.json?.asset === 'PI' && info.json?.settlement === 'SANDBOX_ONLY', JSON.stringify(info.json));
+
+    const challengeRes = await req('/api/x402/requirements/inv_checkout_50', { base: xBase });
+    const decoded = decodePaymentRequired(challengeRes.headers.get('payment-required') || '');
+    const requirements = decoded.ok ? decoded.value.accepts[0] : null;
+    ok(
+      'a priced invoice answers 402 with PAYMENT-REQUIRED',
+      challengeRes.status === 402 && decoded.ok === true && !!requirements,
+      `status ${challengeRes.status} decode ${decoded.ok ? 'ok' : decoded.error}`
+    );
+    ok(
+      'the challenge carries the server-side price and Pi payee',
+      requirements?.amount === '500000000' && /^G[A-Z2-7]{55}$/.test(requirements?.payTo || '') && requirements?.network === 'pinet:testnet',
+      JSON.stringify(requirements)
+    );
+    const unknownInvoice = await req('/api/x402/requirements/inv_missing', { base: xBase });
+    ok('an unknown invoice is a 404', unknownInvoice.status === 404, `got ${unknownInvoice.status}`);
+
+    // Sign a PIAR/1 receipt with the server's own sandbox issuer key.
+    const ledger = JSON.parse(readFileSync(join(xDir, 'store.json'), 'utf8'));
+    const privateKeyObject = createPrivateKey({ key: Buffer.from(ledger.keys.issuer.private, 'base64'), format: 'der', type: 'pkcs8' });
+    const spki = createPublicKey(privateKeyObject).export({ format: 'der', type: 'spki' });
+    const issuer = {
+      publicKeyHex: spki.subarray(spki.length - 32).toString('hex'),
+      sign: (bytes) => cryptoSign(null, Buffer.from(bytes), privateKeyObject).toString('hex'),
+    };
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const amount = stroopsToPi(requirements.amount);
+    const intent = createPaymentIntent({
+      network: 'testnet',
+      paymentId: `pi_x402_verify_${Date.now()}`,
+      amount,
+      destination: requirements.payTo,
+      memo: 'x402-check',
+    });
+    const policy = createPaymentPolicy({ amountMax: amount, destination: requirements.payTo, maxTtlSeconds: '300' });
+    const issued = issueReceipt({ network: 'testnet', intent, policy, issuer, nowSeconds, ttlSeconds: 300 });
+    ok('the test can issue a receipt the server will pin', issued.ok, issued.error);
+    const paymentPayload = { x402Version: 2, resource: decoded.value.resource, accepted: requirements, payload: { receipt: issued.receipt, intent } };
+
+    const verified = await req('/api/x402/verify', { method: 'POST', base: xBase, body: { paymentPayload, paymentRequirements: requirements } });
+    ok('the server verifies the Pi payment payload', verified.json?.isValid === true, JSON.stringify(verified.json?.invalidReason));
+    const settled = await req('/api/x402/settle', { method: 'POST', base: xBase, body: { paymentPayload, paymentRequirements: requirements } });
+    ok(
+      'the sandbox settlement is labelled, not a funds transfer',
+      settled.status === 200 && settled.json?.success === true && String(settled.json?.transaction).startsWith('sandbox:'),
+      JSON.stringify(settled.json)
+    );
+    ok('the settlement carries PAYMENT-RESPONSE', !!settled.headers.get('payment-response'));
+    const replayed = await req('/api/x402/settle', { method: 'POST', base: xBase, body: { paymentPayload, paymentRequirements: requirements } });
+    ok('settling the same payload twice is refused', replayed.status === 402 && replayed.json?.errorReason === 'duplicate_settlement', JSON.stringify(replayed.json?.errorReason));
+
+    const tamperedIntent = { ...intent, amount: '0.1' };
+    const tamperedPayload = { ...paymentPayload, payload: { receipt: issued.receipt, intent: tamperedIntent } };
+    const tampered = await req('/api/x402/verify', { method: 'POST', base: xBase, body: { paymentPayload: tamperedPayload, paymentRequirements: requirements } });
+    ok(
+      'a payload for another amount is refused',
+      tampered.json?.isValid === false && /amount_mismatch|invalid_pi_receipt/.test(tampered.json?.invalidReason || ''),
+      JSON.stringify(tampered.json?.invalidReason)
+    );
+    const badEnvelope = await req('/api/x402/verify', { method: 'POST', base: xBase, body: { paymentPayload: { x402Version: 1 }, paymentRequirements: requirements } });
+    ok('a malformed envelope is refused', badEnvelope.json?.isValid === false, JSON.stringify(badEnvelope.json));
+  } finally {
+    await stopServer(xChild);
+    rmSync(xDir, { recursive: true, force: true });
   }
 
   section('Clean up');

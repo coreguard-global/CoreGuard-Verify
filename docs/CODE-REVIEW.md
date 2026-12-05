@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (194 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (208 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 194 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 208 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,12 +244,12 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-194 checks, 0 failed.
+208 checks, 0 failed.
 
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 194 checks.
+the suite; the count grew from 123 to 208 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -260,6 +260,8 @@ the suite; the count grew from 123 to 194 checks.
 | P1 | KMS/HSM signer | `PI_KMS_PROVIDER=command` signs through an external command (HSM/KMS CLI) without the private key entering the process; every provider is self-checked at boot; `PI_ISSUER_PUBLIC_KEYS` keeps rotated-out keys verifiable | command-signed receipt verifies `VALID`, a failing command stops the server, old receipt `VALID` with history and `TAMPERED` without it |
 | P1 | SQLite + leadership lease | `PI_STORE=sqlite` stores state, receipts and a renewable lease in `store.db`; active/passive failover with write fencing; one-way migration from the JSON directory | SQLite restart keeps receipts, JSON receipts migrate, second instance refused, standby takes over after SIGKILL, graceful stop releases |
 | P2 | Postgres + Supabase | `PI_STORE=postgres` (Supabase-compatible) with queued writes flushed before the response; Supabase read model with RLS; Lovable dashboard spec; JSON→Postgres migration | 16 Postgres checks (durability before response, restart, lease takeover, migration) and 11 RLS checks (anon, two merchants, forged write refused, service role) |
+| P2 | x402 server leg | `PI_X402=1`: `GET /api/x402`, a 402 challenge for a priced invoice, verify/settle routes with the Pi scheme over PIAR/1, sandbox-only settlement, replay refusal | 14 checks: off by default, challenge header, server-side price/payee, verify, labelled settlement, PAYMENT-RESPONSE, replay refused, amount tamper, malformed envelope |
+| P2 | FABRIC conformance | `fabric/` matches the official SDK for webhook HMAC, recovery Ed25519, auth headers, idempotency, error envelopes and MCP envelopes; official vectors plus a live cross-check | 20 tests + conformance: the official SDK's signatures verify with ours and ours match theirs byte for byte |
 | P1 | Observability | `X-Request-Id` on every response, one JSON log object per line, `GET /api/metrics` | request id echoed, every log line parses, metrics carry counters only |
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P2 | Receipt decision table | `docs/RECEIPTS.md` documents both families, the verdict mapping and what neither proves | linked from README and referenced by the review |
@@ -287,5 +289,5 @@ the suite; the count grew from 123 to 194 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 194 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 208 checks, exits non-zero on any disagreement
 ```

@@ -48,8 +48,16 @@ import {
   PIAR1_ENABLED,
   issueAuthorizationReceipt,
   piar1Info,
+  piar1PinnedKeys,
   verifyAuthorizationReceipt,
 } from './piar1.mjs';
+import {
+  createChallenge,
+  createPaymentRequirements,
+  piToStroops,
+} from '../x402/packages/core/src/pi-scheme.js';
+import { encodePaymentRequired, encodePaymentResponse, decodePaymentSignature } from '../x402/packages/core/src/headers.js';
+import { createFacilitator, sandboxSettler } from '../x402/packages/core/src/facilitator.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -60,6 +68,17 @@ const VERSION = '0.1.0';
 
 const receiptKey = () => secret('receipt');
 const now = () => Date.now();
+
+// x402/2 Pi payment leg. Off by default: it is additive to the existing flow.
+// Settlement is sandbox-only in this server (the sandbox settler moves no
+// funds); a live settlement needs the Pi Platform transfer path, so it is
+// refused with 501 instead of pretended.
+const X402_ENABLED = String(process.env.PI_X402 || '').trim() === '1';
+const x402Facilitator = createFacilitator({
+  issuerPublicKeys: X402_ENABLED ? piar1PinnedKeys() : [],
+  settler: sandboxSettler(),
+  nowSeconds: () => Math.floor(Date.now() / 1000),
+});
 
 // Origins explicitly trusted beyond this server's own Host. A deployment behind a
 // proxy whose public host differs can name it here (comma separated). Same-origin is
@@ -936,6 +955,7 @@ function rateKind(method, pathname) {
   if (pathname.startsWith('/api/attack/')) return 'attack';
   if (pathname === '/api/session') return method === 'GET' ? 'read' : 'session';
   if (pathname === '/api/intents' || pathname.startsWith('/api/payments/')) return 'money';
+  if (pathname.startsWith('/api/x402/')) return method === 'GET' ? 'read' : 'money';
   if (pathname === '/api/merchant/claim') return 'write';
   if (pathname === '/api/invoices' || pathname.startsWith('/api/invoices/')) return method === 'GET' ? 'read' : 'write';
   return 'read';
@@ -1071,8 +1091,15 @@ const publicConfig = () => ({
     piNetSubdomain: PINET.subdomain ? 'DECLARED' : 'PLAN_ONLY',
     mainnet: 'PLAN_ONLY',
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
+    x402: X402_ENABLED ? 'ENABLED' : 'DISABLED',
   },
   piar1: piar1Info(),
+  x402: {
+    enabled: X402_ENABLED,
+    version: 2,
+    schemes: ['exact', 'upto'],
+    settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'NOT_CONFIGURED',
+  },
   rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, buckets: RATE_LIMITS },
   storage: {
     backend: STORE_BACKEND,
@@ -1176,6 +1203,77 @@ route('POST', '/api/piar1/verify', async (req, res, ctx) => {
     schema: 'PIAR/1',
     executionProof: 'NOT_INCLUDED',
     note: 'PASS proves authorization for this exact intent, never that the payment executed.',
+  });
+});
+
+// x402/2 Pi payment leg. Additive and off by default. The payment payload is a
+// PIAR/1 authorization, so a facilitator can verify it offline; settlement in
+// this server is sandbox-only and labelled, never a mainnet transfer.
+route('GET', '/api/x402', async (req, res) =>
+  json(res, 200, {
+    enabled: X402_ENABLED,
+    version: 2,
+    network: pi.network,
+    asset: 'PI',
+    schemes: ['exact', 'upto'],
+    settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'NOT_CONFIGURED',
+    payer: 'null until settlement (a Pi payer is known only to the Pi Platform)',
+    note: 'A settlement response is not on-chain evidence. executionProof: NOT_INCLUDED.',
+  })
+);
+
+route('GET', '/api/x402/requirements/:invoiceId', async (req, res, ctx) => {
+  if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED', hint: 'set PI_X402=1' });
+  const invoice = openInvoices().find((i) => i.id === ctx.params.invoiceId);
+  if (!invoice) return json(res, 404, { error: 'invoice not found or retired' });
+  const requirements = createPaymentRequirements({
+    scheme: 'exact',
+    network: pi.network,
+    // The amount is the server-side price, never client supplied.
+    amount: piToStroops(String(invoice.amountPi)),
+    payTo: db().wallet,
+    maxTimeoutSeconds: 300,
+  });
+  const challenge = createChallenge({
+    resource: {
+      url: `http://${req.headers.host || 'localhost'}/api/x402/requirements/${encodeURIComponent(invoice.id)}`,
+      description: invoice.label,
+      mimeType: 'application/json',
+    },
+    accepts: [requirements],
+  });
+  json(res, 402, challenge, { 'PAYMENT-REQUIRED': encodePaymentRequired(challenge) });
+});
+
+route('POST', '/api/x402/verify', async (req, res, ctx) => {
+  if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED' });
+  const body = ctx.body || {};
+  if (!body.paymentPayload || !body.paymentRequirements) {
+    return json(res, 400, { error: 'paymentPayload and paymentRequirements are required', code: 'MALFORMED_INPUT' });
+  }
+  const result = x402Facilitator.verify({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
+  json(res, 200, { ...result, executionProof: 'NOT_INCLUDED' });
+});
+
+route('POST', '/api/x402/settle', async (req, res, ctx) => {
+  if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED' });
+  if (pi.mode !== 'sandbox') {
+    return json(res, 501, {
+      error: 'live x402 settlement is not configured in this server',
+      code: 'X402_LIVE_SETTLEMENT_NOT_CONFIGURED',
+      rule: 'no transfer path is claimed; the existing Pi approve/complete flow is unchanged',
+    });
+  }
+  const body = ctx.body || {};
+  if (!body.paymentPayload || !body.paymentRequirements) {
+    return json(res, 400, { error: 'paymentPayload and paymentRequirements are required', code: 'MALFORMED_INPUT' });
+  }
+  const settlement = await x402Facilitator.settle({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
+  if (settlement.success) {
+    event('x402.settled', { transaction: settlement.transaction, network: settlement.network });
+  }
+  json(res, settlement.success ? 200 : 402, settlement, {
+    'PAYMENT-RESPONSE': encodePaymentResponse(settlement),
   });
 });
 
