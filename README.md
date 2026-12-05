@@ -111,7 +111,9 @@ the same sealed receipt** instead of approving twice or judging twice.
 | `PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE` | Ed25519 issuer key (base64 PKCS#8 DER or PEM) from a secret store or mounted file |
 | `PI_ISSUER_PUBLIC_KEYS` | previous issuer public keys kept for verification during rotation |
 | `PI_KMS_PROVIDER` / `PI_KMS_COMMAND` | `command` signs through an external HSM/KMS CLI without exposing the private key; `PI_KMS_PUBLIC_KEY` pins its public key |
-| `PI_STORE` | `json` (default, Node 20+) or `sqlite` (Node 22+, active/passive failover with a lease) |
+| `PI_STORE` | `json` (default, Node 20+), `sqlite` (Node 22+) or `postgres` (needs `pg`; Supabase works) |
+| `PI_DATABASE_URL` | Postgres connection string for `PI_STORE=postgres` |
+| `PI_PG_SSL` / `PI_PG_POOL` | Postgres SSL mode and pool size |
 | `PI_LEASE_TTL_MS` / `PI_LEASE_WAIT_MS` | SQLite leadership lease lifetime and how long a standby waits |
 | `PI_ALLOWED_ORIGINS` | extra comma-separated origins trusted for mutating browser requests |
 | `PI_PIAR1` | `1` enables the PIAR/1 pre-payment authorization bridge |
@@ -212,7 +214,8 @@ verifiable during rotation.
 - `docs/PI-CAPABILITY-MATRIX.md` — every capability with its literal state.
 - `docs/CODE-REVIEW.md` — what was wrong, what was fixed, what is deliberately accepted.
 - `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.
-- `docs/OPERATIONS.md` — configuration, retention, lock, proxy, secrets, logs and metrics.
+- `docs/OPERATIONS.md` — configuration, retention, storage backends, proxy, secrets, logs and metrics.
+- `docs/LOVABLE-DASHBOARD.md` — the Lovable + Supabase dashboard spec, screens and RLS model.
 - `docs/releases/v0.1.0-evidence.json` — the machine-readable evidence behind the v0.1.0 release.
 - `docs/DEMO-SCRIPT.md` — the three-minute judge demo, beat by beat, with recovery lines.
 - `docs/PI-NET-INTEGRATION.md` — PiNet rules, what is implemented, what is still blocked.
@@ -231,7 +234,9 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
 scripts/   verify-all.mjs (194 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+           verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
+supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 71-test suite and docs
 ```

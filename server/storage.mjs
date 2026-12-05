@@ -8,11 +8,15 @@
 // do active/passive failover instead of overwriting each other. node:sqlite is
 // built into Node 22+, so the zero-dependency rule holds.
 //
+// PI_STORE=postgres uses a Postgres server (Supabase is hosted Postgres) through
+// the optional `pg` package. Reads are served from an in-memory snapshot; writes
+// are queued and flushed before the HTTP response is sent, so a success is never
+// returned before the row is committed. The same leadership lease and write
+// fencing apply.
+//
 // The lease is a leadership lease, not a sharding mechanism: one instance serves
 // at a time, a standby waits for the lease, and a write is fenced against a lost
-// lease. SQLite is a local-file database; putting it on a network filesystem is
-// only as safe as that filesystem's locking. For multi-host writes use a real
-// database server. This repository does not claim a Postgres backend.
+// lease.
 
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -20,19 +24,31 @@ import { createRequire } from 'node:module';
 
 import { DATA_DIR, DATA_FILE, DB_FILE, RECEIPTS_FILE } from './paths.mjs';
 
+const BACKENDS = new Set(['json', 'sqlite', 'postgres']);
+
 export const STORE_BACKEND = (() => {
   const value = String(process.env.PI_STORE || 'json').trim().toLowerCase();
-  if (value !== 'json' && value !== 'sqlite') {
-    throw new Error(`PI_STORE must be json or sqlite (got ${value})`);
+  if (!BACKENDS.has(value)) {
+    throw new Error(`PI_STORE must be json, sqlite or postgres (got ${value})`);
   }
   return value;
 })();
 
-export const EVIDENCE_FORMAT = STORE_BACKEND === 'sqlite' ? 'sqlite/1' : 'ndjson/1';
+export const EVIDENCE_FORMAT = { json: 'ndjson/1', sqlite: 'sqlite/1', postgres: 'postgres/1' }[STORE_BACKEND];
 export const LEASE_NAME = 'pi-verify-leader';
 
 let sqlite = null;
 let leaseOwner = null;
+
+// Postgres runtime state.
+let pgPool = null;
+let pgReady = false;
+let pgState = null;
+let pgReceipts = [];
+let pgReceiptBytes = 0;
+let pgLease = null;
+let writeQueue = Promise.resolve();
+let writeError = null;
 
 function ensureDir() {
   if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
@@ -194,29 +210,267 @@ function sqliteReadReceipts() {
     .map((row) => JSON.parse(row.json));
 }
 
+/* ---------------------------------------------------------------- Postgres */
+
+function pgSslOption(url) {
+  const mode = String(process.env.PI_PG_SSL || '').trim().toLowerCase();
+  if (mode === 'disable') return false;
+  if (mode === 'require') return { rejectUnauthorized: false };
+  if (mode === 'verify') return true;
+  // No explicit setting: let pg parse sslmode from the URL when present.
+  return url.includes('sslmode=') ? undefined : false;
+}
+
+function pgModule() {
+  const require = createRequire(import.meta.url);
+  try {
+    return require('pg');
+  } catch {
+    throw new Error('PI_STORE=postgres requires the optional pg package: npm install pg');
+  }
+}
+
+function pgQuery(text, params) {
+  if (!pgPool) throw new Error('initStorage() must be awaited before using the postgres backend');
+  return pgPool.query(text, params);
+}
+
+/**
+ * Connect, create the schema and load the snapshot. Idempotent. Must be awaited
+ * before db() when PI_STORE=postgres.
+ */
+export async function initStorage() {
+  if (STORE_BACKEND !== 'postgres' || pgReady) return;
+  const url = String(process.env.PI_DATABASE_URL || process.env.PI_PG_URL || '').trim();
+  if (!url) throw new Error('PI_STORE=postgres requires PI_DATABASE_URL');
+  const { Pool } = pgModule();
+  pgPool = new Pool({
+    connectionString: url,
+    max: Number(process.env.PI_PG_POOL || 5),
+    ssl: pgSslOption(url),
+    // A stuck lock must fail loudly, not hang a payment forever.
+    statement_timeout: Number(process.env.PI_PG_STATEMENT_TIMEOUT_MS || 15_000),
+    query_timeout: Number(process.env.PI_PG_STATEMENT_TIMEOUT_MS || 15_000) + 5000,
+  });
+  await pgPool.query('SELECT 1');
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      json TEXT NOT NULL,
+      revision BIGINT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS receipts (
+      seq BIGSERIAL PRIMARY KEY,
+      receipt_id TEXT NOT NULL UNIQUE,
+      json TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS leases (
+      name TEXT PRIMARY KEY,
+      owner TEXT NOT NULL,
+      expires_at BIGINT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pgMigrate();
+  const stateRow = await pgQuery('SELECT json FROM state WHERE id = 1');
+  pgState = stateRow.rows[0] ? JSON.parse(stateRow.rows[0].json) : null;
+  const receipts = await pgQuery('SELECT json FROM receipts ORDER BY seq ASC');
+  pgReceipts = receipts.rows.map((row) => JSON.parse(row.json));
+  pgReceiptBytes = pgReceipts.reduce((sum, record) => sum + Buffer.byteLength(JSON.stringify(record)), 0);
+  const lease = await pgQuery('SELECT owner, expires_at, updated_at FROM leases WHERE name = $1', [LEASE_NAME]);
+  pgLease = lease.rows[0]
+    ? { owner: lease.rows[0].owner, expiresAt: Number(lease.rows[0].expires_at), updatedAt: new Date(lease.rows[0].updated_at).toISOString() }
+    : null;
+  pgReady = true;
+}
+
+/** One-way import of an existing JSON data directory into Postgres. */
+async function pgMigrate() {
+  const existing = await pgQuery('SELECT id FROM state WHERE id = 1');
+  if (existing.rows.length) return;
+  const legacyState = jsonLoadState();
+  const legacyReceipts = jsonReadReceipts();
+  if (!legacyState && !legacyReceipts.length) return;
+  const now = new Date().toISOString();
+  const client = await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    if (legacyState) {
+      legacyState.migratedFrom = { ...(legacyState.migratedFrom || {}), json: now, receipts: legacyReceipts.length };
+      await client.query('INSERT INTO state (id, json, revision, updated_at) VALUES (1, $1, 1, now())', [JSON.stringify(legacyState)]);
+    }
+    let imported = 0;
+    for (const record of legacyReceipts) {
+      const result = await client.query(
+        'INSERT INTO receipts (receipt_id, json, created_at) VALUES ($1, $2, $3) ON CONFLICT (receipt_id) DO NOTHING',
+        [record.receiptId, JSON.stringify(record), record.issuedAt || now]
+      );
+      imported += result.rowCount;
+    }
+    await client.query('COMMIT');
+    logEvent('storage.migrated', { from: 'json', to: 'postgres', receipts: imported, state: !!legacyState });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** Refuse a write when another live instance owns the lease. */
+async function pgFence(client) {
+  const { rows } = await client.query('SELECT owner, expires_at FROM leases WHERE name = $1 FOR UPDATE', [LEASE_NAME]);
+  const row = rows[0];
+  if (!row || Number(row.expires_at) <= Date.now()) return;
+  if (row.owner !== leaseOwner) {
+    throw new Error(`leadership lease is held by ${row.owner}; refusing to write`);
+  }
+}
+
+async function pgSaveState(json) {
+  const client = await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    await pgFence(client);
+    await client.query(
+      'INSERT INTO state (id, json, revision, updated_at) VALUES (1, $1, 1, now()) ' +
+        'ON CONFLICT (id) DO UPDATE SET json = excluded.json, revision = state.revision + 1, updated_at = now()',
+      [json]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function pgInsertReceipt(record) {
+  const client = await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    await pgFence(client);
+    await client.query('INSERT INTO receipts (receipt_id, json, created_at) VALUES ($1, $2, $3)', [
+      record.receiptId,
+      JSON.stringify(record),
+      record.issuedAt || new Date().toISOString(),
+    ]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+function pgEnqueue(task) {
+  writeQueue = writeQueue.then(task).catch((err) => {
+    if (!writeError) writeError = err;
+    logEvent('storage.write_failed', { message: String(err?.message || err) });
+  });
+  return writeQueue;
+}
+
+/** Await every queued write. Throws (sticky) once a write failed. */
+export async function flushStorage() {
+  await writeQueue;
+  if (writeError) throw writeError;
+}
+
+async function pgTryLease(owner, ttlMs) {
+  const client = await pgPool.connect();
+  const now = Date.now();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT owner, expires_at FROM leases WHERE name = $1 FOR UPDATE', [LEASE_NAME]);
+    const row = rows[0];
+    if (!row || Number(row.expires_at) <= now || row.owner === owner) {
+      await client.query(
+        'INSERT INTO leases (name, owner, expires_at, updated_at) VALUES ($1, $2, $3, now()) ' +
+          'ON CONFLICT (name) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at, updated_at = now()',
+        [LEASE_NAME, owner, now + ttlMs]
+      );
+      await client.query('COMMIT');
+      leaseOwner = owner;
+      pgLease = { owner, expiresAt: now + ttlMs, updatedAt: new Date().toISOString() };
+      return { acquired: true, tookOver: !!row && row.owner !== owner };
+    }
+    await client.query('COMMIT');
+    return { acquired: false, holder: row.owner, expiresAt: Number(row.expires_at) };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function pgRenewLease(owner, ttlMs) {
+  const expiresAt = Date.now() + ttlMs;
+  const result = await pgQuery('UPDATE leases SET expires_at = $1, updated_at = now() WHERE name = $2 AND owner = $3', [
+    expiresAt,
+    LEASE_NAME,
+    owner,
+  ]);
+  if (result.rowCount > 0) {
+    pgLease = { owner, expiresAt, updatedAt: new Date().toISOString() };
+    return true;
+  }
+  return false;
+}
+
+async function pgReleaseLease(owner) {
+  await pgQuery('DELETE FROM leases WHERE name = $1 AND owner = $2', [LEASE_NAME, owner]);
+  if (pgLease?.owner === owner) pgLease = null;
+}
+
 /* -------------------------------------------------------------- public API */
 
 export function loadState() {
+  if (STORE_BACKEND === 'postgres') {
+    if (!pgReady) throw new Error('initStorage() must be awaited before db() on the postgres backend');
+    return pgState;
+  }
   return STORE_BACKEND === 'sqlite' ? sqliteLoadState() : jsonLoadState();
 }
 
 export function saveState(state) {
-  if (STORE_BACKEND === 'sqlite') sqliteSaveState(state);
-  else jsonSaveState(state);
+  if (STORE_BACKEND === 'postgres') {
+    const json = JSON.stringify(state);
+    pgState = state;
+    pgEnqueue(() => pgSaveState(json));
+  } else if (STORE_BACKEND === 'sqlite') {
+    sqliteSaveState(state);
+  } else {
+    jsonSaveState(state);
+  }
 }
 
 export function appendReceiptRecord(record) {
-  if (STORE_BACKEND === 'sqlite') sqliteAppendReceipt(record);
-  else jsonAppendReceipt(record);
+  if (STORE_BACKEND === 'postgres') {
+    pgReceipts.push(record);
+    pgReceiptBytes += Buffer.byteLength(JSON.stringify(record));
+    pgEnqueue(() => pgInsertReceipt(record));
+  } else if (STORE_BACKEND === 'sqlite') {
+    sqliteAppendReceipt(record);
+  } else {
+    jsonAppendReceipt(record);
+  }
 }
 
 /** All receipts, oldest first. */
 export function readReceiptRecords() {
+  if (STORE_BACKEND === 'postgres') return [...pgReceipts];
   return STORE_BACKEND === 'sqlite' ? sqliteReadReceipts() : jsonReadReceipts();
 }
 
 /** Bytes of immutable evidence, for metrics. */
 export function evidenceBytes() {
+  if (STORE_BACKEND === 'postgres') return pgReceiptBytes;
   if (STORE_BACKEND === 'sqlite') {
     const row = sqliteDb().prepare('SELECT COALESCE(SUM(LENGTH(json)), 0) AS n FROM receipts').get();
     return Number(row?.n || 0);
@@ -228,7 +482,7 @@ export function evidenceBytes() {
   }
 }
 
-/** Size of the SQLite file, for metrics (0 for the JSON backend). */
+/** Size of the local database file, for metrics (0 for JSON and Postgres). */
 export function databaseBytes() {
   if (STORE_BACKEND !== 'sqlite') return 0;
   try {
@@ -274,11 +528,12 @@ function tryLease(owner, ttlMs) {
  * The JSON backend has no lease (it uses the local pid lock instead).
  */
 export async function acquireLease({ owner, ttlMs, waitMs = 0 } = {}) {
-  if (STORE_BACKEND !== 'sqlite') return { acquired: true, backend: 'json' };
+  if (STORE_BACKEND === 'json') return { acquired: true, backend: 'json' };
+  const attempt = STORE_BACKEND === 'postgres' ? () => pgTryLease(owner, ttlMs) : async () => tryLease(owner, ttlMs);
   const deadline = Date.now() + Math.max(0, waitMs);
   let last = null;
   for (;;) {
-    last = tryLease(owner, ttlMs);
+    last = await attempt();
     if (last.acquired) return last;
     if (Date.now() + 500 > deadline) return last;
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -286,7 +541,8 @@ export async function acquireLease({ owner, ttlMs, waitMs = 0 } = {}) {
 }
 
 /** Renew the lease. Returns false when this process no longer owns it. */
-export function renewLease(owner, ttlMs) {
+export async function renewLease(owner, ttlMs) {
+  if (STORE_BACKEND === 'postgres') return pgRenewLease(owner, ttlMs);
   if (STORE_BACKEND !== 'sqlite') return true;
   const result = sqliteDb()
     .prepare('UPDATE leases SET expires_at = ?, updated_at = ? WHERE name = ? AND owner = ?')
@@ -294,7 +550,15 @@ export function renewLease(owner, ttlMs) {
   return result.changes > 0;
 }
 
-export function releaseLease(owner) {
+export async function releaseLease(owner) {
+  if (STORE_BACKEND === 'postgres') {
+    try {
+      await pgReleaseLease(owner);
+    } catch {
+      /* the database may already be gone during shutdown */
+    }
+    return;
+  }
   if (STORE_BACKEND !== 'sqlite') return;
   try {
     sqliteDb().prepare('DELETE FROM leases WHERE name = ? AND owner = ?').run(LEASE_NAME, owner);
@@ -305,6 +569,7 @@ export function releaseLease(owner) {
 }
 
 export function leaseInfo() {
+  if (STORE_BACKEND === 'postgres') return pgLease;
   if (STORE_BACKEND !== 'sqlite') return null;
   const row = sqliteDb().prepare('SELECT owner, expires_at, updated_at FROM leases WHERE name = ?').get(LEASE_NAME);
   return row ? { owner: row.owner, expiresAt: row.expires_at, updatedAt: row.updated_at } : null;
