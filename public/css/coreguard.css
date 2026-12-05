@@ -399,7 +399,10 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12px; line-hei
 .checks { display: flex; flex-direction: column; gap: 7px; }
 .check-row {
   display: grid;
-  grid-template-columns: 18px 1fr auto;
+  /* The detail column gets a real share of the row. As `auto` it sized to the
+     min-content width of break-word text — one character — and values wrapped
+     letter by letter at desktop widths. */
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 46%);
   gap: 10px;
   align-items: start;
   padding: 8px 10px;
@@ -411,7 +414,7 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12px; line-hei
 .check-row .mark { font-family: var(--mono); font-size: 12px; line-height: 1.5; }
 .check-row .mark.pass { color: var(--allow); }
 .check-row .mark.fail { color: var(--block); }
-.check-row .detail { color: var(--muted-2); font-family: var(--mono); font-size: 11px; text-align: right; max-width: 46%; word-break: break-word; }
+.check-row .detail { color: var(--muted-2); font-family: var(--mono); font-size: 11px; text-align: right; word-break: break-word; }
 
 /* ------------------------------------------------------------------- misc */
 
