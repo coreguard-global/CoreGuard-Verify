@@ -13,15 +13,32 @@ Target length **2:50–3:00**. Judge submissions are cut at three minutes.
 rm -f .data/store.json
 npm start                      # terminal 1
 
-# 2. one settled payment so the merchant ledger and badge are not empty
-node -e "fetch('http://127.0.0.1:3000/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accessToken:'sandbox.pioneer_demo'})}).then(r=>r.headers.get('set-cookie')).then(async c=>{const ck=c.split(';')[0];const i=await (await fetch('http://127.0.0.1:3000/api/intents',{method:'POST',headers:{'content-type':'application/json',cookie:ck},body:JSON.stringify({invoiceId:'inv_checkout_50'})})).json();const p=i.intent.id;const pid='pi_pay_demo_1';await fetch('http://127.0.0.1:3000/api/payments/authorize',{method:'POST',headers:{'content-type':'application/json',cookie:ck},body:JSON.stringify({intentId:p,paymentId:pid})});await fetch('http://127.0.0.1:3000/api/payments/complete',{method:'POST',headers:{'content-type':'application/json',cookie:ck},body:JSON.stringify({intentId:p,paymentId:pid})});console.log('seeded')})"
+# 2. claim the store as the merchant handle (sandbox demo only — see README → Store ownership),
+#    then settle one payment so the ledger and badge are not empty
+node --input-type=module -e '
+const base = "http://127.0.0.1:3000";
+const signIn = async (handle) => {
+  const r = await fetch(base + "/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accessToken: `sandbox.${handle}` }) });
+  return r.headers.get("set-cookie").split(";")[0];
+};
+const post = (path, cookie, body) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) }).then((r) => r.json());
+const merchant = await signIn("merchant");
+console.log("store owner:", (await post("/api/merchant/claim", merchant, {})).owner);
+const pioneer = await signIn("pioneer_demo");
+const { intent } = await post("/api/intents", pioneer, { invoiceId: "inv_checkout_50" });
+await post("/api/payments/authorize", pioneer, { intentId: intent.id, paymentId: "pi_pay_demo_1" });
+await post("/api/payments/complete", pioneer, { intentId: intent.id, paymentId: "pi_pay_demo_1" });
+console.log("seeded");
+'
 
 # 3. prove the build before you record
-npm run verify                 # must print "74 checks passed, 0 failed"
+npm run verify                 # must print "103 checks passed, 0 failed"
 ```
 
 Note: the replay button only appears after a payment has run, and it exists in the sandbox lane so a
-judge can see idempotency without a second wallet session.
+judge can see idempotency without a second wallet session. The claim in step 2 works because this is
+the sandbox lane; a live deployment never accepts a first-come claim and instead names its owner with
+`PI_MERCHANT_UID` or `scripts/set-merchant.mjs` before it takes any traffic.
 
 Screen setup:
 
@@ -99,8 +116,10 @@ curl -s http://127.0.0.1:3000/api/receipts/<id> | node scripts/verify-receipt.mj
 
 **Screen:** `/merchant.html`.
 
-> "Settled volume, refused attempts and unproven payments, in one ledger. Prices can only be written
-> by a signed-in merchant — a published price is a signature, not a form field."
+> "Settled volume, refused attempts and unproven payments, in one ledger — and this ledger is the
+> store owner's. A second Pioneer signing in gets the price book and nothing else: the ledger answers
+> 403. Prices can only be written by that owner too, so a published price is a signature, not a form
+> field."
 
 Point at the badge:
 

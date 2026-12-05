@@ -1,18 +1,22 @@
-/* Merchant hub: price book, ledger, badge snippet. */
+/* Merchant hub: public price book, owner-only ledger, badge snippet. */
 
 import { $, api, bootChrome, markActiveNav, pill, toast, copyText, fmtPi, shortId, timeAgo, esc } from './common.js';
 
 markActiveNav();
 const cfg = await bootChrome();
 let session = null;
+let identity = null;
 
 const el = {
   rows: $('#invoice-rows'),
   payments: $('#payment-rows'),
+  kpiGrid: $('#kpi-grid'),
   kpiPaidPi: $('#kpi-paidPi'),
   kpiPaid: $('#kpi-paid'),
   kpiBlocked: $('#kpi-blocked'),
   kpiUnknown: $('#kpi-unknown'),
+  ledger: $('#ledger-card'),
+  activity: $('#activity-card'),
   events: $('#event-list'),
   snippet: $('#badge-snippet'),
   create: $('#btn-create'),
@@ -21,6 +25,7 @@ const el = {
   copyBadge: $('#btn-copy-badge'),
   signin: $('#btn-merchant-signin'),
   signout: $('#btn-merchant-signout'),
+  claim: $('#btn-claim'),
   authNote: $('#merchant-auth-note'),
 };
 
@@ -31,15 +36,47 @@ el.copyBadge?.addEventListener('click', () => copyText(el.snippet.value));
 
 /* ---------------------------------------------------------------- identity */
 
-function setSession(user) {
-  session = user || null;
+const isOwner = () => !!identity?.isOwner;
+
+function applyGates() {
+  const owner = isOwner();
+  el.kpiGrid?.classList.toggle('hidden', !owner);
+  el.ledger?.classList.toggle('hidden', !owner);
+  el.activity?.classList.toggle('hidden', !owner);
+  if (el.create) {
+    el.create.disabled = !owner;
+    el.create.title = owner ? '' : 'Only the store owner can publish a price';
+  }
+  el.claim?.classList.toggle('hidden', !identity?.claimable);
   el.signin?.classList.toggle('hidden', !!session);
   el.signout?.classList.toggle('hidden', !session);
-  if (el.authNote) {
-    el.authNote.textContent = session
-      ? `Publishing as ${session.username} — the price book records who signed it.`
-      : 'Reading the price book needs no account. Writing a price does — publishing is the merchant\'s signature.';
+
+  if (!el.authNote) return;
+  if (!session) {
+    el.authNote.textContent =
+      'Reading the price book needs no account. The payment ledger and every price-book write belong to the store owner — sign in to check whether that is you.';
+  } else if (!identity) {
+    el.authNote.textContent = 'Could not read the store identity — reload to check whether this account owns the store.';
+  } else if (owner) {
+    el.authNote.textContent = `Owner session: ${session.username}. The ledger and price-book writes are enabled for this account, and only this account.`;
+  } else if (identity?.owner) {
+    el.authNote.textContent = `This store is owned by ${identity.owner.username}. The ledger and price-book writes are theirs; the price book stays readable by anyone.`;
+  } else if (identity?.claimPolicy === 'sandbox-demo') {
+    el.authNote.textContent =
+      'This store has no owner yet. Claim it to unlock the ledger and price-book writes — the demo claim can only happen once.';
+  } else {
+    el.authNote.textContent =
+      'This store has no owner configured, so nobody can read the ledger or change prices yet. The operator sets the owner with PI_MERCHANT_UID or scripts/set-merchant.mjs — a visitor cannot claim it.';
   }
+}
+
+async function refreshIdentity() {
+  try {
+    identity = await api('/api/merchant');
+  } catch {
+    identity = null;
+  }
+  applyGates();
 }
 
 el.signin?.addEventListener('click', async () => {
@@ -53,8 +90,10 @@ el.signin?.addEventListener('click', async () => {
       accessToken = auth.accessToken;
     }
     const res = await api('/api/session', { method: 'POST', body: { accessToken } });
-    setSession(res.user);
+    session = res.user;
+    await refreshIdentity();
     toast(`Signed in as ${res.user.username}`, 'ok');
+    if (isOwner()) await load();
   } catch (err) {
     toast(err.message || 'Sign-in failed', 'error');
   } finally {
@@ -65,20 +104,48 @@ el.signin?.addEventListener('click', async () => {
 
 el.signout?.addEventListener('click', async () => {
   await api('/api/session', { method: 'DELETE' });
-  setSession(null);
+  session = null;
+  await refreshIdentity();
+  el.payments.innerHTML = '';
   toast('Signed out — the price book stays public to read', 'ok');
 });
 
+el.claim?.addEventListener('click', async () => {
+  el.claim.disabled = true;
+  try {
+    await api('/api/merchant/claim', { method: 'POST' });
+    toast('Store claimed — the ledger is yours', 'ok');
+    await refreshIdentity();
+    if (isOwner()) await load();
+  } catch (err) {
+    toast(err.message, 'error');
+    // 409: someone claimed it between the button appearing and the click. Re-read
+    // the identity so the button disappears instead of inviting another attempt.
+    if (err.status === 409) await refreshIdentity();
+  } finally {
+    el.claim.disabled = false;
+  }
+});
+
 el.create.addEventListener('click', async () => {
+  if (!session) {
+    toast('Sign in with Pi first — a published price is a signed statement', 'error');
+    el.signin?.focus();
+    return;
+  }
+  if (!isOwner()) {
+    toast(
+      identity?.owner
+        ? `Only ${identity.owner.username} can publish to this store`
+        : 'This store has no owner configured — the operator must set one before anything can be published',
+      'error'
+    );
+    return;
+  }
   const label = el.label.value.trim();
   const amountPi = Number(el.amount.value);
   if (!label || !Number.isFinite(amountPi) || amountPi <= 0) {
     toast('Label and a positive amount are required', 'error');
-    return;
-  }
-  if (!session) {
-    toast('Sign in with Pi first — a published price is a signed statement', 'error');
-    el.signin?.focus();
     return;
   }
   el.create.disabled = true;
@@ -87,25 +154,42 @@ el.create.addEventListener('click', async () => {
     el.label.value = '';
     el.amount.value = '';
     toast('Invoice published to the price book', 'ok');
-    await load();
+    await Promise.all([loadPublicBook(), load()]);
   } catch (err) {
     toast(err.message, 'error');
   } finally {
-    el.create.disabled = false;
+    el.create.disabled = !isOwner();
   }
 });
 
+/* ------------------------------------------------------------ price book */
+
 function renderInvoices(invoices) {
+  if (!invoices.length) {
+    el.rows.innerHTML = '<tr><td colspan="3" class="dim small">The price book is empty.</td></tr>';
+    return;
+  }
   el.rows.innerHTML = invoices
     .map(
       (i) => `<tr>
         <td><strong>${esc(i.label)}</strong><br><span class="tiny dim">${esc(i.memo || '')}</span><br><span class="tiny dim mono id-inline">${esc(i.id)}</span></td>
-        <td class="nowrap"><strong>${fmtPi(i.amountPi)}</strong></td>
+        <td class="nowrap"><strong>${fmtPi(i.amountPi)}</strong>${i.settled ? '<br><span class="tiny dim">settled</span>' : ''}</td>
         <td class="mono col-id">${esc(i.id)}</td>
       </tr>`
     )
     .join('');
 }
+
+async function loadPublicBook() {
+  try {
+    const { invoices } = await api('/api/invoices');
+    renderInvoices(invoices);
+  } catch (err) {
+    el.rows.innerHTML = `<tr><td colspan="3" class="dim small">${esc(err.message)}</td></tr>`;
+  }
+}
+
+/* --------------------------------------------------------- owner ledger */
 
 function renderPayments(payments) {
   if (!payments.length) {
@@ -143,8 +227,20 @@ function renderEvents(events) {
 }
 
 async function load() {
-  const s = await api('/api/merchant/summary');
-  renderInvoices(s.invoices);
+  if (!isOwner()) return;
+  let s;
+  try {
+    s = await api('/api/merchant/summary');
+  } catch (err) {
+    // The session expired or the store changed hands: re-read the identity so the
+    // ledger disappears instead of showing a stale copy with a dead poll loop.
+    if (err.status === 401 || err.status === 403) {
+      if (err.status === 401) session = null; // the session is gone; 403 just means not the owner
+      await refreshIdentity();
+      return;
+    }
+    throw err;
+  }
   renderPayments(s.payments);
   renderEvents(s.events);
   el.kpiPaidPi.innerHTML = `${s.totals.paidPi}<small>Pi</small>`;
@@ -153,15 +249,19 @@ async function load() {
   el.kpiUnknown.textContent = s.totals.unknown;
 }
 
-await load();
-setInterval(() => load().catch(() => {}), 15000);
+/* ------------------------------------------------------------------- boot */
+
+await loadPublicBook();
 
 try {
   const me = await api('/api/me');
-  setSession(me.user);
+  session = me.user || null;
 } catch {
-  setSession(null);
+  session = null;
 }
+await refreshIdentity();
+await load().catch(() => {});
+setInterval(() => load().catch(() => {}), 15000);
 
 /* Live badge preview using the same embed script merchants would ship. */
 const mount = document.getElementById('badge-mount');

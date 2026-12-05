@@ -25,6 +25,23 @@ deterministic **sandbox** ledger, labels itself `SANDBOX` in the UI, and moves n
    seal anyone can check against the published key, plus an internal HMAC, and a verdict of `ALLOW`,
    `BLOCK` or `UNKNOWN`. `UNKNOWN` never settles.
 
+### Store ownership
+
+A store has exactly one owner, and ownership is **explicit**. A deployment names it with
+`PI_MERCHANT_UID`, or an operator runs `node scripts/set-merchant.mjs <uid> [username]` on the server
+and restarts — a shell-only step, not an HTTP route. The first-come `POST /api/merchant/claim` exists
+only in the sandbox demo (disabled there with `PI_MERCHANT_CLAIM=off`, and always `409` on a store that
+already has an owner, even to that owner): on a live store
+it would hand the ledger and the price book to whichever stranger signed in first, so live mode never
+accepts a claim. A deployment whose store is unowned therefore has no writable surface until the
+operator sets one. Anything that changes what the store charges, or reads its payment ledger, checks
+that owner:
+
+- `GET /api/merchant/summary` → `401` without a session, `403` for a signed-in non-owner.
+- `POST /api/invoices` and `DELETE /api/invoices/:id` → `401` anonymous, `403` non-owner.
+- Reads stay public on purpose: `GET /api/invoices` (the price book) and `GET /api/badge/:id` answer
+  without an account, so a PiNet visitor can browse prices and check a store's badge.
+
 ### Retry and resume
 
 Pi can deliver the same approval twice, and a phone network can duplicate a request. Money mutations
@@ -46,7 +63,7 @@ the same sealed receipt** instead of approving twice or judging twice.
 |---|---|---|
 | `/` | judge / visitor | positioning, live counters, honest boundaries |
 | `/app.html` | Pioneer | pay once, leave with a verifiable receipt |
-| `/merchant.html` | merchant | price book, payment ledger, refused attempts, embeddable badge |
+| `/merchant.html` | merchant | public price book, owner-only payment ledger, refused attempts, embeddable badge |
 | `/attack.html` | judge / security | seven attacks, each with the receipt that refused it |
 | `/verify.html` | anyone | stateless verification: recompute the chain and seal |
 | `/developers.html` | Pi developer | three-line integration, API reference, capability matrix |
@@ -58,6 +75,9 @@ the same sealed receipt** instead of approving twice or judging twice.
 | `PI_API_KEY` | Pi **Server API Key** — server side only, never in the browser |
 | `PI_NETWORK` | `testnet` (default) or `mainnet`; an app is registered for one network only |
 | `PI_APP_WALLET` | app wallet that receives U2A payments |
+| `PI_MERCHANT_UID` | uid of the account that owns the store — required for a real deployment (or use `scripts/set-merchant.mjs`); the env pin always wins |
+| `PI_MERCHANT_CLAIM` | `off` disables the sandbox demo's first-come claim; live mode never accepts one regardless |
+| `PI_DATA_DIR` | ledger directory, defaults to `.data/`; a verification run uses a temp dir here |
 | `PORT` / `HOST` | bind address, defaults `3000` / `0.0.0.0` |
 | `PI_PLATFORM_BASE` | override for the Platform API base, defaults `https://api.minepi.com/v2` |
 | `PI_TIMEOUT_MS` / `PI_ATTEMPTS` | Platform call timeout (8s) and attempt count for retryable GETs |
@@ -70,7 +90,7 @@ No secret is committed. `.data/` (the local ledger and the Ed25519 issuer key) i
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 70 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 103 end-to-end checks, exits non-zero on failure
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -104,5 +124,6 @@ seal against `GET /api/issuer-key`, so a receipt can be checked without trusting
 server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) · store.mjs
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (70 end-to-end checks) · verify-receipt.mjs (standalone verifier)
+scripts/   verify-all.mjs (103 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+           set-merchant.mjs (operator-only store owner setup)
 ```

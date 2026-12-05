@@ -76,7 +76,10 @@ app.post(<span class="s">'/api/payments/complete'</span>, <span class="k">async<
               <tbody>
                 <tr><td class="mono">POST</td><td class="mono">/api/session</td><td>Exchange a Pi access token for a verified session (server calls <code>GET /v2/me</code>)</td></tr>
                 <tr><td class="mono">GET</td><td class="mono">/api/invoices</td><td>Published price book</td></tr>
-                <tr><td class="mono">POST</td><td class="mono">/api/invoices</td><td>Publish an invoice (label + amount)</td></tr>
+                <tr><td class="mono">POST</td><td class="mono">/api/invoices</td><td>Publish an invoice (label + amount) — store owner only</td></tr>
+                <tr><td class="mono">GET</td><td class="mono">/api/merchant</td><td>Who owns the store (handle only), whether this session is that owner, and the ownership policy</td></tr>
+                <tr><td class="mono">GET</td><td class="mono">/api/merchant/summary</td><td>Payment ledger and totals — store owner only (401 anonymous, 403 another Pioneer)</td></tr>
+                <tr><td class="mono">POST</td><td class="mono">/api/merchant/claim</td><td>Sandbox demo only: claim an unowned store once. A live deployment configures its owner with <code>PI_MERCHANT_UID</code> and refuses claims</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/intents</td><td>Create an authorization intent: amount, payee, nonce, expiry</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/payments/authorize</td><td>Policy decision, then <code>/v2/payments/:id/approve</code> if ALLOW</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/payments/complete</td><td>Re-read the payment, compare to intent, then <code>/v2/payments/:id/complete</code></td></tr>

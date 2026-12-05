@@ -69,8 +69,13 @@ curl -s https://your-domain/validation-key.txt
 - `pay.js` and `merchant.js` detect the missing Pi SDK (`window.Pi === undefined`) and explain, in
   place, that Pi sign-in happens inside Pi Browser — instead of failing silently or showing a dead
   button. In the sandbox lane the demo still runs end to end outside Pi Browser, clearly labelled.
-- Writes are the only gated actions: publishing a price or starting a payment require a session. That
-  is exactly the PiNet model — read anywhere, act as a Pioneer.
+- Writes are the only gated actions: starting a payment requires a session, and the store's price
+  book and payment ledger require that session to be the **store owner** (the price book itself and
+  the badge stay readable without an account). That is exactly the PiNet model — read anywhere, act
+  as a Pioneer, write as the merchant whose store it is.
+- Because a PiNet store is publicly reachable, ownership is explicit: a live deployment names its
+  owner with `PI_MERCHANT_UID` or `scripts/set-merchant.mjs` on the server. The first-come demo claim
+  never runs once Pi credentials are present, so an unowned store cannot be taken by a visitor.
 
 ### 4. Capability matrix
 

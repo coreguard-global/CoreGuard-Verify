@@ -1,8 +1,8 @@
 # Code Review — CoreGuard Pi Verify
 
-**Date:** 4 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
+**Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (74 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (103 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -31,6 +31,8 @@ Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS !
 | 18 | Low | Integrity | An `UNKNOWN` receipt from a failed approval carried no failing check, so its verdict was incoherent | Fixed |
 | 19 | Low | UX | A just-paid invoice stayed payable, walking the buyer into a duplicate `BLOCK` | Fixed |
 | 20 | Low | Robustness | `verify.html` "load latest receipt" had no error path | Fixed |
+| 21 | High | Access control | Any signed-in Pioneer could read the whole ledger and retire any invoice | Fixed |
+| 22 | High | Access control | A freshly deployed store could be claimed by the first signed-in stranger | Fixed |
 
 ## The two critical ones, in detail
 
@@ -148,11 +150,75 @@ the app inside an iframe, and a deny rule would break that preview. A real deplo
   another invoice is chosen.
 - `verify.html`'s "load latest receipt" could reject silently; it now reports the error.
 
+## Round 3 — merchant identity
+
+### 21. The merchant hub was authenticated but not authorised
+
+**What was wrong.** Every route in the hub checked only that *someone* was signed in. A second
+Pioneer could read the whole payment ledger — settled volume, refused attempts, transaction ids,
+shortened buyer uids — through `GET /api/merchant/summary`, and could retire any invoice in the
+price book with `DELETE /api/invoices/:id`. Signing in is not the same as owning the store, and the
+merchant page never distinguished the two.
+
+**Fix.** A store now has a single owner, stored in the ledger and resolvable from
+`PI_MERCHANT_UID` when a deployment wants to pin it:
+
+- `POST /api/merchant/claim` (sandbox demo only — see #22) claims an **unowned** store once. An owned
+  store answers `409` and names its owner — even when the owner asks again; claiming without a
+  session is `401`.
+- `GET /api/merchant/summary` is `401` anonymous, `403` for a signed-in non-owner.
+- `POST /api/invoices` and `DELETE /api/invoices/:id` are `401` anonymous, `403` non-owner. Retiring a
+  price moves money exactly as much as publishing one does, so it gets the same gate.
+- Reads that were meant to be public stay public: `GET /api/invoices` and `GET /api/badge/:id` answer
+  without an account, which is what a PiNet visitor needs. `GET /api/merchant` exposes only the
+  owner's handle and whether the current session is that owner — never the ledger, never a uid.
+
+The hub renders the price book for everyone and hides the KPI row, the ledger and the activity feed
+until the session is the owner; the publish button stays disabled and says why, and an unowned demo
+store offers the claim as an explicit button instead of doing it silently on sign-in.
+
+**Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 103 checks,
+0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
+
+### 22. A fresh store handed itself to the first visitor who signed in
+
+**What was wrong.** The owner gate from #21 was real, but the identity it checked was first-come. On a
+brand-new deployment with no `PI_MERCHANT_UID`, any signed-in Pioneer could `POST
+/api/merchant/claim` and become the owner. The first person to open the merchant page after go-live —
+a stranger browsing PiNet, or an early visitor — would hold the payment ledger and every price write.
+Merchant ownership cannot be something a stranger takes by being first.
+
+**Fix.** Ownership is explicit for anything that looks like a deployment:
+
+- The first-come claim is a **sandbox-demo** convenience. Live mode (`PI_API_KEY` set) never accepts
+  it, and `PI_MERCHANT_CLAIM=off` disables it in the sandbox too. The refusal is `403` with
+  `code: OWNER_NOT_CONFIGURED` and the exact setup command; it is not a silent no-op.
+- A real deployment names its owner with `PI_MERCHANT_UID`, or an operator runs
+  `node scripts/set-merchant.mjs <uid> [username]` — a shell-only step that writes the ledger file and
+  is unreachable over HTTP. The script refuses to run when the env pin is set, because the pin wins.
+- An unowned store has no writable surface: `POST /api/invoices` and `DELETE /api/invoices/:id` answer
+  `403 OWNER_NOT_CONFIGURED`, and `GET /api/merchant/summary` answers `403`. `GET /api/invoices` and
+  `GET /api/badge/:id` stay public, which is correct for an unowned store.
+- `GET /api/merchant` reports `claimPolicy: 'sandbox-demo' | 'operator-only'`, so the hub explains why
+  the claim button is absent instead of hiding a live store's owner gap.
+
+The hub's note separates "claim this demo store" from "the operator must configure an owner", and the
+publish button stays disabled with the same explanation.
+
+**Proof.** Twelve checks against two isolated stores (own `PI_DATA_DIR`, own port). A fresh sandbox
+store still offers the demo claim and its first signed-in visitor becomes the owner. The same server
+with claims off starts unowned, offers no claim, and refuses a signed-in visitor's claim, price write
+and ledger read while the price book stays public; `scripts/set-merchant.mjs` then sets the owner, the
+restarted server names it, and only that account is recognised. Plus three on the main store: the
+ownership policy is reported, the store identity stays public to an anonymous visitor without leaking
+a ledger, and a repeat claim on an owned store is refused with `409` — 103 checks, 0 failed.
+
 ## Accepted risks (deliberate, with the reason)
 
 | Risk | Why it is accepted here | What changes before mainnet |
 |---|---|---|
-| `GET /api/merchant/summary` is public | Testnet transparency is the demo: a judge can read the ledger without an account. Only shortened ids, amounts and verdicts are exposed — no identity, no secrets. | Gate behind merchant auth or scope it to a merchant id. |
+| Demo claim in sandbox | A sandbox store with no configured owner can be claimed by its first signed-in visitor, because the demo needs a merchant lane without setup. It never runs in live mode, and `PI_MERCHANT_CLAIM=off` disables it. | Nothing — the live path requires an explicit owner before the store accepts writes. |
 | No CSRF token | Session cookie is `SameSite=Lax`, bodies are JSON, and every call is same-origin `fetch`. | Add an origin/`Sec-Fetch-Site` check and a per-session token. |
 | Single JSON document store (`.data/store.json`) | One process, atomic tmp+rename writes, bounded arrays. Keeps the audit surface small and dependency-free. | SQLite or Postgres with real transactions; the ledger is the system of record. |
 | No rate limiting | Demo scale; `/api/attack/:id` writes a receipt per call. | Per-IP and per-session limits before any public deployment. |
@@ -170,5 +236,5 @@ the app inside an iframe, and a deny rule would break that preview. A real deplo
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 74 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 103 checks, exits non-zero on any disagreement
 ```

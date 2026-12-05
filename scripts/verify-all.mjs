@@ -9,7 +9,14 @@
 // PiNet readiness and the server's edges. Exits non-zero on the first real
 // disagreement, so it can gate a release or a demo rehearsal.
 
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 const BASE = (process.env.BASE || 'http://127.0.0.1:3000').replace(/\/$/, '');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 let pass = 0;
 const failures = [];
@@ -28,8 +35,8 @@ function section(title) {
   console.log(`\n${title}`);
 }
 
-async function req(path, { method = 'GET', body, cookie } = {}) {
-  const res = await fetch(BASE + path, {
+async function req(path, { method = 'GET', body, cookie, base = BASE } = {}) {
+  const res = await fetch(base + path, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -48,10 +55,46 @@ async function req(path, { method = 'GET', body, cookie } = {}) {
   return { status: res.status, json, text, headers: res.headers };
 }
 
-async function signIn(handle) {
-  const r = await req('/api/session', { method: 'POST', body: { accessToken: `sandbox.${handle}` } });
+async function signIn(handle, base = BASE) {
+  const r = await req('/api/session', { method: 'POST', body: { accessToken: `sandbox.${handle}` }, base });
   const raw = r.headers.get('set-cookie') || '';
   return { user: r.json?.user, cookie: raw.split(';')[0], status: r.status };
+}
+
+/* A throwaway store for the operator-only ownership scenario. It gets its own
+   ledger file (PI_DATA_DIR) and port, so the real store and the running server
+   are untouched. PI_API_KEY is cleared to keep the lane sandboxed. */
+function startServer(port, env) {
+  const child = spawn(process.execPath, [join(ROOT, 'server/index.mjs')], {
+    env: { ...process.env, PI_API_KEY: '', PI_MERCHANT_UID: '', PI_DATA_DIR: '', PORT: String(port), HOST: '127.0.0.1', ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', (d) => (log += d));
+  child.stderr.on('data', (d) => (log += d));
+  child.tail = () => log.trim().split('\n').slice(-2).join(' | ');
+  return child;
+}
+
+async function waitForServer(base, tries = 80) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const res = await fetch(`${base}/api/health`);
+      if (res.ok) return true;
+    } catch {
+      /* not listening yet */
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+function stopServer(child) {
+  return new Promise((resolve) => {
+    if (!child || child.exitCode !== null) return resolve();
+    child.once('exit', resolve);
+    child.kill('SIGTERM');
+  });
 }
 
 const main = async () => {
@@ -72,16 +115,159 @@ const main = async () => {
   const forged = await req('/api/me', { cookie: 'cg_sid=not.a.real.token' });
   ok('forged cookie is not a session', forged.json?.user === null);
 
+  section('Merchant identity');
+  // The store has one owner. The sandbox demo can hand an unowned store to its
+  // first signed-in visitor; a real deployment cannot, which the next section
+  // proves against a separate store.
+  const merchant = await signIn('merchant');
+  const policyIdent = await req('/api/merchant', { cookie: merchant.cookie });
+  ok(
+    'the store states its ownership policy',
+    policyIdent.json?.claimPolicy === 'sandbox-demo' || policyIdent.json?.claimPolicy === 'operator-only',
+    JSON.stringify(policyIdent.json?.claimPolicy)
+  );
+  const firstClaim = await req('/api/merchant/claim', { method: 'POST', cookie: merchant.cookie });
+  ok(
+    'the claim is a one-way write (accepted unowned, 409 once owned)',
+    firstClaim.status === 200 || firstClaim.status === 409,
+    `got ${firstClaim.status} — ${firstClaim.json?.error || 'unexpected answer'}`
+  );
+  const merchantIdent = await req('/api/merchant', { cookie: merchant.cookie });
+  ok('the store reports an owner by handle', !!merchantIdent.json?.owner?.username, JSON.stringify(merchantIdent.json));
+  ok('the merchant lane acts as the store owner', merchantIdent.json?.isOwner === true);
+  const repeatClaim = await req('/api/merchant/claim', { method: 'POST', cookie: merchant.cookie });
+  ok(
+    'an owned store refuses a repeat claim, even from its owner (409)',
+    repeatClaim.status === 409 && repeatClaim.json?.owner === merchantIdent.json?.owner?.username,
+    `got ${repeatClaim.status} ${repeatClaim.json?.error || ''}`
+  );
+  const anonClaim = await req('/api/merchant/claim', { method: 'POST' });
+  ok('claiming without a session is refused (401)', anonClaim.status === 401, `got ${anonClaim.status}`);
+  const anonIdent = await req('/api/merchant');
+  ok(
+    'the store identity stays public and leaks no ledger',
+    anonIdent.status === 200 &&
+      anonIdent.json?.claimable === false &&
+      !!anonIdent.json?.owner?.username &&
+      !('payments' in anonIdent.json) &&
+      !('uid' in anonIdent.json.owner),
+    JSON.stringify(anonIdent.json)
+  );
+
+  const bob = await signIn('bob');
+  const bobIdent = await req('/api/merchant', { cookie: bob.cookie });
+  ok('another signed-in Pioneer is not the owner', bobIdent.json?.isOwner === false);
+  ok('and cannot claim a store that already has one', (await req('/api/merchant/claim', { method: 'POST', cookie: bob.cookie })).status === 409);
+  const anonSummary = await req('/api/merchant/summary');
+  ok('the payment ledger is closed to anonymous readers (401)', anonSummary.status === 401, `got ${anonSummary.status}`);
+  const bobSummary = await req('/api/merchant/summary', { cookie: bob.cookie });
+  ok('the payment ledger is closed to a signed-in non-owner (403)', bobSummary.status === 403, `got ${bobSummary.status}`);
+  ok('the refusal names the owner, not the ledger', bobSummary.json?.owner === merchantIdent.json?.owner?.username);
+  const publicBook = await req('/api/invoices');
+  ok('the price book stays public to read', publicBook.status === 200 && Array.isArray(publicBook.json?.invoices));
+  const publicBadge = await req(`/api/badge/inv_checkout_50`);
+  ok('the badge stays public to read', publicBadge.status === 200 && typeof publicBadge.json?.verified === 'boolean');
+  const ownerSummary = await req('/api/merchant/summary', { cookie: merchant.cookie });
+  ok('the owner reads the ledger', ownerSummary.status === 200 && !!ownerSummary.json?.totals, `got ${ownerSummary.status}`);
+
+  section('Sandbox demo claim still works');
+  const opPort = 3100 + (process.pid % 400);
+  const opBase = `http://127.0.0.1:${opPort}`;
+  const demoDir = mkdtempSync(join(tmpdir(), 'cg-demo-'));
+  let demoChild = null;
+  try {
+    demoChild = startServer(opPort, { PI_DATA_DIR: demoDir });
+    const demoReady = await waitForServer(opBase);
+    const demoVisitor = demoReady ? await signIn('merchant', opBase) : { cookie: '' };
+    const demoIdent = demoReady ? await req('/api/merchant', { cookie: demoVisitor.cookie, base: opBase }) : { json: null };
+    ok(
+      'a fresh sandbox store offers the claim to a signed-in visitor',
+      demoReady && demoIdent.json?.claimPolicy === 'sandbox-demo' && demoIdent.json?.claimable === true,
+      demoChild.tail()
+    );
+    const demoClaim = await req('/api/merchant/claim', { method: 'POST', cookie: demoVisitor.cookie, base: opBase });
+    const demoAfter = await req('/api/merchant', { cookie: demoVisitor.cookie, base: opBase });
+    ok(
+      'the first claim makes that visitor the owner',
+      demoClaim.status === 200 && demoClaim.json?.ok === true && demoAfter.json?.isOwner === true,
+      `got ${demoClaim.status} ${demoClaim.json?.error || ''}`
+    );
+  } finally {
+    await stopServer(demoChild);
+    rmSync(demoDir, { recursive: true, force: true });
+  }
+
+  section('Ownership is explicit outside the demo');
+  // The same server with the first-come claim switched off stands in for a real
+  // deployment: no visitor can take the store, and the operator hands it over.
+  const storeDir = mkdtempSync(join(tmpdir(), 'cg-owner-'));
+  let opChild = null;
+  try {
+    opChild = startServer(opPort, { PI_DATA_DIR: storeDir, PI_MERCHANT_CLAIM: 'off' });
+    ok('an operator-only store can start with no owner', await waitForServer(opBase), opChild.tail());
+
+    const unowned = await req('/api/merchant', { base: opBase });
+    ok(
+      'an unowned real store offers no claim',
+      unowned.json?.claimPolicy === 'operator-only' && unowned.json?.claimable === false,
+      JSON.stringify(unowned.json)
+    );
+
+    const visitor = await signIn('merchant', opBase);
+    const squat = await req('/api/merchant/claim', { method: 'POST', cookie: visitor.cookie, base: opBase });
+    ok(
+      'a signed-in visitor cannot claim it (403)',
+      squat.status === 403 && squat.json?.code === 'OWNER_NOT_CONFIGURED',
+      `got ${squat.status} ${squat.json?.error || ''}`
+    );
+    const squatWrite = await req('/api/invoices', {
+      method: 'POST',
+      cookie: visitor.cookie,
+      body: { label: 'squat', amountPi: 1 },
+      base: opBase,
+    });
+    ok('and cannot write a price on it (403)', squatWrite.status === 403, `got ${squatWrite.status}`);
+    const squatRead = await req('/api/merchant/summary', { cookie: visitor.cookie, base: opBase });
+    ok('and cannot read its ledger (403)', squatRead.status === 403, `got ${squatRead.status}`);
+    const opBook = await req('/api/invoices', { base: opBase });
+    ok('the price book is still public while unowned', opBook.status === 200 && Array.isArray(opBook.json?.invoices));
+    await stopServer(opChild);
+
+    const set = spawnSync(
+      process.execPath,
+      [join(ROOT, 'scripts/set-merchant.mjs'), 'uid_sandbox_merchant', 'sandbox_merchant'],
+      { env: { ...process.env, PI_DATA_DIR: storeDir, PI_MERCHANT_UID: '' }, encoding: 'utf8' }
+    );
+    ok('the operator script sets the owner', set.status === 0, (set.stderr || '').trim());
+
+    opChild = startServer(opPort, { PI_DATA_DIR: storeDir });
+    ok('the store restarts with that owner', await waitForServer(opBase), opChild.tail());
+    const owned = await req('/api/merchant', { base: opBase });
+    ok(
+      'the operator step names the owner',
+      owned.json?.owner?.username === 'sandbox_merchant' && owned.json?.owner?.source === 'operator',
+      JSON.stringify(owned.json?.owner)
+    );
+    const ownerSession = await signIn('merchant', opBase);
+    const ownerIdent = await req('/api/merchant', { cookie: ownerSession.cookie, base: opBase });
+    ok('and only that account owns the store', ownerIdent.json?.isOwner === true && ownerIdent.json?.claimable === false);
+  } finally {
+    await stopServer(opChild);
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+
   section('Price book is signed');
   const anonCreate = await req('/api/invoices', { method: 'POST', body: { label: 'free money', amountPi: 0.01 } });
   ok('anonymous invoice write is refused (401)', anonCreate.status === 401, `got ${anonCreate.status}`);
   const created = await req('/api/invoices', {
     method: 'POST',
-    cookie: alice.cookie,
+    cookie: merchant.cookie,
     body: { label: 'Verification run — temp', amountPi: 3 },
   });
   ok('signed-in merchant can publish (201)', created.status === 201, `got ${created.status}`);
   const tempInvoice = created.json?.invoice?.id;
+  const bobCreate = await req('/api/invoices', { method: 'POST', cookie: bob.cookie, body: { label: 'not mine', amountPi: 2 } });
+  ok('a signed-in non-owner cannot publish a price (403)', bobCreate.status === 403, `got ${bobCreate.status}`);
 
   section('Happy path + retry safety');
   const runInvoice = created.json?.invoice;
@@ -119,7 +305,7 @@ const main = async () => {
 
   section('Double charge is stopped');
   const dupeInvoice = (
-    await req('/api/invoices', { method: 'POST', cookie: alice.cookie, body: { label: 'Double charge probe', amountPi: 7 } })
+    await req('/api/invoices', { method: 'POST', cookie: merchant.cookie, body: { label: 'Double charge probe', amountPi: 7 } })
   ).json?.invoice;
   const firstIntent = (await req('/api/intents', { method: 'POST', cookie: alice.cookie, body: { invoiceId: dupeInvoice.id } })).json?.intent;
   const firstPay = 'pi_pay_first_' + Date.now();
@@ -151,7 +337,6 @@ const main = async () => {
   ok('and that refusal receipt still verifies VALID', lateSealed.json?.status === 'VALID', JSON.stringify(lateSealed.json?.status));
 
   section('Ownership and ordering');
-  const bob = await signIn('bob');
   ok('a second Pioneer gets a distinct uid', bob.user?.uid !== alice.user?.uid);
   const stolen = await req('/api/payments/authorize', {
     method: 'POST',
@@ -248,11 +433,13 @@ const main = async () => {
 
   section('Clean up');
   for (const id of [tempInvoice, dupeInvoice?.id].filter(Boolean)) {
-    const retired = await req(`/api/invoices/${encodeURIComponent(id)}`, { method: 'DELETE', cookie: alice.cookie });
+    const retired = await req(`/api/invoices/${encodeURIComponent(id)}`, { method: 'DELETE', cookie: merchant.cookie });
     ok(`invoice ${id} retired (history kept)`, retired.status === 200 && retired.json?.invoice?.active === false, `got ${retired.status}`);
   }
   const anonRetire = await req(`/api/invoices/${encodeURIComponent(tempInvoice)}`, { method: 'DELETE' });
   ok('anonymous retire is refused', anonRetire.status === 401, `got ${anonRetire.status}`);
+  const bobRetire = await req(`/api/invoices/${encodeURIComponent(tempInvoice)}`, { method: 'DELETE', cookie: bob.cookie });
+  ok('a signed-in non-owner cannot retire an invoice (403)', bobRetire.status === 403, `got ${bobRetire.status}`);
 
   console.log(`\n${pass} checks passed, ${failures.length} failed`);
   if (failures.length) {

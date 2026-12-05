@@ -84,6 +84,53 @@ function readSession(req) {
   }
 }
 
+/* -------------------------------------------------------- merchant identity */
+
+// A store has exactly one owner. Ownership is explicit: a deployment names it
+// with PI_MERCHANT_UID, or an operator runs `node scripts/set-merchant.mjs <uid>`
+// on the server. The first-come claim below is a sandbox-demo convenience only —
+// on a live store it would hand the ledger and the price book to whichever
+// stranger signs in first, so live mode never accepts a claim. The payment ledger
+// and every price-book write are the owner's; the price book, the invoices list
+// and the badge stay readable by anyone (PiNet visitors included).
+const MERCHANT_UID = String(process.env.PI_MERCHANT_UID || '').trim();
+const CLAIM_DEMO =
+  pi.mode === 'sandbox' && String(process.env.PI_MERCHANT_CLAIM || '').trim().toLowerCase() !== 'off';
+const OWNER_SETUP =
+  'set PI_MERCHANT_UID for the deployment, or run `node scripts/set-merchant.mjs <uid> [username]` on the server and restart';
+
+function merchantOwner() {
+  const claimed = db().merchant;
+  if (MERCHANT_UID) {
+    // The handle comes from the ledger only when that record is the pinned uid: a
+    // claim made before the pin must not rename the owner.
+    const username = claimed?.uid === MERCHANT_UID ? claimed.username : null;
+    return { uid: MERCHANT_UID, username: username || 'configured merchant', source: 'env' };
+  }
+  if (!claimed || !claimed.uid) return null;
+  return { uid: claimed.uid, username: claimed.username || 'merchant', source: claimed.source || 'claim' };
+}
+
+const isStoreOwner = (session) => {
+  const owner = merchantOwner();
+  return !!session && !!owner && session.uid === owner.uid;
+};
+
+// The refusal distinguishes "this store has no owner yet" from "you are not the
+// owner", because those need different actions. Neither answer reveals a uid.
+const ownerOnly = (res, session) => {
+  if (!session) return json(res, 401, { error: 'Pi session required — only the store owner can do this' });
+  const owner = merchantOwner();
+  if (!owner) {
+    return json(res, 403, {
+      error: 'this store has no owner configured, so no account can write to it yet',
+      code: 'OWNER_NOT_CONFIGURED',
+      setup: CLAIM_DEMO ? 'this sandbox demo store can be claimed by a signed-in visitor' : OWNER_SETUP,
+    });
+  }
+  return json(res, 403, { error: 'this store belongs to another merchant account', owner: owner.username });
+};
+
 /* --------------------------------------------------------------- accounting */
 
 const openInvoices = () => db().invoices.filter((i) => i.active !== false);
@@ -815,9 +862,10 @@ route('GET', '/api/invoices', async (req, res) =>
 );
 
 route('POST', '/api/invoices', async (req, res, ctx) => {
-  // A price book entry is a claim about what a store charges. Only a signed-in
-  // merchant may write one; reading stays public so PiNet visitors can browse.
-  if (!ctx.session) return json(res, 401, { error: 'Pi session required — publishing a price is a signed statement' });
+  // A price book entry is a claim about what this store charges. Only its owner
+  // may write one; reading stays public so PiNet visitors can browse. ownerOnly
+  // answers 401 anonymous and 403 for a signed-in non-owner.
+  if (!isStoreOwner(ctx.session)) return ownerOnly(res, ctx.session);
   const body = ctx.body || {};
   const amount = Number(body.amountPi);
   const label = String(body.label || '').trim();
@@ -841,7 +889,9 @@ route('POST', '/api/invoices', async (req, res, ctx) => {
 });
 
 route('DELETE', '/api/invoices/:id', async (req, res, ctx) => {
-  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  // Retiring a price changes what the store charges, so it belongs to the owner
+  // just as much as publishing one does.
+  if (!isStoreOwner(ctx.session)) return ownerOnly(res, ctx.session);
   const invoice = db().invoices.find((i) => i.id === ctx.params.id);
   if (!invoice) return json(res, 404, { error: 'invoice not found' });
   // Money already moved against this price: retiring it keeps the history intact.
@@ -974,7 +1024,46 @@ route('GET', '/api/stats', async (req, res) => {
   });
 });
 
-route('GET', '/api/merchant/summary', async (req, res) => {
+// The public half of the store identity: who owns it (username only) and whether
+// this session is that owner. `claimable` is what the hub turns into a button, and
+// it is only ever true for an unowned sandbox demo store.
+route('GET', '/api/merchant', async (req, res, ctx) => {
+  const owner = merchantOwner();
+  json(res, 200, {
+    owner: owner ? { username: owner.username, source: owner.source } : null,
+    isOwner: isStoreOwner(ctx.session),
+    claimable: !owner && !!ctx.session && CLAIM_DEMO,
+    claimPolicy: CLAIM_DEMO ? 'sandbox-demo' : 'operator-only',
+    rule: 'The price book is public to read. The ledger and every price-book write belong to the store owner.',
+  });
+});
+
+// One-way sandbox claim. It only works in the demo lane and only while the store
+// has no owner: an owned store answers 409 even to its own owner (the claim is a
+// write, not a status check), and a live deployment never accepts one at all.
+route('POST', '/api/merchant/claim', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required — claiming a store is a signed statement' });
+  const owner = merchantOwner();
+  if (owner) return json(res, 409, { error: 'this store already has an owner', owner: owner.username });
+  if (!CLAIM_DEMO) {
+    return json(res, 403, {
+      error: `this deployment does not accept first-come claims — the store owner must be configured: ${OWNER_SETUP}`,
+      code: 'OWNER_NOT_CONFIGURED',
+      claimPolicy: 'operator-only',
+    });
+  }
+  db().merchant = {
+    uid: ctx.session.uid,
+    username: ctx.session.username,
+    claimedAt: new Date().toISOString(),
+  };
+  save();
+  event('merchant.claimed', { uid: ctx.session.uid });
+  json(res, 200, { ok: true, owner: { username: ctx.session.username, source: 'claim' } });
+});
+
+route('GET', '/api/merchant/summary', async (req, res, ctx) => {
+  if (!isStoreOwner(ctx.session)) return ownerOnly(res, ctx.session);
   const payments = db().payments;
   const totals = { paidPi: 0, paid: 0, blocked: 0, unknown: 0, approved: 0 };
   for (const p of payments) {
@@ -986,6 +1075,7 @@ route('GET', '/api/merchant/summary', async (req, res) => {
     else if (p.status === 'APPROVED') totals.approved += 1;
   }
   json(res, 200, {
+    owner: { username: merchantOwner()?.username || null },
     wallet: db().wallet,
     invoices: db().invoices.filter((i) => i.active !== false).slice(0, 30),
     payments: payments.slice(0, 25).map((p) => ({
@@ -1158,6 +1248,14 @@ server.listen(PORT, HOST, () => {
   console.log(`CoreGuard Pi Verify v${VERSION} — http://${HOST}:${PORT}  mode=${pi.mode} network=${pi.network}`);
   if (pi.mode === 'sandbox') {
     console.log('SANDBOX: no Pi credentials detected. Set PI_API_KEY (and PI_NETWORK) to use the live Platform API.');
+  }
+  const owner = merchantOwner();
+  if (owner) {
+    console.log(`MERCHANT: store owner = ${owner.username} (${owner.source})`);
+  } else if (CLAIM_DEMO) {
+    console.log('MERCHANT: this sandbox demo store has no owner — a signed-in visitor can claim it once with POST /api/merchant/claim.');
+  } else {
+    console.log(`MERCHANT: this store has no owner and will not accept claims. ${OWNER_SETUP}.`);
   }
 });
 

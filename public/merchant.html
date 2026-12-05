@@ -33,7 +33,7 @@
       <p>Every payment attempt is recorded — the settled ones, the refused ones and the ones we could not prove. That is what makes a dispute answerable instead of arguable.</p>
     </div>
 
-    <div class="grid grid-4 mb-14">
+    <div class="grid grid-4 mb-14" id="kpi-grid">
       <div class="card card-tight"><div class="kpi"><span class="label">Settled volume</span><span class="value" id="kpi-paidPi">—<small>Pi</small></span></div></div>
       <div class="card card-tight"><div class="kpi"><span class="label">Settled payments</span><span class="value" id="kpi-paid" style="color:var(--allow)">—</span></div></div>
       <div class="card card-tight"><div class="kpi"><span class="label">Refused attempts</span><span class="value" id="kpi-blocked" style="color:var(--block)">—</span></div></div>
@@ -42,7 +42,7 @@
 
     <div class="split">
       <div class="stack">
-        <section class="card">
+        <section class="card" id="pricebook-card">
           <div class="card-hd"><h3>Price book</h3><span class="tiny dim mono">server-side truth</span></div>
           <div class="table-wrap">
             <table class="table">
@@ -59,11 +59,12 @@
             <button class="btn btn-ghost" id="btn-create">Publish invoice</button>
             <button class="btn btn-ghost btn-sm" id="btn-merchant-signin">Sign in with Pi</button>
             <button class="btn btn-ghost btn-sm hidden" id="btn-merchant-signout">Sign out</button>
+            <button class="btn btn-ghost btn-sm hidden" id="btn-claim">Claim this store</button>
           </div>
-          <p class="tiny dim mt-8" id="merchant-auth-note">Reading the price book needs no account. Writing a price does — publishing is the merchant's signature.</p>
+          <p class="tiny dim mt-8" id="merchant-auth-note">Reading the price book needs no account. Writing a price does — and only the store owner can write it.</p>
         </section>
 
-        <section class="card">
+        <section class="card" id="ledger-card">
           <div class="card-hd"><h3>Payment ledger</h3><span class="tiny dim mono">newest first</span></div>
           <div class="table-wrap">
             <table class="table table-ledger">
@@ -87,7 +88,7 @@
           <button class="btn btn-ghost btn-sm mt-8" id="btn-copy-badge">Copy snippet</button>
         </div>
 
-        <div class="card">
+        <div class="card" id="activity-card">
           <div class="card-hd"><h3>Recent activity</h3></div>
           <div class="stack-sm tiny" id="event-list"><span class="dim">loading…</span></div>
         </div>

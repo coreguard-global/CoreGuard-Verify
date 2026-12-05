@@ -4,12 +4,14 @@
 // (tmp file + rename) so a crash cannot leave a half-written ledger.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const DATA_DIR = join(here, '..', '.data');
+// PI_DATA_DIR exists so a verification run can exercise a throwaway ledger (the
+// operator-only ownership scenario) without touching the real store.
+export const DATA_DIR = process.env.PI_DATA_DIR ? resolve(process.env.PI_DATA_DIR) : join(here, '..', '.data');
 const DATA_FILE = join(DATA_DIR, 'store.json');
 
 export const APP_WALLET =

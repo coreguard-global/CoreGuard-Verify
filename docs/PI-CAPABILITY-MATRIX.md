@@ -13,6 +13,7 @@ PiNet can be live before Pi issues the subdomain.
 | U2A payment – completion | `POST /v2/payments/{id}/complete` | `SANDBOX` / `LIVE` by credential | `server/index.mjs` `completePayment` |
 | Amount/payee re-check before completion | `GET /v2/payments/{id}` | `BUILT` | `server/policy.mjs` `verifyExecution` |
 | Price book (server-side amounts) | application | `BUILT` | `server/store.mjs` invoices |
+| Store ownership (explicit owner; owner-only ledger and price writes) | application | `BUILT` | `server/index.mjs` `merchantOwner` · `PI_MERCHANT_UID` / `scripts/set-merchant.mjs` (sandbox demo only: `POST /api/merchant/claim`) |
 | Replay protection (single-use nonce) | application | `BUILT` | `server/policy.mjs` `nonce` check |
 | Duplicate-payment protection | application | `BUILT` | `server/policy.mjs` `duplicate` check |
 | Evidence receipt (SHA-256 chain + Ed25519 seal) | application | `BUILT` | `server/receipts.mjs` · `GET /api/issuer-key` |
