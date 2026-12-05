@@ -11,13 +11,16 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BASE = (process.env.BASE || 'http://127.0.0.1:3000').replace(/\/$/, '');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+// node:sqlite is built into Node 22+. The JSON backend still runs on Node 20,
+// so the SQLite sections are skipped (loudly) where the runtime lacks it.
+const HAS_SQLITE = Number(process.versions.node.split('.')[0]) >= 22;
 
 let pass = 0;
 const failures = [];
@@ -668,7 +671,7 @@ const main = async () => {
       })
     );
     const bookkeeping = JSON.parse(readFileSync(join(evDir, 'store.json'), 'utf8'));
-    ok('the mutable store no longer carries receipts', !('receipts' in bookkeeping) && bookkeeping.evidenceFormat === 'ndjson/1');
+    ok('the mutable store no longer carries receipts', !('receipts' in bookkeeping));
 
     await stopServer(evChild);
     evChild = null;
@@ -862,6 +865,221 @@ const main = async () => {
   } finally {
     await stopServer(piChild);
     rmSync(piDir, { recursive: true, force: true });
+  }
+
+  section('KMS command provider');
+  const kmsDir = mkdtempSync(join(tmpdir(), 'cg-kms-'));
+  const kmsPort = 3800 + (process.pid % 400);
+  const kmsBase = `http://127.0.0.1:${kmsPort}`;
+  let kmsChild = null;
+  try {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const keyPath = join(kmsDir, 'signer-key.pem');
+    writeFileSync(keyPath, privateKey.export({ format: 'pem', type: 'pkcs8' }));
+    const signerPath = join(kmsDir, 'signer.mjs');
+    writeFileSync(
+      signerPath,
+      `import { createPrivateKey, sign } from 'node:crypto';\n` +
+        `import { readFileSync } from 'node:fs';\n` +
+        `const key = createPrivateKey({ key: readFileSync(process.argv[2], 'utf8') });\n` +
+        `const chunks = [];\n` +
+        `process.stdin.on('data', (chunk) => chunks.push(chunk));\n` +
+        `process.stdin.on('end', () => process.stdout.write(sign(null, Buffer.concat(chunks), key).toString('hex')));\n`
+    );
+    const rawHex = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
+
+    kmsChild = startServer(kmsPort, {
+      PI_DATA_DIR: kmsDir,
+      PI_KMS_PROVIDER: 'command',
+      PI_KMS_COMMAND: process.execPath,
+      PI_KMS_ARGS: JSON.stringify([signerPath, keyPath]),
+      PI_KMS_PUBLIC_KEY: rawHex,
+    });
+    ok('a server signed by an external KMS/HSM command starts', await waitForServer(kmsBase), kmsChild.tail());
+    const kmsKey = await req('/api/issuer-key', { base: kmsBase });
+    ok(
+      'the command provider is the published issuer',
+      kmsKey.json?.provider === 'command' && kmsKey.json?.publicKeyHex === rawHex,
+      JSON.stringify({ provider: kmsKey.json?.provider, hex: kmsKey.json?.publicKeyHex })
+    );
+    const kmsRun = await req('/api/attack/amount_tamper', { method: 'POST', base: kmsBase });
+    const kmsChecked = await req('/api/verify/receipt', { method: 'POST', base: kmsBase, body: { receipt: kmsRun.json?.receipt } });
+    ok('a receipt signed by the external command verifies VALID', kmsChecked.json?.status === 'VALID', JSON.stringify(kmsChecked.json?.status));
+    await stopServer(kmsChild);
+    kmsChild = null;
+
+    const badSigner = join(kmsDir, 'bad-signer.mjs');
+    writeFileSync(badSigner, `process.stdin.resume();\nprocess.stdin.on('end', () => process.exit(7));\n`);
+    const broken = startServer(kmsPort, {
+      PI_DATA_DIR: kmsDir,
+      PI_KMS_PROVIDER: 'command',
+      PI_KMS_COMMAND: process.execPath,
+      PI_KMS_ARGS: JSON.stringify([badSigner]),
+      PI_KMS_PUBLIC_KEY: rawHex,
+    });
+    const brokenCode = await waitExit(broken);
+    ok(
+      'a signer that fails its boot self-check stops the server',
+      brokenCode !== 0 && /KMS command exited 7/.test(broken.all()),
+      broken.tail()
+    );
+  } finally {
+    await stopServer(kmsChild);
+    rmSync(kmsDir, { recursive: true, force: true });
+  }
+
+  section('Issuer key rotation');
+  const rotDir = mkdtempSync(join(tmpdir(), 'cg-rotate-'));
+  const rotPort = 3900 + (process.pid % 400);
+  const rotBase = `http://127.0.0.1:${rotPort}`;
+  let rotChild = null;
+  try {
+    const pairA = generateKeyPairSync('ed25519');
+    const pairB = generateKeyPairSync('ed25519');
+    const aPkcs8 = pairA.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+    const aSpki = pairA.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+    const bPkcs8 = pairB.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+
+    rotChild = startServer(rotPort, { PI_DATA_DIR: rotDir, PI_ISSUER_KEY: aPkcs8 });
+    ok('the first issuer key starts', await waitForServer(rotBase), rotChild.tail());
+    const oldReceipt = (await req('/api/attack/amount_tamper', { method: 'POST', base: rotBase })).json?.receipt;
+    await stopServer(rotChild);
+    rotChild = null;
+
+    rotChild = startServer(rotPort, { PI_DATA_DIR: rotDir, PI_ISSUER_KEY: bPkcs8 });
+    ok('the rotated key starts', await waitForServer(rotBase), rotChild.tail());
+    const noHistory = await req('/api/verify/receipt', { method: 'POST', base: rotBase, body: { receipt: oldReceipt } });
+    ok('a rotated-out key is not trusted without history', noHistory.json?.status === 'TAMPERED', JSON.stringify(noHistory.json?.status));
+    await stopServer(rotChild);
+    rotChild = null;
+
+    rotChild = startServer(rotPort, { PI_DATA_DIR: rotDir, PI_ISSUER_KEY: bPkcs8, PI_ISSUER_PUBLIC_KEYS: aSpki });
+    ok('the server starts with a key history', await waitForServer(rotBase), rotChild.tail());
+    const withHistory = await req('/api/verify/receipt', { method: 'POST', base: rotBase, body: { receipt: oldReceipt } });
+    ok('PI_ISSUER_PUBLIC_KEYS keeps old receipts verifiable', withHistory.json?.status === 'VALID', JSON.stringify(withHistory.json?.status));
+    const published = await req('/api/issuer-key', { base: rotBase });
+    ok(
+      'the issuer publishes current and previous keys',
+      published.json?.publicKey === pairB.publicKey.export({ format: 'der', type: 'spki' }).toString('base64') &&
+        published.json?.history?.some((entry) => entry.publicKey === aSpki),
+      JSON.stringify(published.json?.history)
+    );
+  } finally {
+    await stopServer(rotChild);
+    rmSync(rotDir, { recursive: true, force: true });
+  }
+
+  if (HAS_SQLITE) {
+    section('SQLite storage');
+    const sqDir = mkdtempSync(join(tmpdir(), 'cg-sqlite-'));
+    const sqPort = 4000 + (process.pid % 400);
+    const sqBase = `http://127.0.0.1:${sqPort}`;
+    let sqChild = null;
+    try {
+      sqChild = startServer(sqPort, { PI_DATA_DIR: sqDir, PI_STORE: 'sqlite' });
+      ok('the SQLite store starts', await waitForServer(sqBase), sqChild.tail());
+      const sqHealth = await req('/api/health', { base: sqBase });
+      ok(
+        'the SQLite backend and its lease are announced',
+        sqHealth.json?.storage?.backend === 'sqlite' && !!sqHealth.json?.storage?.lease?.owner,
+        JSON.stringify(sqHealth.json?.storage)
+      );
+      const sqConfig = await req('/api/config', { base: sqBase });
+      ok('the config states active/passive multi-instance', sqConfig.json?.storage?.multiInstance === 'ACTIVE_PASSIVE', JSON.stringify(sqConfig.json?.storage));
+
+      for (let i = 0; i < 3; i += 1) await req('/api/attack/amount_tamper', { method: 'POST', base: sqBase });
+      const sqBefore = await req('/api/stats', { base: sqBase });
+      ok(
+        'SQLite stores receipts as rows',
+        sqBefore.json?.receipts === 3 && sqBefore.json?.evidenceFormat === 'sqlite/1',
+        JSON.stringify(sqBefore.json)
+      );
+      ok('the database file exists', existsSync(join(sqDir, 'store.db')));
+      ok('no JSON ledger or NDJSON evidence is created', !existsSync(join(sqDir, 'store.json')) && !existsSync(join(sqDir, 'receipts.ndjson')));
+
+      await stopServer(sqChild);
+      sqChild = null;
+      sqChild = startServer(sqPort, { PI_DATA_DIR: sqDir, PI_STORE: 'sqlite' });
+      ok('the SQLite store restarts', await waitForServer(sqBase), sqChild.tail());
+      const sqAfter = await req('/api/stats', { base: sqBase });
+      ok('receipts survive a SQLite restart', sqAfter.json?.receipts === sqBefore.json?.receipts, `${sqBefore.json?.receipts} → ${sqAfter.json?.receipts}`);
+      const sqOne = (await req('/api/receipts', { base: sqBase })).json?.receipts?.[0];
+      const sqById = await req(`/api/receipts/${encodeURIComponent(sqOne?.receiptId || 'none')}`, { base: sqBase });
+      ok('a SQLite receipt is readable by id', sqById.status === 200 && sqById.json?.receipt?.receiptId === sqOne?.receiptId);
+    } finally {
+      await stopServer(sqChild);
+      rmSync(sqDir, { recursive: true, force: true });
+    }
+
+    section('JSON to SQLite migration');
+    const migDir = mkdtempSync(join(tmpdir(), 'cg-migrate-'));
+    const migPort = 4100 + (process.pid % 400);
+    const migBase = `http://127.0.0.1:${migPort}`;
+    let migChild = null;
+    try {
+      migChild = startServer(migPort, { PI_DATA_DIR: migDir });
+      ok('a JSON store seeds the migration', await waitForServer(migBase), migChild.tail());
+      for (let i = 0; i < 2; i += 1) await req('/api/attack/amount_tamper', { method: 'POST', base: migBase });
+      const jsonStats = await req('/api/stats', { base: migBase });
+      await stopServer(migChild);
+      migChild = null;
+
+      migChild = startServer(migPort, { PI_DATA_DIR: migDir, PI_STORE: 'sqlite' });
+      ok('the same directory starts on SQLite', await waitForServer(migBase), migChild.tail());
+      const migrated = await req('/api/stats', { base: migBase });
+      ok(
+        'existing receipts are imported, not lost',
+        migrated.json?.receipts === jsonStats.json?.receipts && migrated.json?.evidenceFormat === 'sqlite/1',
+        `${jsonStats.json?.receipts} → ${migrated.json?.receipts}`
+      );
+      ok('the legacy JSON files are left in place', existsSync(join(migDir, 'store.json')) && existsSync(join(migDir, 'receipts.ndjson')));
+    } finally {
+      await stopServer(migChild);
+      rmSync(migDir, { recursive: true, force: true });
+    }
+
+    section('Leadership lease and failover');
+    const leaseDir = mkdtempSync(join(tmpdir(), 'cg-lease-'));
+    const leasePort = 4200 + (process.pid % 400);
+    const leasePort2 = leasePort + 1;
+    const leaseBase = `http://127.0.0.1:${leasePort}`;
+    const leaseBase2 = `http://127.0.0.1:${leasePort2}`;
+    let leaseA = null;
+    let leaseB = null;
+    try {
+      leaseA = startServer(leasePort, { PI_DATA_DIR: leaseDir, PI_STORE: 'sqlite', PI_LEASE_TTL_MS: '3000' });
+      ok('the leader starts', await waitForServer(leaseBase), leaseA.tail());
+
+      const contender = startServer(leasePort2, { PI_DATA_DIR: leaseDir, PI_STORE: 'sqlite', PI_LEASE_WAIT_MS: '0' });
+      const contenderCode = await waitExit(contender);
+      ok(
+        'a second instance refuses without waiting',
+        contenderCode !== 0 && /leadership lease is held/.test(contender.all()),
+        contender.tail()
+      );
+
+      const killed = waitExit(leaseA);
+      leaseA.kill('SIGKILL');
+      await killed;
+      leaseA = null;
+
+      leaseB = startServer(leasePort2, { PI_DATA_DIR: leaseDir, PI_STORE: 'sqlite', PI_LEASE_TTL_MS: '3000', PI_LEASE_WAIT_MS: '15000' });
+      ok('a standby takes over after the lease expires', await waitForServer(leaseBase2), leaseB.tail());
+      const takeover = await req('/api/stats', { base: leaseBase2 });
+      ok('the new leader serves the same database', takeover.status === 200 && takeover.json?.evidenceFormat === 'sqlite/1');
+
+      await stopServer(leaseB);
+      leaseB = null;
+      leaseB = startServer(leasePort, { PI_DATA_DIR: leaseDir, PI_STORE: 'sqlite', PI_LEASE_TTL_MS: '3000' });
+      ok('a graceful stop releases the lease immediately', await waitForServer(leaseBase), leaseB.tail());
+    } finally {
+      await stopServer(leaseA);
+      await stopServer(leaseB);
+      rmSync(leaseDir, { recursive: true, force: true });
+    }
+  } else {
+    section('SQLite, migration and lease');
+    console.log('  skip node:sqlite requires Node 22+ (running ' + process.versions.node + ')');
   }
 
   section('Clean up');

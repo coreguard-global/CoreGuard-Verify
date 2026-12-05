@@ -11,7 +11,7 @@
 //    an Ed25519 signature is reproducible by any third party holding nothing but
 //    the published public key.
 
-import { createHash, createHmac, createPublicKey, sign, timingSafeEqual, verify } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from 'node:crypto';
 
 export const SCHEMA = 'cg-pi-receipt/1';
 
@@ -77,7 +77,7 @@ export function buildReceipt({ subject, steps, checks, verdict, reason, network,
     ? {
         alg: 'ed25519',
         publicKey: signer.publicKey,
-        value: sign(null, Buffer.from(sealMessage(chainHead, verdict)), signer.privateKeyObject).toString('base64'),
+        value: signer.sign(Buffer.from(sealMessage(chainHead, verdict))).toString('base64'),
       }
     : null;
   return {
@@ -104,8 +104,12 @@ export function buildReceipt({ subject, steps, checks, verdict, reason, network,
  * Independent verification. Returns VALID / TAMPERED / INCOMPLETE plus the
  * individual reasons, so a judge can see *why* a receipt failed.
  */
-export function verifyReceipt(receipt, { hmacKey, issuerPublicKey } = {}) {
+export function verifyReceipt(receipt, { hmacKey, issuerPublicKey, issuerPublicKeys } = {}) {
   const out = { status: 'INCOMPLETE', checks: [], receiptId: null, verdict: null };
+  // The current key plus any rotated-out keys the issuer still publishes.
+  const pinned = new Set(
+    [...(Array.isArray(issuerPublicKeys) ? issuerPublicKeys : []), ...(issuerPublicKey ? [issuerPublicKey] : [])].filter(Boolean)
+  );
 
   if (!receipt || typeof receipt !== 'object' || !Array.isArray(receipt.steps) || !receipt.subject) {
     out.checks.push({ id: 'shape', label: 'Receipt shape', pass: false, detail: 'missing subject or steps' });
@@ -141,15 +145,16 @@ export function verifyReceipt(receipt, { hmacKey, issuerPublicKey } = {}) {
   let sealedOk = false;
   let sealDetail = 'signature does not match contents';
 
-  if (receipt.seal && receipt.seal.alg === 'ed25519' && issuerPublicKey) {
-    if (receipt.seal.publicKey && receipt.seal.publicKey !== issuerPublicKey) {
+  if (receipt.seal && receipt.seal.alg === 'ed25519' && pinned.size) {
+    const claimed = receipt.seal.publicKey;
+    if (!claimed || !pinned.has(claimed)) {
       sealDetail = 'signed by a key the issuer does not publish';
     } else {
       try {
         sealedOk = verify(
           null,
           Buffer.from(message),
-          createPublicKey({ key: Buffer.from(issuerPublicKey, 'base64'), format: 'der', type: 'spki' }),
+          createPublicKey({ key: Buffer.from(claimed, 'base64'), format: 'der', type: 'spki' }),
           Buffer.from(String(receipt.seal.value || ''), 'base64')
         );
       } catch {
