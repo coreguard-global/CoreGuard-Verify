@@ -1,0 +1,28 @@
+CoreGuard-Verify
+===============
+
+This repository is distributed under the MIT License (see LICENSE), with one
+vendored component that keeps its own license (see "Vendored components").
+
+Upstream reuse
+--------------
+
+Parts of the deterministic engine in this repository are derived from
+coreguard-global/CoreGuard (MIT License), commit
+e3046b828264a5cbdf14c892251f493e3501fafa. See vendor/coreguard/UPSTREAM.md
+for the exact file mapping. Those files carry an upstream header.
+
+Vendored components
+-------------------
+
+vendor/piproof/web-ed25519.js
+  Pure-JS Ed25519 verification + SHA-512, copied from EslaM-X/piproof.
+  Copyright (C) 2026 EslaM-X.
+  Licensed under the PiOS License (see vendor/piproof/LICENSE-PiOS).
+  Included with the repository owner's confirmation of ownership and
+  permission to include it. This single file remains under PiOS; it is used
+  only to verify signatures inside the Pi ecosystem, which is the scope PiOS
+  permits. The rest of this repository is MIT.
+
+No Pi Network trademark is claimed. Pi, Pi Network and the Pi logo are
+trademarks of the Pi Community Company.

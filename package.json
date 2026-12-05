@@ -10,7 +10,11 @@
   "scripts": {
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
-    "verify": "node scripts/verify-all.mjs"
+    "verify": "node scripts/verify-all.mjs",
+    "test:piar1": "npm --prefix piar1 test",
+    "demo:piar1": "npm --prefix piar1 run demo",
+    "claims:piar1": "npm --prefix piar1 run claims",
+    "serve:piar1": "npm --prefix piar1 run verify:serve"
   },
   "license": "MIT"
 }

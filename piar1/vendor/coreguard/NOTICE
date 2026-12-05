@@ -1,0 +1,10 @@
+CoreGuard upstream
+==================
+
+The files under `packages/core` are derived from coreguard-global/CoreGuard
+(MIT License), commit e3046b828264a5cbdf14c892251f493e3501fafa.
+
+See UPSTREAM.md in this directory for the file-by-file mapping and the list of
+packages that were deliberately not carried over.
+
+CoreGuard copyright notice: Copyright (c) 2026 CoreGuard.

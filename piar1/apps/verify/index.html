@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CoreGuard Verify — PIAR/1 verifier</title>
+  <meta name="description" content="Verify a Pi payment authorization receipt offline, in your browser. PIAR/1." />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <span class="mark" aria-hidden="true">CG</span>
+      <span>
+        <strong>CoreGuard Verify</strong>
+        <small>Independent PIAR/1 verifier</small>
+      </span>
+    </a>
+    <div class="topbar-meta">
+      <span class="badge badge-ok">OFFLINE</span>
+      <span class="badge">PIAR/1</span>
+      <a class="link" href="/">Merchant demo →</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Verify the receipt without trusting the issuer’s server.</h1>
+      <p class="lede">
+        Everything below runs in this browser. The page recomputes the canonical digest,
+        checks the Ed25519 signature, compares the binding and policy, and enforces the
+        authorization window. A failure is a BLOCK; an unconfirmed chain state is a HOLD.
+      </p>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head">
+          <h2>Receipt bundle</h2>
+          <span class="muted">#v1. link or JSON</span>
+        </div>
+        <label class="field">
+          <span>Paste a verification link, a <code>#v1.</code> fragment, or a bundle JSON object</span>
+          <textarea id="bundleInput" rows="7" spellcheck="false" placeholder="https://…/verify/#v1.eyJ2IjoiUElBUi8xLUJVTkRMR…"></textarea>
+        </label>
+        <div class="row">
+          <button id="verifyBtn" class="btn primary" type="button">Verify receipt</button>
+          <button id="demoBtn" class="btn ghost" type="button">Load demo bundle</button>
+        </div>
+        <p class="hint">Offline: no receipt, intent or key is sent anywhere by this page.</p>
+      </section>
+
+      <section class="card" id="resultCard">
+        <div class="card-head">
+          <h2>Result</h2>
+          <span class="muted" id="resultMeta">waiting</span>
+        </div>
+        <div id="resultBody">
+          <div class="empty-state">
+            <span class="big-dot"></span>
+            <p>No receipt verified yet.</p>
+            <p class="muted">A PASS means the receipt is authentic and matches the supplied intent. It does not mean the payment executed.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head">
+          <h2>Pinned issuer keys</h2>
+          <span class="muted" id="pinCount">0</span>
+        </div>
+        <p class="hint" style="margin-top:0">
+          A bundle may carry an issuer key, but this verifier will not trust it automatically.
+          Pin the key you received out of band. Pins stay in this browser.
+        </p>
+        <div class="row" style="margin-top:10px">
+          <input id="pinInput" class="input mono grow" placeholder="64-hex Ed25519 public key" spellcheck="false" autocomplete="off" />
+          <button id="pinBtn" class="btn" type="button">Pin key</button>
+        </div>
+        <div id="pinNotice" class="callout info hidden" style="margin-top:12px">
+          <strong>Bundle issuer not pinned</strong>
+          <span id="pinNoticeText"></span>
+          <div style="margin-top:8px"><button id="pinAndVerify" class="btn small primary" type="button">Pin this key and verify</button></div>
+        </div>
+        <ul id="pinList" class="pin-list"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Context</h2>
+          <span class="muted">what the receipt is compared to</span>
+        </div>
+        <div id="contextBody"><p class="muted">Load a bundle to see its intent or XDR binding.</p></div>
+      </section>
+    </div>
+
+    <section class="card hidden" id="checksCard">
+      <div class="card-head">
+        <h2>Checks</h2>
+        <span class="muted" id="checksMeta"></span>
+      </div>
+      <ul id="checks" class="checklist"></ul>
+      <div id="receiptJsonWrap" class="hidden" style="margin-top:14px">
+        <div class="row" style="justify-content:space-between">
+          <span class="muted">Receipt JSON</span>
+          <button id="copyReceipt" class="btn ghost small" type="button">Copy</button>
+        </div>
+        <pre class="code" id="receiptJson"></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>PIAR/1 · MIT · pure-JS Ed25519 · zero network calls</span>
+    <span>VERIFIED ≠ SAFE · execution proof is NOT_INCLUDED</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

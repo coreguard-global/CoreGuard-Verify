@@ -1,0 +1,14 @@
+{
+  "name": "coreguard-verify-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "coreguard-verify command line (PIAR/1)",
+  "license": "MIT",
+  "bin": {
+    "coreguard-verify": "./src/index.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  }
+}

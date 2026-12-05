@@ -1,0 +1,37 @@
+PiProof — vendored component
+============================
+
+Source: https://github.com/EslaM-X/piproof
+File:   src/web-ed25519.js
+Author: EslaM-X
+License: PiOS (see LICENSE-PiOS in this directory)
+
+Why it is here
+--------------
+
+PIAR/1 verification must run entirely in the visitor's browser, including
+older Pi Browser builds where WebCrypto Ed25519 is absent. This file is a
+pure-JS, verify-only RFC 8032 implementation plus SHA-512, with no runtime
+dependencies. It is the fallback and the offline verifier primitive.
+
+What is used
+------------
+
+- `sha512(message: Uint8Array): Uint8Array`
+- `ed25519Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean`
+
+What is NOT used
+----------------
+
+No PEP/1 canonical encoder, registry, nonce store, passport, escrow, court or
+policy module is copied. PIAR/1 has its own canonical profile and domain
+strings; mixing canonical profiles would invalidate every hash.
+
+License boundary
+----------------
+
+This file remains under the PiOS License. The rest of this repository is MIT.
+The repository owner confirmed ownership of the upstream work and permission
+to include it. It is used only to verify signatures inside the Pi ecosystem,
+which is the scope PiOS permits. Do not relicense this file without the
+copyright holder's written permission.
