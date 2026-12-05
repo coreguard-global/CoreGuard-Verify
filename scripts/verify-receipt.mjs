@@ -48,7 +48,9 @@ const flag = (name) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : null;
 };
-const file = args.find((a) => !a.startsWith('--') && a !== flag('key'));
+// Values belonging to flags are not file names: `--endpoint http://…` used to be
+// read as a path, which broke piped input in CI.
+const file = args.find((a) => !a.startsWith('--') && a !== flag('key') && a !== flag('endpoint'));
 
 let raw = '';
 try {

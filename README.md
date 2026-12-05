@@ -118,6 +118,14 @@ curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs  
 `scripts/verify-receipt.mjs` imports no CoreGuard code: it rebuilds the chain and checks the Ed25519
 seal against `GET /api/issuer-key`, so a receipt can be checked without trusting this server.
 
+### CI
+
+`.github/workflows/verify.yml` runs the same two commands on every push and pull request to `main`,
+entirely on the sandbox transport: no `PI_API_KEY`, no Pi Platform calls, no outbound network. It
+starts the server, asserts `mode=sandbox`, runs `npm run verify`, then checks the newest sealed
+receipt with `scripts/verify-receipt.mjs` and a tampered copy of it that must be rejected. Any
+failing check exits non-zero and fails the build.
+
 ## Boundaries — read these before quoting anything
 
 - `VERIFIED != SAFE`, `PASS != SAFE`, `UNKNOWN != VERIFIED`. Missing evidence is never success.

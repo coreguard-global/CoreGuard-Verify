@@ -1,0 +1,99 @@
+name: verify
+
+# The whole suite runs against the local sandbox transport: no PI_API_KEY, no
+# Pi Platform calls, no outbound network. Every step exits non-zero on the first
+# disagreement, so a failing check fails the job.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PORT: '3000'
+      HOST: '127.0.0.1'
+      # Belt and braces: if a Pi key ever leaked into this job, the server would
+      # flip to live mode and this unreachable base would keep any accidental
+      # Platform call off the network instead of reaching Pi by default.
+      PI_PLATFORM_BASE: 'http://127.0.0.1:9'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies (the project has none)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          fi
+
+      - name: Start the server in the sandbox lane
+        run: |
+          set -euo pipefail
+          if [ -n "${PI_API_KEY:-}" ]; then
+            echo "PI_API_KEY must not be set: this suite is sandbox-only" >&2
+            exit 1
+          fi
+          setsid nohup node server/index.mjs > /tmp/cg-server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fsS "http://127.0.0.1:${PORT}/api/health" > /dev/null 2>&1 && break
+            sleep 0.5
+          done
+          if ! curl -fsS "http://127.0.0.1:${PORT}/api/health" > /dev/null; then
+            echo "the server never became healthy" >&2
+            cat /tmp/cg-server.log >&2
+            exit 1
+          fi
+          mode=$(curl -fsS "http://127.0.0.1:${PORT}/api/config" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).mode))")
+          echo "mode=${mode}"
+          if [ "$mode" != "sandbox" ]; then
+            echo "expected sandbox mode, got ${mode}" >&2
+            exit 1
+          fi
+          cat /tmp/cg-server.log
+
+      - name: npm run verify
+        run: npm run verify
+
+      - name: Standalone receipt verifier
+        run: |
+          set -euo pipefail
+          rid=$(curl -fsS "http://127.0.0.1:${PORT}/api/receipts" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s).receipts; if(!r.length){console.error('no receipts to verify');process.exit(1)} console.log(r[0].receiptId)})")
+          echo "RECEIPT_ID=${rid}" >> "$GITHUB_ENV"
+          echo "verifying ${rid} without importing CoreGuard code"
+          curl -fsS "http://127.0.0.1:${PORT}/api/receipts/${rid}" | node scripts/verify-receipt.mjs --endpoint "http://127.0.0.1:${PORT}"
+
+      - name: The verifier must reject an edited receipt
+        run: |
+          set -euo pipefail
+          curl -fsS "http://127.0.0.1:${PORT}/api/receipts/${RECEIPT_ID}" | node -e "
+            let s='';
+            process.stdin.on('data', (d) => (s += d)).on('end', () => {
+              const receipt = JSON.parse(s).receipt;
+              receipt.subject.amountPi = Number(receipt.subject.amountPi || 1) + 1;
+              process.stdout.write(JSON.stringify(receipt));
+            });" > /tmp/tampered.json
+          if node scripts/verify-receipt.mjs /tmp/tampered.json --endpoint "http://127.0.0.1:${PORT}" > /tmp/tampered.out 2>&1; then
+            echo "the verifier accepted an edited receipt — it must fail closed" >&2
+            cat /tmp/tampered.out >&2
+            exit 1
+          fi
+          echo "edited receipt rejected as expected:"
+          cat /tmp/tampered.out
+
+      - name: Server log on failure
+        if: failure()
+        run: cat /tmp/cg-server.log || true
