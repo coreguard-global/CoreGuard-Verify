@@ -14,7 +14,8 @@ rm -f .data/store.json
 npm start                      # terminal 1
 
 # 2. claim the store as the merchant handle (sandbox demo only — see README → Store ownership),
-#    then settle one payment so the ledger and badge are not empty
+#    then settle the 1 Pi badge invoice so the ledger is not empty. inv_checkout_50 (50 Pi) stays
+#    open on purpose: it is the invoice the camera payment uses, and paying it turns the badge on.
 node --input-type=module -e '
 const base = "http://127.0.0.1:3000";
 const signIn = async (handle) => {
@@ -25,7 +26,7 @@ const post = (path, cookie, body) => fetch(base + path, { method: "POST", header
 const merchant = await signIn("merchant");
 console.log("store owner:", (await post("/api/merchant/claim", merchant, {})).owner);
 const pioneer = await signIn("pioneer_demo");
-const { intent } = await post("/api/intents", pioneer, { invoiceId: "inv_checkout_50" });
+const { intent } = await post("/api/intents", pioneer, { invoiceId: "inv_badge_30d" });
 await post("/api/payments/authorize", pioneer, { intentId: intent.id, paymentId: "pi_pay_demo_1" });
 await post("/api/payments/complete", pioneer, { intentId: intent.id, paymentId: "pi_pay_demo_1" });
 console.log("seeded");
