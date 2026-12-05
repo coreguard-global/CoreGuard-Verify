@@ -59,9 +59,9 @@ function render(r) {
   bodyEl.innerHTML = `
     <div class="flex-between mb-14 flex-wrap">
       ${stamp(r.verdict)}
-      <div class="kpi" style="align-items:flex-end">
+      <div class="result-meta">
         <span class="label">Attempt</span>
-        <span class="value" style="font-size:15px">${esc(r.title)}</span>
+        <span class="value">${esc(r.title)}</span>
       </div>
     </div>
 

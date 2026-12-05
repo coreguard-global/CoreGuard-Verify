@@ -121,35 +121,40 @@ function setUser(user) {
 
 async function loadInvoices() {
   const { invoices } = await api('/api/invoices');
-  state.invoices = invoices;
-  el.invoiceList.innerHTML = invoices
-    .map(
-      (i) => `<button class="invoice" data-id="${esc(i.id)}"${i.settled ? ' disabled aria-disabled="true"' : ''}>
+  // A settled price is history, not a choice: offering it here only walks the
+  // Pioneer into a duplicate-payment BLOCK.
+  state.invoices = invoices.filter((i) => !i.settled);
+  el.invoiceList.innerHTML = state.invoices.length
+    ? state.invoices
+        .map(
+          (i) => `<button class="invoice" data-id="${esc(i.id)}">
         <span class="amount">${fmtPi(i.amountPi).replace(' Pi', '')}<small> Pi</small></span>
-        <span class="meta"><span class="t">${esc(i.label)}</span><span class="s">${esc(i.id)}${i.settled ? ' · already settled' : ''}</span></span>
+        <span class="meta"><span class="t">${esc(i.label)}</span><span class="s">${esc(i.id)}</span></span>
       </button>`
-    )
-    .join('');
+        )
+        .join('')
+    : '<p class="tiny dim">No open invoices left — the store owner has to publish a price.</p>';
   el.invoiceList.querySelectorAll('.invoice').forEach((btn) => {
     btn.addEventListener('click', () => selectInvoice(btn.dataset.id));
   });
-  // Selecting a settled invoice would only walk the Pioneer into a BLOCK.
-  const open = invoices.find((i) => !i.settled);
-  selectInvoice(open?.id || null);
+  selectInvoice(state.invoices[0]?.id || null);
 }
 
-function markInvoiceSettled(invoiceId) {
-  const row = el.invoiceList.querySelector(`.invoice[data-id="${CSS.escape(String(invoiceId || ''))}"]`);
-  if (row) {
-    row.disabled = true;
-    row.setAttribute('aria-disabled', 'true');
-    const id = row.querySelector('.s');
-    if (id) id.textContent = `${invoiceId} · already settled`;
+/**
+ * A settled invoice cannot be paid again, so it leaves the checkout the moment the
+ * payment is sealed instead of lingering as a disabled "already settled" row (the
+ * server stops returning it on the next load anyway). Clearing the selection leaves
+ * the total and the Pay button with nothing to act on until a price is picked again.
+ */
+function retireInvoice(invoiceId) {
+  state.invoices = state.invoices.filter((i) => i.id !== invoiceId);
+  el.invoiceList
+    .querySelector(`.invoice[data-id="${CSS.escape(String(invoiceId || ''))}"]`)
+    ?.remove();
+  if (!el.invoiceList.querySelector('.invoice')) {
+    el.invoiceList.innerHTML = '<p class="tiny dim">No open invoices left — the store owner has to publish a price.</p>';
   }
-  if (state.selected?.id === invoiceId) {
-    el.btnPay.disabled = true;
-    state.selected = null;
-  }
+  selectInvoice(null);
 }
 
 function selectInvoice(id) {
@@ -237,9 +242,8 @@ async function complete(intent, paymentId, txid) {
   renderReceipt(res.receipt);
   setFlow(res.verdict.toLowerCase());
   el.replayBlock?.classList.remove('hidden');
-  // Retire the invoice in place: it stays selected so the total still matches the
-  // receipt above it, but it can no longer be paid a second time.
-  if (res.verdict === 'ALLOW') markInvoiceSettled(state.intent?.invoiceId);
+  // Retire the paid invoice so it is gone from the checkout right away.
+  if (res.verdict === 'ALLOW') retireInvoice(state.intent?.invoiceId);
   return res;
 }
 

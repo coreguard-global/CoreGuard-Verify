@@ -39,10 +39,14 @@
           '<div style="font-family:ui-monospace,monospace;font-size:10.5px;color:#93A1B4;letter-spacing:.05em">' +
           data.payments + ' settled · ' + data.amountPi + ' Pi proven · receipts verifiable</div></div></div>';
         host.setAttribute('data-cg-badge', 'verified');
+        host.setAttribute('data-cg-payments', String(data.payments || 0));
       })
       .catch(function () {
         var host2 = document.getElementById(targetId);
-        if (host2) host2.innerHTML = '';
+        if (!host2) return;
+        host2.innerHTML = '';
+        host2.removeAttribute('data-cg-payments');
+        host2.setAttribute('data-cg-badge', 'unavailable');
       });
   }
 
