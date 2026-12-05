@@ -19,8 +19,29 @@ const STATUS = {
   INCOMPLETE: { color: 'var(--unknown)', label: 'INCOMPLETE — not enough evidence to decide' },
 };
 
-$('#btn-check-id').addEventListener('click', () => check({ receiptId: el.id.value.trim() }));
+const checkButtons = [$('#btn-check-id'), $('#btn-check-json')];
+
+// Every check trigger locks while a verification is in flight: a quick double tap
+// must not send two calls, and only the newest answer may paint the panel.
+let checkSeq = 0;
+let checkBusy = false;
+
+function setCheckBusy(busy) {
+  checkBusy = busy;
+  checkButtons.forEach((b) => {
+    b.disabled = busy;
+    if (busy) b.setAttribute('aria-busy', 'true');
+    else b.removeAttribute('aria-busy');
+  });
+  el.recent.querySelectorAll('.invoice').forEach((b) => (b.disabled = busy));
+}
+
+$('#btn-check-id').addEventListener('click', () => {
+  if (checkBusy) return;
+  check({ receiptId: el.id.value.trim() });
+});
 $('#btn-check-json').addEventListener('click', () => {
+  if (checkBusy) return;
   const raw = el.json.value.trim();
   if (!raw) return toast('Paste a receipt first', 'error');
   try {
@@ -66,18 +87,24 @@ btnSample.addEventListener('click', async () => {
 });
 
 async function check(payload) {
+  const seq = ++checkSeq;
+  setCheckBusy(true);
   el.state.textContent = 'computing…';
   try {
     const r = await api('/api/verify/receipt', { method: 'POST', body: payload });
+    if (seq !== checkSeq) return;
     if (r.status === 'VALID' && payload.receipt) {
       // Round-trip check: the verifier returned VALID, but did the receipt we sent survive as-is?
       el.json.value = JSON.stringify(payload.receipt, null, 2);
     }
     render(r);
   } catch (err) {
+    if (seq !== checkSeq) return;
     el.state.textContent = 'error';
     el.panel.innerHTML = `<p class="small" style="color:var(--block)">${esc(err.message)}</p>`;
     toast(err.message, 'error');
+  } finally {
+    if (seq === checkSeq) setCheckBusy(false);
   }
 }
 
@@ -116,6 +143,7 @@ async function loadRecent() {
       .join('');
     el.recent.querySelectorAll('.invoice').forEach((b) =>
       b.addEventListener('click', () => {
+        if (checkBusy) return;
         el.id.value = b.dataset.id;
         check({ receiptId: b.dataset.id });
       })
