@@ -1,0 +1,53 @@
+// OM1 mode configuration for the CoreGuard Robot Payment Guard.
+//
+// OM1 is OpenMind's robot runtime; a mode is its unit of configuration and an
+// MCP server is how it gains new tools. This file adds the guard's stdio MCP
+// server (robot/packages/mcp/server.mjs) to an OM1 mode, so the robot can:
+//   - authorize_robot_operation   before paying for any action
+//   - verify_robot_completion     before releasing payment
+//   - verify_capability_token, audit_chain
+//
+// Install: copy this file into the OM1 checkout's config/ directory and run
+//   make run CONFIG=coreguard_guard
+// after the paths below are set for that machine. The MCP server needs the
+// capability token and the guard key, which are deployment secrets.
+//
+// This is a mode + MCP integration, not an OM1 app-store listing: there is no
+// public submission process in the OM1 repository, and no partnership is
+// claimed.
+
+{
+  default_mode: "coreguard_guard",
+
+  modes: {
+    coreguard_guard: {
+      display_name: "CoreGuard Guarded Actions",
+      description: "Every paid robot action is pre-authorized against a spending cap and verified before payment.",
+      system_prompt_base: "You operate a robot whose paid actions are guarded by CoreGuard. Before paying for any action, call authorize_robot_operation with the operation, amount, destination, measurement and sensor signature. Before releasing payment for finished work, call verify_robot_completion. Never treat a BLOCK as success and never move the robot on an unverified payment.",
+      hertz: 1.0,
+
+      agent_inputs: [
+        { type: "GoogleASRInput", config: {} },
+      ],
+
+      agent_actions: [],
+
+      mcp_servers: [
+        {
+          name: "coreguard-guard",
+          transport: "stdio",
+          command: "node",
+          args: ["/opt/coreguard/robot/packages/mcp/server.mjs"],
+          env: {
+            PI_ROBOT_TOKEN_FILE: "/opt/coreguard/secrets/capability-token.json",
+            PI_ROBOT_OPERATOR_PUBLIC_KEYS: "${PI_ROBOT_OPERATOR_PUBLIC_KEYS}",
+            PI_ROBOT_GUARD_SEED_FILE: "/opt/coreguard/secrets/guard.seed",
+            PI_ROBOT_SPENT_TODAY: "0",
+          },
+        },
+      ],
+    },
+  },
+
+  transition_rules: [],
+}

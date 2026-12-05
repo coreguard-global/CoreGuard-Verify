@@ -1,0 +1,13 @@
+{
+  "name": "CoreGuard Verify",
+  "short_name": "CoreGuard",
+  "description": "Verifiable Pi payments for robots and agents",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0b10",
+  "theme_color": "#6b2fa8",
+  "icons": [
+    { "src": "/assets/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

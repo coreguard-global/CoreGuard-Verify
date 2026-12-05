@@ -25,7 +25,7 @@ Status legend:
 | Pi Payments (U2A) | `Pi.createPayment` + Platform API approve/complete/cancel | **BUILT** — approve only after an ALLOW decision, completion requires platform evidence, cancel only before settlement, interrupted payments resume instead of double-charging | `server/index.mjs`, `server/pi.mjs` |
 | Incomplete payments | `onIncompletePaymentFound` + `GET /payments/incomplete_server_payments` | **BUILT** (transport) — the SDK callback resumes the payment; the server is idempotent | `server/pi.mjs`, `public/js/pay.js` |
 | App-to-user payments (A2U) | `POST /payments` | **BUILT** (transport only) — no HTTP route exposes it: moving app funds to a Pioneer needs an explicit operator policy that this product has not defined | `server/pi.mjs` |
-| Pi Developer Portal / Web Console | developers.minepi.com | **EXTERNAL** — app registration, domain validation and API keys live there; configured through env | `README.md` |
+| Pi Developer Portal / Web Console | developers.minepi.com | **EXTERNAL** — app registration, domain validation and API keys live there; configured through env. The listing package is prepared in `submissions/pi-app/` | `docs/SUBMISSION.md` |
 | Pi Developer MCP server | announced by Pi for its Developer Web Console | **NOT_PUBLIC** — no public endpoint or tool list could be verified, so nothing was integrated or claimed | — |
 | Official Pi npm package | none | **NOT_PUBLIC** — the npm name `pi-sdk` belongs to an unrelated "Pay Insights SDK", so this repo uses only Pi's official browser script and Platform API | — |
 
@@ -37,7 +37,8 @@ Status legend:
 | FABRIC conformance | official SDK | **BUILT** — recorded official vectors plus a live cross-check that runs the official SDK and compares byte for byte | `fabric/scripts/conformance.mjs` |
 | FABRIC live node | FABRIC network | **EXTERNAL** — needs an identity and an account on the network | `fabric/README.md` |
 | Offer → robot task | FABRIC marketplace | **BUILT** — an accepted PI-priced offer becomes a signed-ready RobotTask; provenance stays outside the signed task | `fabric/packages/core/src/offer-task.js` |
-| OM1 runtime | OpenMind OM1 | **EXTERNAL** — the register-tool adapter is a prototype; no OM1 runtime or robot is available here | `robot/packages/adapters/om1.js` |
+| OM1 runtime | OpenMind OM1 | **EXTERNAL** — the register-tool adapter and the MCP stdio server are built and tested; no OM1 runtime or robot is available here | `robot/packages/adapters/om1.js`, `robot/packages/mcp/server.mjs` |
+| OM1 mode package | OpenMind OM1 docs (`new_mode.md`, MCP integration) | **BUILT** — a mode JSON5 that mounts the guard MCP server over stdio; the submission package is validated by `npm run check:submission` | `submissions/om1/` |
 | RoboPay tunnel | `fabricfoundation/RoboPay` (Go) | **EXTERNAL** — the tunnel runs beside ROS2 and Isaac Sim on robot hardware. Its model (payment → verified action → robot controller owns safety) is what the guard's pre-authorization complements | `robot/docs/FABRIC-INTEGRATION.md` |
 | Partnership / investment | OpenMind, Fabric, Pi Ventures | **NONE CLAIMED** — no partnership, endorsement or funding exists or is claimed | `robot/docs/FABRIC-INTEGRATION.md` |
 

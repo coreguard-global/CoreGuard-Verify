@@ -191,13 +191,16 @@ completion receipt linked to that authorization. Payment is released only when
 both verify — offline, on the robot, with no server in the loop.
 
 ```bash
-npm run test:robot     # 28 offline tests: task, guard, replay, completion, OM1 adapter
+npm run test:robot     # 34 offline tests: task, guard, replay, completion, OM1 adapter, MCP server
 npm run demo:robot     # one task: authorize -> complete -> audit
 ```
 
 The OM1 adapter (`robot/packages/adapters/om1.js`) is a register-tool prototype
 only — no OpenMind/FABRIC partnership or compatibility is claimed; see
-`robot/docs/FABRIC-INTEGRATION.md`.
+`robot/docs/FABRIC-INTEGRATION.md`. `robot/packages/mcp/server.mjs` exposes the
+guard over MCP stdio, and `submissions/om1/coreguard_guard_modes.json5` mounts
+it in an OM1 mode. `docs/SUBMISSION.md` is the exact listing runbook for Pi and
+OM1, and `submissions/pi-app/` holds the prepared Pi listing.
 
 ## Official Pi SDK
 
@@ -299,7 +302,7 @@ supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 71-test suite and docs
 robot/     Robot Payment Guard: capability tokens, authorization + completion
-           receipts chained to PIAR/1, OM1 register-tool prototype, 28 tests
+           receipts chained to PIAR/1, OM1 register-tool prototype + MCP server, 34 tests
 x402/      x402/2 Pi scheme + facilitator + middleware + clients, 27 tests
 fabric/    FABRIC conformance: webhooks, recovery, auth, MCP, offer -> task
            with official-SDK vectors and a live cross-check, 25 tests
