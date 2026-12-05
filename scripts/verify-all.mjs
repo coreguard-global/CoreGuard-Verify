@@ -234,11 +234,13 @@ const main = async () => {
     ok('the price book is still public while unowned', opBook.status === 200 && Array.isArray(opBook.json?.invoices));
     await stopServer(opChild);
 
-    const set = spawnSync(
-      process.execPath,
-      [join(ROOT, 'scripts/set-merchant.mjs'), 'uid_sandbox_merchant', 'sandbox_merchant'],
-      { env: { ...process.env, PI_DATA_DIR: storeDir, PI_MERCHANT_UID: '' }, encoding: 'utf8' }
-    );
+    const runOperator = (...scriptArgs) =>
+      spawnSync(process.execPath, [join(ROOT, 'scripts/set-merchant.mjs'), ...scriptArgs], {
+        env: { ...process.env, PI_DATA_DIR: storeDir, PI_MERCHANT_UID: '' },
+        encoding: 'utf8',
+      });
+
+    const set = runOperator('uid_sandbox_merchant', 'sandbox_merchant');
     ok('the operator script sets the owner', set.status === 0, (set.stderr || '').trim());
 
     opChild = startServer(opPort, { PI_DATA_DIR: storeDir });
@@ -252,6 +254,57 @@ const main = async () => {
     const ownerSession = await signIn('merchant', opBase);
     const ownerIdent = await req('/api/merchant', { cookie: ownerSession.cookie, base: opBase });
     ok('and only that account owns the store', ownerIdent.json?.isOwner === true && ownerIdent.json?.claimable === false);
+
+    // Handover: the only way to move an owned store, and the old owner must lose
+    // every write once the server reloads the ledger.
+    const silentReplace = runOperator('uid_sandbox_bob', 'sandbox_bob');
+    ok(
+      'replacing an owner needs an explicit handover',
+      silentReplace.status !== 0 && /--handover/.test(silentReplace.stderr || ''),
+      (silentReplace.stderr || '').trim()
+    );
+
+    const handover = runOperator('--handover', 'uid_sandbox_bob', 'sandbox_bob');
+    ok('an operator can hand the store to another uid', handover.status === 0, (handover.stderr || '').trim());
+    ok(
+      'the handover says the old owner loses every write',
+      /loses the ledger and every price write/i.test(handover.stdout || ''),
+      (handover.stdout || '').trim()
+    );
+
+    await stopServer(opChild);
+    opChild = startServer(opPort, { PI_DATA_DIR: storeDir });
+    ok('the handed-over store restarts', await waitForServer(opBase), opChild.tail());
+
+    const afterHandover = await req('/api/merchant', { base: opBase });
+    ok(
+      'the store reports the new owner',
+      afterHandover.json?.owner?.username === 'sandbox_bob' && afterHandover.json?.owner?.source === 'handover',
+      JSON.stringify(afterHandover.json?.owner)
+    );
+
+    const oldOwner = await signIn('merchant', opBase);
+    const oldSummary = await req('/api/merchant/summary', { cookie: oldOwner.cookie, base: opBase });
+    ok('the old owner loses the ledger (403)', oldSummary.status === 403, `got ${oldSummary.status}`);
+    const oldWrite = await req('/api/invoices', {
+      method: 'POST',
+      cookie: oldOwner.cookie,
+      body: { label: 'old owner', amountPi: 2 },
+      base: opBase,
+    });
+    ok('the old owner loses price writes (403)', oldWrite.status === 403, `got ${oldWrite.status}`);
+
+    const newOwner = await signIn('bob', opBase);
+    const newWrite = await req('/api/invoices', {
+      method: 'POST',
+      cookie: newOwner.cookie,
+      body: { label: 'new owner', amountPi: 2 },
+      base: opBase,
+    });
+    ok('the new owner can publish a price (201)', newWrite.status === 201, `got ${newWrite.status}`);
+
+    const sameHandover = runOperator('--handover', 'uid_sandbox_bob', 'sandbox_bob');
+    ok('handing the store to its current owner is refused', sameHandover.status !== 0, (sameHandover.stderr || '').trim());
   } finally {
     await stopServer(opChild);
     rmSync(storeDir, { recursive: true, force: true });

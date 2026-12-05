@@ -29,7 +29,10 @@ deterministic **sandbox** ledger, labels itself `SANDBOX` in the UI, and moves n
 
 A store has exactly one owner, and ownership is **explicit**. A deployment names it with
 `PI_MERCHANT_UID`, or an operator runs `node scripts/set-merchant.mjs <uid> [username]` on the server
-and restarts — a shell-only step, not an HTTP route. The first-come `POST /api/merchant/claim` exists
+and restarts — a shell-only step, not an HTTP route. Moving an owned store is its own explicit step,
+`node scripts/set-merchant.mjs --handover <uid> [username]`: a plain set refuses an owned store, the
+record keeps who it came from, and the old owner loses the ledger and every price write on restart. A
+pinned deployment changes `PI_MERCHANT_UID` instead. The first-come `POST /api/merchant/claim` exists
 only in the sandbox demo (disabled there with `PI_MERCHANT_CLAIM=off`, and always `409` on a store that
 already has an owner, even to that owner): on a live store
 it would hand the ledger and the price book to whichever stranger signed in first, so live mode never
@@ -110,7 +113,7 @@ No secret is committed. `.data/` (the local ledger and the Ed25519 issuer key) i
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 114 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 123 end-to-end checks, exits non-zero on failure
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -152,6 +155,6 @@ failing check exits non-zero and fails the build.
 server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) · store.mjs
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (114 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
-           set-merchant.mjs (operator-only store owner setup)
+scripts/   verify-all.mjs (123 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+           set-merchant.mjs (operator-only owner setup and handover)
 ```

@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (114 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (123 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 114 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 123 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -198,6 +198,10 @@ Merchant ownership cannot be something a stranger takes by being first.
 - A real deployment names its owner with `PI_MERCHANT_UID`, or an operator runs
   `node scripts/set-merchant.mjs <uid> [username]` — a shell-only step that writes the ledger file and
   is unreachable over HTTP. The script refuses to run when the env pin is set, because the pin wins.
+- Moving an owned store is `--handover <uid> [username]` and nothing else: a plain set refuses an owned
+  store and a same-uid handover is refused, so a transfer is never a side effect. The record keeps
+  `handover.from`, and after the restart the old owner answers `403` on the ledger and on price
+  writes while the new owner writes normally.
 - An unowned store has no writable surface: `POST /api/invoices` and `DELETE /api/invoices/:id` answer
   `403 OWNER_NOT_CONFIGURED`, and `GET /api/merchant/summary` answers `403`. `GET /api/invoices` and
   `GET /api/badge/:id` stay public, which is correct for an unowned store.
@@ -207,13 +211,14 @@ Merchant ownership cannot be something a stranger takes by being first.
 The hub's note separates "claim this demo store" from "the operator must configure an owner", and the
 publish button stays disabled with the same explanation.
 
-**Proof.** Twelve checks against two isolated stores (own `PI_DATA_DIR`, own port). A fresh sandbox
+**Proof.** Twenty-one checks against two isolated stores (own `PI_DATA_DIR`, own port). A fresh sandbox
 store still offers the demo claim and its first signed-in visitor becomes the owner. The same server
 with claims off starts unowned, offers no claim, and refuses a signed-in visitor's claim, price write
-and ledger read while the price book stays public; `scripts/set-merchant.mjs` then sets the owner, the
-restarted server names it, and only that account is recognised. Plus three on the main store: the
+and ledger read while the price book stays public; `scripts/set-merchant.mjs` then sets the owner and
+hands the store to another uid — the old owner is refused the ledger and price writes, the new owner
+publishes a price, and a plain set or a same-uid handover is refused. Plus three on the main store: the
 ownership policy is reported, the store identity stays public to an anonymous visitor without leaking
-a ledger, and a repeat claim on an owned store is refused with `409` — 114 checks, 0 failed.
+a ledger, and a repeat claim on an owned store is refused with `409` — 123 checks, 0 failed.
 
 ### 23. Nothing stopped a flood from writing receipts
 
@@ -239,7 +244,7 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-114 checks, 0 failed.
+123 checks, 0 failed.
 
 ## Accepted risks (deliberate, with the reason)
 
@@ -263,5 +268,5 @@ own budget, sign-in is capped per IP, a read flood is refused, and `/api/config`
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 114 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 123 checks, exits non-zero on any disagreement
 ```
