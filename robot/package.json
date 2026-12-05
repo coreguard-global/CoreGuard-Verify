@@ -1,0 +1,16 @@
+{
+  "name": "coreguard-robot-payment-guard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Robot Payment Guard: pre-authorized, sensor-bound, offline-verifiable robot payments on Pi",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo.mjs",
+    "guard": "node scripts/guard.mjs"
+  },
+  "license": "MIT"
+}

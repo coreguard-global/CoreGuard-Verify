@@ -146,3 +146,23 @@ jobs:
 
       - name: Supabase schema and RLS
         run: npm run verify:supabase
+
+  # Robot Payment Guard: pure offline core tests + demo, no network.
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: robot
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Robot Payment Guard tests
+        run: npm test
+
+      - name: Robot Payment Guard demo
+        run: npm run demo

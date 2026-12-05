@@ -15,6 +15,8 @@
     "verify:supabase": "node scripts/verify-supabase.mjs",
     "sync:supabase": "node scripts/sync-supabase.mjs",
     "test:piar1": "npm --prefix piar1 test",
+    "test:robot": "npm --prefix robot test",
+    "demo:robot": "npm --prefix robot run demo",
     "demo:piar1": "npm --prefix piar1 run demo",
     "claims:piar1": "npm --prefix piar1 run claims",
     "serve:piar1": "npm --prefix piar1 run verify:serve"
