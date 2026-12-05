@@ -1,22 +1,18 @@
-// CoreGuard Pi Verify — persistence layer.
-// Deliberately dependency-free: a single JSON document on disk is enough for a
-// testnet prototype and keeps the audit surface small. Every write is atomic-ish
-// (tmp file + rename) so a crash cannot leave a half-written ledger.
+// CoreGuard Pi Verify — mutable bookkeeping.
 //
-// Receipts do NOT live here: they are immutable evidence and are appended to
-// receipts.ndjson by server/evidence.mjs. Only mutable bookkeeping stays in this
-// document.
+// The state document lives either in a single JSON file (PI_STORE=json, the
+// default) or in SQLite (PI_STORE=sqlite) through server/storage.mjs. Receipts
+// never live here: they are immutable evidence handled by server/evidence.mjs.
+// The issuer key is provided by server/kms.mjs and falls back to a sandbox key
+// in this document only when no external provider is configured.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 
-const here = dirname(fileURLToPath(import.meta.url));
-// PI_DATA_DIR exists so a verification run can exercise a throwaway ledger (the
-// operator-only ownership scenario) without touching the real store.
-export const DATA_DIR = process.env.PI_DATA_DIR ? resolve(process.env.PI_DATA_DIR) : join(here, '..', '.data');
-const DATA_FILE = join(DATA_DIR, 'store.json');
+import { DATA_DIR } from './paths.mjs';
+import { loadState, saveState } from './storage.mjs';
+import { externalIssuerSigner } from './kms.mjs';
+
+export { DATA_DIR };
 
 // A valid Pi/Stellar StrKey (G + 55 base32 chars) generated once from the label
 // "coreguard-pi-verify:demo-wallet". It is a *demo* receive-only address: the repo
@@ -85,13 +81,9 @@ function seed() {
 
 export function db() {
   if (state) return state;
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-  if (existsSync(DATA_FILE)) {
-    try {
-      state = JSON.parse(readFileSync(DATA_FILE, 'utf8'));
-    } catch {
-      state = seed();
-    }
+  const loaded = loadState();
+  if (loaded) {
+    state = loaded;
   } else {
     state = seed();
     save();
@@ -101,64 +93,28 @@ export function db() {
 
 export function save() {
   if (!state) return;
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = DATA_FILE + '.tmp';
-  writeFileSync(tmp, JSON.stringify(state, null, 2));
-  renameSync(tmp, DATA_FILE);
+  saveState(state);
 }
 
 /**
  * The issuer signing key. Receipts are sealed with Ed25519 so a verifier can check
  * them with the published public key alone — no shared secret, no call back to us.
  *
- * Key location, in order of preference:
- *   1. PI_ISSUER_KEY        — base64 PKCS#8 DER or a PEM document, in the environment
- *   2. PI_ISSUER_KEY_FILE   — path to a PEM or base64 DER file (a mounted secret)
- *   3. store.json           — generated on first boot, fine for a sandbox demo only
+ * Providers live in server/kms.mjs: an environment key, a mounted key file, or an
+ * external HSM/KMS command that never exposes the private key to this process.
+ * Only when none is configured does a sandbox deployment keep a generated key in
+ * the data directory.
  *
- * The source is reported on the returned object so startup can warn when a live
- * deployment is still using the persisted key.
+ * Every signer exposes the same shape: { publicKey (SPKI base64), publicKeyHex
+ * (raw 32 bytes), sign(bytes) -> 64-byte Buffer, source, provider }.
  */
 const keyCache = new Map();
-
-function externalIssuerKey() {
-  const inline = String(process.env.PI_ISSUER_KEY || '').trim();
-  const file = String(process.env.PI_ISSUER_KEY_FILE || '').trim();
-  let material = inline;
-  if (!material && file) {
-    try {
-      material = readFileSync(resolve(file), 'utf8').trim();
-    } catch (err) {
-      throw new Error(`PI_ISSUER_KEY_FILE could not be read (${file}): ${err.message}`);
-    }
-  }
-  if (!material) return null;
-
-  let privateKeyObject;
-  try {
-    privateKeyObject = material.includes('BEGIN')
-      ? createPrivateKey({ key: material })
-      : createPrivateKey({ key: Buffer.from(material, 'base64'), format: 'der', type: 'pkcs8' });
-  } catch (err) {
-    throw new Error(`PI_ISSUER_KEY is not a readable PKCS#8 Ed25519 private key: ${err.message}`);
-  }
-  if (privateKeyObject.asymmetricKeyType !== 'ed25519') {
-    throw new Error(`PI_ISSUER_KEY must be Ed25519, got ${privateKeyObject.asymmetricKeyType || 'unknown'}`);
-  }
-  const publicKeyObject = createPublicKey(privateKeyObject);
-  return {
-    publicKey: publicKeyObject.export({ format: 'der', type: 'spki' }).toString('base64'),
-    privateKeyObject,
-    publicKeyObject,
-    source: 'env',
-  };
-}
 
 export function keypair(name = 'issuer') {
   if (keyCache.has(name)) return keyCache.get(name);
 
   if (name === 'issuer') {
-    const external = externalIssuerKey();
+    const external = externalIssuerSigner();
     if (external) {
       keyCache.set(name, external);
       return external;
@@ -176,11 +132,17 @@ export function keypair(name = 'issuer') {
     save();
   }
   const stored = s.keys[name];
+  const privateKeyObject = createPrivateKey({ key: Buffer.from(stored.private, 'base64'), format: 'der', type: 'pkcs8' });
+  const publicKeyObject = createPublicKey({ key: Buffer.from(stored.public, 'base64'), format: 'der', type: 'spki' });
+  const der = publicKeyObject.export({ format: 'der', type: 'spki' });
   const pair = {
     publicKey: stored.public,
-    privateKeyObject: createPrivateKey({ key: Buffer.from(stored.private, 'base64'), format: 'der', type: 'pkcs8' }),
-    publicKeyObject: createPublicKey({ key: Buffer.from(stored.public, 'base64'), format: 'der', type: 'spki' }),
+    publicKeyHex: der.subarray(der.length - 32).toString('hex'),
+    sign: (bytes) => sign(null, Buffer.from(bytes), privateKeyObject),
+    privateKeyObject,
+    publicKeyObject,
     source: 'store',
+    provider: 'store',
   };
   keyCache.set(name, pair);
   return pair;

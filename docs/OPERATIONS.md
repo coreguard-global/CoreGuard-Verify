@@ -21,8 +21,18 @@ row exists because the code reads it.
 | `PI_RATE_LIMITS` | built-in | JSON overrides, e.g. `{"money":{"ip":120,"session":30}}` |
 | `PI_SESSION_SECRET` | generated | HMAC key for the session cookie, at least 32 chars |
 | `PI_RECEIPT_SECRET` | generated | HMAC key for the internal receipt seal, at least 32 chars |
+| `PI_STORE` | `json` | `json` (store.json + receipts.ndjson) or `sqlite` (store.db, Node 22+) |
 | `PI_ISSUER_KEY` | generated | Ed25519 issuer private key (base64 PKCS#8 DER or PEM) |
 | `PI_ISSUER_KEY_FILE` | *(unset)* | path to the same key material |
+| `PI_ISSUER_PUBLIC_KEYS` | *(empty)* | previous issuer public keys kept for verification during rotation (comma separated: raw hex, SPKI base64 or PEM) |
+| `PI_KMS_PROVIDER` | `auto` | `auto`, `env`, `command` or `store` |
+| `PI_KMS_COMMAND` | *(unset)* | executable that signs stdin and prints a 64-byte Ed25519 signature (hex or base64) |
+| `PI_KMS_ARGS` | `[]` | JSON array of arguments for `PI_KMS_COMMAND` |
+| `PI_KMS_PUBLIC_KEY` | *(unset)* | the command provider's Ed25519 public key |
+| `PI_KMS_TIMEOUT_MS` | `5000` | command timeout |
+| `PI_LEASE_TTL_MS` | `30000` | SQLite leadership lease lifetime |
+| `PI_LEASE_WAIT_MS` | `0` | how long a standby waits for the lease instead of exiting |
+| `PI_INSTANCE_ID` | host:pid:random | lease owner id |
 | `PI_PIAR1` | `0` | `1` enables the PIAR/1 pre-payment authorization bridge |
 | `PI_LOCK` | `1` | `0` disables the single-writer lock (not recommended) |
 | `PI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
@@ -39,35 +49,55 @@ A short `PI_SESSION_SECRET`/`PI_RECEIPT_SECRET` or an unreadable issuer key
 Receipts are immutable evidence, so the server never truncates or rewrites
 them:
 
-- they are appended to `$PI_DATA_DIR/receipts.ndjson`, one complete JSON record
-  per line, `fsync`ed before the request returns;
-- a restart reads the whole file back; every receipt stays readable at
+- with `PI_STORE=json` they are appended to `$PI_DATA_DIR/receipts.ndjson`, one
+  complete JSON record per line, `fsync`ed before the request returns;
+- with `PI_STORE=sqlite` they are rows in the `receipts` table of
+  `$PI_DATA_DIR/store.db`, inserted under the leadership lease;
+- a restart reads them back; every receipt stays readable at
   `GET /api/receipts/:id`;
 - the old bounded `store.json` array was migrated once and removed. There is no
   400-record cap any more;
 - the mutable bookkeeping (price book, intents, payments, sessions) stays in
-  `store.json`, which is still bounded by design.
+  the state document (one row in SQLite), which is still bounded by design.
 
-**Backup:** copy `store.json` and `receipts.ndjson` together while the server is
-stopped, or snapshot the directory. A receipt is only verifiable against the
-issuer key that sealed it, so back up the key material separately.
+**Backup:** with the JSON backend copy `store.json` and `receipts.ndjson`
+together while the server is stopped. With SQLite stop the server and copy
+`store.db` (plus `-wal`/`-shm` if present), or use SQLite's online backup API.
+A receipt is only verifiable against the issuer key that sealed it, so back up
+the key material separately.
 
 **Rotation:** there is no automatic deletion. If an operator rotates evidence,
-it is done outside the process (stop, move the file aside, restart). A new file
-starts empty but nothing is lost. Disk usage is reported by
-`GET /api/metrics` (`receipts.evidenceBytes`) and at startup.
+it is done outside the process (stop, move the file/rows aside, restart). Disk
+usage is reported by `GET /api/metrics` (`receipts.evidenceBytes`,
+`storage.databaseBytes`) and at startup.
 
-## Single-writer lock
+## Storage backends and multi-instance
 
-`$PI_DATA_DIR/server.lock` holds the owning pid. A second server on the same
-directory refuses to start with a non-zero exit instead of silently
-overwriting the ledger. A lock left by a crash is reclaimed when its pid is
-gone; `PI_LOCK=0` bypasses the guard.
+`PI_STORE=json` (default): one process per data directory, enforced by
+`$PI_DATA_DIR/server.lock` (pid). A second server refuses to start instead of
+silently overwriting the ledger; a stale lock is reclaimed when its pid is gone.
 
-This is a local lock, not a distributed one. **Multi-instance deployments are
-not supported** with the file store: they would need a shared database or a
-real distributed lock, and the in-memory rate limiter would also be per
-instance. Run one server per data directory.
+`PI_STORE=sqlite` (Node 22+): the state, receipts and a lease row live in
+`$PI_DATA_DIR/store.db`. The server acquires a renewable **leadership lease**
+before it listens:
+
+- one instance is active; it renews the lease every TTL/3;
+- a second instance exits with `REFUSING TO START` unless `PI_LEASE_WAIT_MS`
+  is set, in which case it waits as a warm standby;
+- if the leader dies, the standby takes over when the lease expires and reads
+  the latest committed state;
+- every write is fenced against the lease, so an instance that lost it cannot
+  write;
+- a graceful stop releases the lease immediately.
+
+This is **active/passive failover**, not horizontal scale-out: the in-memory
+rate limiter and the single-writer state model assume one active server. There
+is no Postgres backend in this repository; the storage module is where one
+would plug in, and it would need a client dependency plus its own tests before
+it could be claimed. SQLite is a local-file database: putting it on a network
+filesystem is only as safe as that filesystem's locking.
+
+`node:sqlite` is built into Node 22+. The JSON backend still runs on Node 20.
 
 ## Reverse proxy and TLS
 
@@ -83,17 +113,36 @@ instance. Run one server per data directory.
 
 ## Secrets and rotation
 
-Preferred order for the issuer key: `PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE`,
-then the persisted sandbox key. Session and receipt secrets come from
-`PI_SESSION_SECRET` / `PI_RECEIPT_SECRET` when set.
+Issuer key providers, in `auto` order: `PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE`,
+then an external command (`PI_KMS_COMMAND`), then the persisted sandbox key.
+With `PI_KMS_PROVIDER=command` the private key never enters this process: the
+server sends the bytes to sign on the command's stdin and reads a 64-byte
+signature from stdout. That is the integration point for an HSM CLI, a cloud
+KMS CLI or a PKCS#11 helper. The command runs without a shell, with a timeout,
+and the provider is self-checked at boot: a signer that does not match its
+public key stops the process.
+
+Example with a local HSM-style helper:
+
+```bash
+export PI_KMS_PROVIDER=command
+export PI_KMS_COMMAND=/usr/local/bin/my-hsm-sign
+export PI_KMS_ARGS='["--key","payments-issuer"]'
+export PI_KMS_PUBLIC_KEY=<raw 32-byte hex, SPKI base64 or PEM>
+```
+
+Session and receipt secrets come from `PI_SESSION_SECRET` /
+`PI_RECEIPT_SECRET` when set.
 
 To rotate:
 
 1. Generate new material (for example
    `node -e "console.log(require('crypto').generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"`).
-2. Write it to the secret store that feeds the environment or mounted file.
-3. Restart. Old receipts remain verifiable with the old public key; publish
-   both keys during the overlap if third parties pin them.
+2. Write it to the secret store that feeds the environment, the mounted file
+   or the KMS.
+3. Set `PI_ISSUER_PUBLIC_KEYS` to the previous public key(s), then restart. The
+   server keeps verifying old receipts while signing new ones with the current
+   key; `/api/issuer-key` publishes both.
 4. Rotating `PI_SESSION_SECRET` invalidates every session; rotating
    `PI_RECEIPT_SECRET` only affects the internal HMAC seal, not the Ed25519
    signature.
@@ -118,8 +167,11 @@ Never paste a secret into the chat, a ticket, a log or a screenshot.
 
 | symptom | cause | action |
 | --- | --- | --- |
-| `REFUSING TO START: ... is held by pid ...` | another server owns the directory | stop it or use another `PI_DATA_DIR` |
+| `REFUSING TO START: ... is held by pid ...` | another server owns the JSON directory | stop it or use another `PI_DATA_DIR` |
+| `REFUSING TO START: the leadership lease is held by ...` | another SQLite instance is active | stop it, set `PI_LEASE_WAIT_MS` to wait, or use another `PI_DATA_DIR` |
+| `REFUSING TO CONTINUE: the leadership lease was lost` | this instance could not renew the lease | check the database and the other instance; restart |
 | `REFUSING TO START: PI_SESSION_SECRET must be ...` | short secret | use at least 32 characters |
+| `REFUSING TO START: KMS command ...` | the HSM/KMS command failed or returned a bad signature | fix the command or its public key |
 | `429 RATE_LIMITED` | fixed-window budget exhausted | wait for `Retry-After` or tune `PI_RATE_LIMITS` |
 | `403 CSRF_ORIGIN` / `CSRF_SITE` | browser request from another origin | use the app's own origin or allowlist it |
 | `UNKNOWN` verdict | platform did not confirm | check the platform, never treat as success |

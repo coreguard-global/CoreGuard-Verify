@@ -14,9 +14,8 @@
 // DER/SPKI, while PIAR/1 speaks raw 32-byte hex. The raw public key is the last 32
 // bytes of the SPKI DER for Ed25519, and `sign()` emits raw 64-byte hex.
 
-import { sign } from 'node:crypto';
-
 import { keypair } from './store.mjs';
+import { issuerKeyHistory } from './kms.mjs';
 import { issueReceipt, verifyReceipt } from '../piar1/packages/core/src/receipt.js';
 import { createPaymentIntent, isPiAddress, normalizePiAmount } from '../piar1/packages/core/src/intent.js';
 import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
@@ -37,9 +36,14 @@ const rawPublicKeyHex = (pair) => {
 export function piar1Issuer() {
   const pair = keypair('issuer');
   return {
-    publicKeyHex: rawPublicKeyHex(pair),
-    sign: (bytes) => sign(null, Buffer.from(bytes), pair.privateKeyObject).toString('hex'),
+    publicKeyHex: pair.publicKeyHex || rawPublicKeyHex(pair),
+    sign: (bytes) => pair.sign(bytes).toString('hex'),
   };
+}
+
+/** Current key plus rotated-out keys that must still verify old receipts. */
+export function piar1PinnedKeys() {
+  return [...new Set([piar1Issuer().publicKeyHex, ...issuerKeyHistory().map((key) => key.hex)])];
 }
 
 export function piar1Info() {
@@ -147,7 +151,7 @@ export function verifyAuthorizationReceipt({
   expectedPolicy,
   issuerPublicKeys,
 } = {}) {
-  const pinned = issuerPublicKeys || (PIAR1_ENABLED ? [piar1Issuer().publicKeyHex] : []);
+  const pinned = issuerPublicKeys || (PIAR1_ENABLED ? piar1PinnedKeys() : []);
   return verifyReceipt({
     receipt,
     context: { network: PIAR1_SHORT_NETWORK, intent },

@@ -10,11 +10,8 @@
 // database or a real distributed lock; see docs/OPERATIONS.md.
 
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
 
-import { DATA_DIR } from './store.mjs';
-
-const LOCK_FILE = join(DATA_DIR, 'server.lock');
+import { DATA_DIR, LOCK_FILE } from './paths.mjs';
 
 function isAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;

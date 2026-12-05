@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (166 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (194 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 166 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 194 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,12 +244,12 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-166 checks, 0 failed.
+194 checks, 0 failed.
 
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 166 checks.
+the suite; the count grew from 123 to 194 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -257,6 +257,8 @@ the suite; the count grew from 123 to 166 checks.
 | P0 | Receipt retention | receipts moved to append-only `receipts.ndjson` with `fsync`; legacy `store.json` arrays migrate once; the 400-record cap is gone; filters and `limit` on `GET /api/receipts` | 5 receipts appended, file lines match, restart keeps all, 405 records kept, legacy store no longer carries receipts |
 | P1 | Secrets | `PI_SESSION_SECRET`, `PI_RECEIPT_SECRET`, `PI_ISSUER_KEY`/`PI_ISSUER_KEY_FILE` are read first; a short secret refuses to boot | short secret exits non-zero, env issuer key is the published one |
 | P1 | Single writer | pid lock on `PI_DATA_DIR`; a second process exits instead of overwriting; stale locks are reclaimed | second server refused, clean stop releases, SIGKILL lock reclaimed |
+| P1 | KMS/HSM signer | `PI_KMS_PROVIDER=command` signs through an external command (HSM/KMS CLI) without the private key entering the process; every provider is self-checked at boot; `PI_ISSUER_PUBLIC_KEYS` keeps rotated-out keys verifiable | command-signed receipt verifies `VALID`, a failing command stops the server, old receipt `VALID` with history and `TAMPERED` without it |
+| P1 | SQLite + leadership lease | `PI_STORE=sqlite` stores state, receipts and a renewable lease in `store.db`; active/passive failover with write fencing; one-way migration from the JSON directory | SQLite restart keeps receipts, JSON receipts migrate, second instance refused, standby takes over after SIGKILL, graceful stop releases |
 | P1 | Observability | `X-Request-Id` on every response, one JSON log object per line, `GET /api/metrics` | request id echoed, every log line parses, metrics carry counters only |
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P2 | Receipt decision table | `docs/RECEIPTS.md` documents both families, the verdict mapping and what neither proves | linked from README and referenced by the review |
@@ -268,10 +270,10 @@ the suite; the count grew from 123 to 166 checks.
 |---|---|---|
 | Demo claim in sandbox | A sandbox store with no configured owner can be claimed by its first signed-in visitor, because the demo needs a merchant lane without setup. It never runs in live mode, and `PI_MERCHANT_CLAIM=off` disables it. | Nothing — the live path requires an explicit owner before the store accepts writes. |
 | CSRF token | The session cookie is `SameSite=Strict` and every mutating `/api/*` call is checked against `Origin`/`Sec-Fetch-Site`; bodies are JSON. A per-session token is still the belt-and-braces step. | Add a per-session CSRF token if a browser client ever needs cross-origin writes. |
-| Single JSON document store (`.data/store.json`) | One process owns the directory (enforced by a pid lock), writes are atomic tmp+rename, and immutable receipts live in append-only `receipts.ndjson`. Keeps the audit surface small and dependency-free. | SQLite or Postgres with real transactions; the ledger is the system of record. |
-| Fixed-window rate limiting | One in-memory counter per session and IP per minute: a determined attacker with many IPs is slowed, not stopped, and a shared NAT can legitimately hit a budget. | Add an upstream WAF/CDN limiter and a shared counter store before any mainnet traffic. |
+| Storage durability | The JSON backend is a single-process document with a pid lock; the SQLite backend adds transactions, a leadership lease and write fencing for active/passive failover. There is no Postgres backend, and SQLite on a network filesystem is only as safe as that filesystem's locking. | A database server (Postgres) with a proper driver and multi-writer transactions before horizontal scale-out. |
+| Fixed-window rate limiting | One in-memory counter per session and IP per minute on the active instance: a determined attacker with many IPs is slowed, not stopped, and a shared NAT can legitimately hit a budget. Buckets reset on failover. | Add an upstream WAF/CDN limiter and a shared counter store before any mainnet traffic. |
 | `invoice_match` passes when metadata is absent | The Platform API does not always return metadata for a payment; refusing every such payment would block honest ones. It is recorded as `not provided` in the evidence. | Make metadata mandatory once the live integration is registered. |
-| Issuer private key in the data file | Only the fallback: `PI_ISSUER_KEY`/`PI_ISSUER_KEY_FILE` and `PI_SESSION_SECRET`/`PI_RECEIPT_SECRET` are read first, and a short secret stops the process at boot. Sandbox keeps a generated key in the git-ignored data file for zero-setup demos. | KMS / HSM, rotation, and a published key history. |
+| Sandbox issuer key in the data file | Only the fallback when no provider is configured: `PI_KMS_PROVIDER=command`, `PI_ISSUER_KEY`/`PI_ISSUER_KEY_FILE` and the HMAC secrets are read first, and a bad signer or short secret stops the process at boot. | Keep the KMS/HSM provider mandatory in production and document the key custody policy. |
 
 ## Not claimed
 
@@ -284,5 +286,5 @@ the suite; the count grew from 123 to 166 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 166 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 194 checks, exits non-zero on any disagreement
 ```

@@ -12,7 +12,7 @@ satisfies a check meant for the other.
 | verdicts | `ALLOW`, `BLOCK`, `UNKNOWN` | `PASS`, `BLOCK` |
 | key | Ed25519 issuer key + internal HMAC | pinned Ed25519 issuer key |
 | verifier needs | `GET /api/issuer-key` (or a pinned copy) | the pinned issuer key, no network |
-| storage | append-only `receipts.ndjson` | returned in the authorize reply; not stored separately |
+| storage | append-only (`receipts.ndjson`, or the `receipts` table with `PI_STORE=sqlite`) | returned in the authorize reply; not stored separately |
 | proves execution? | only `execution` receipts, and only from platform evidence | never (`executionProof: NOT_INCLUDED`) |
 
 ## Evidence receipt kinds

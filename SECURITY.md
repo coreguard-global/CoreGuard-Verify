@@ -34,24 +34,32 @@ This repository has two surfaces:
 
 ## Key handling
 
-The issuer key and the HMAC secrets are read from the environment first:
-`PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE`, `PI_SESSION_SECRET` and
-`PI_RECEIPT_SECRET`. A secret shorter than 32 characters stops the process at
-boot. Only when none is configured does a sandbox deployment fall back to a
-generated key and secrets under the git-ignored data directory (mode `0600`).
-That fallback is not a production key store: real deployments need a KMS/HSM,
-rotation and revocation. Treat any key that has appeared in a log, shell
-history, bundle or screenshot as compromised.
+The issuer key can stay outside this process: `PI_KMS_PROVIDER=command` sends
+the bytes to sign to an HSM/KMS CLI over stdin and reads back a 64-byte
+signature, with the public key pinned by `PI_KMS_PUBLIC_KEY` and checked at
+boot. Otherwise the key and the HMAC secrets are read from the environment
+first: `PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE`, `PI_SESSION_SECRET` and
+`PI_RECEIPT_SECRET`. A secret shorter than 32 characters or a signer that does
+not match its public key stops the process at boot. `PI_ISSUER_PUBLIC_KEYS`
+publishes rotated-out keys for verification. Only when none is configured does
+a sandbox deployment fall back to a generated key and secrets under the
+git-ignored data directory (mode `0600`). That fallback is not a production key
+store. Treat any key that has appeared in a log, shell history, bundle or
+screenshot as compromised.
 
 ## Hardening in this tree
 
 - The session cookie is `HttpOnly; SameSite=Strict` and mutating API calls are
   origin-checked (`Origin` / `Sec-Fetch-Site`).
-- Receipts are immutable evidence: append-only, `fsync`ed, never truncated.
-- One process owns one data directory (pid lock); a second refuses to start.
+- Receipts are immutable evidence: append-only, `fsync`ed or transactional,
+  never truncated.
+- With the JSON backend one process owns one data directory (pid lock); with
+  SQLite a renewable leadership lease fences every write and gives
+  active/passive failover.
 - Request ids and JSON logs never include bodies, cookies or secrets.
 - `docs/OPERATIONS.md` documents configuration, retention, proxy trust,
-  rotation and the remaining limits (in-memory rate limiter, single instance).
+  rotation and the remaining limits (in-memory rate limiter, no Postgres
+  backend).
 
 ## Claims
 

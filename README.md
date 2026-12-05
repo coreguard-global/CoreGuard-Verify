@@ -109,6 +109,10 @@ the same sealed receipt** instead of approving twice or judging twice.
 | `PI_PINET_SUBDOMAIN` | PiNet subdomain once the Developer Portal issues it |
 | `PI_SESSION_SECRET` / `PI_RECEIPT_SECRET` | HMAC secrets (≥32 chars) instead of the generated ones in the ledger |
 | `PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE` | Ed25519 issuer key (base64 PKCS#8 DER or PEM) from a secret store or mounted file |
+| `PI_ISSUER_PUBLIC_KEYS` | previous issuer public keys kept for verification during rotation |
+| `PI_KMS_PROVIDER` / `PI_KMS_COMMAND` | `command` signs through an external HSM/KMS CLI without exposing the private key; `PI_KMS_PUBLIC_KEY` pins its public key |
+| `PI_STORE` | `json` (default, Node 20+) or `sqlite` (Node 22+, active/passive failover with a lease) |
+| `PI_LEASE_TTL_MS` / `PI_LEASE_WAIT_MS` | SQLite leadership lease lifetime and how long a standby waits |
 | `PI_ALLOWED_ORIGINS` | extra comma-separated origins trusted for mutating browser requests |
 | `PI_PIAR1` | `1` enables the PIAR/1 pre-payment authorization bridge |
 | `PI_LOCK` | `0` disables the single-writer data-directory lock (not recommended) |
@@ -121,7 +125,7 @@ in `docs/OPERATIONS.md`.
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 166 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 194 end-to-end checks, exits non-zero on failure
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -184,14 +188,20 @@ default, so the existing product behaves exactly as before.
 
 ## Operations
 
-`docs/OPERATIONS.md` is the operator reference: configuration, append-only
-evidence retention and backup, the single-writer lock, reverse-proxy/TLS and
-CSRF rules, secret rotation, and structured logs/metrics. Two facts worth
-repeating here:
+`docs/OPERATIONS.md` is the operator reference: configuration, evidence
+retention and backup, storage backends, reverse-proxy/TLS and CSRF rules,
+secret rotation, and structured logs/metrics. Three facts worth repeating here:
 
-- receipts are immutable evidence in `receipts.ndjson` and are never truncated;
-- one server owns one `PI_DATA_DIR`; a second one refuses to start instead of
-  silently overwriting the ledger.
+- receipts are immutable evidence and are never truncated (NDJSON by default,
+  SQLite rows with `PI_STORE=sqlite`);
+- with the default JSON backend one server owns one `PI_DATA_DIR`; a second one
+  refuses to start instead of silently overwriting the ledger;
+- with `PI_STORE=sqlite` a renewable leadership lease gives active/passive
+  failover, and every write is fenced against a lost lease.
+
+The issuer key can stay outside the process entirely: `PI_KMS_PROVIDER=command`
+signs through an HSM/KMS CLI, and `PI_ISSUER_PUBLIC_KEYS` keeps old receipts
+verifiable during rotation.
 
 `docs/RECEIPTS.md` is the decision table for both receipt families and the
 `ALLOW`/`BLOCK`/`UNKNOWN` ↔ `PASS`/`BLOCK` mapping.
@@ -216,10 +226,11 @@ repeating here:
 ```
 server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) ·
-           store.mjs (mutable bookkeeping) · evidence.mjs (append-only NDJSON) ·
+           store.mjs (mutable bookkeeping) · evidence.mjs (append-only evidence) ·
+           storage.mjs (JSON/SQLite + lease) · kms.mjs (key providers) · paths.mjs ·
            lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (166 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+scripts/   verify-all.mjs (194 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            set-merchant.mjs (operator-only owner setup and handover)
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 71-test suite and docs

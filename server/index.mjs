@@ -26,9 +26,21 @@ import {
   findReceiptById,
   findReceiptForPayment,
   receiptCounts,
+  EVIDENCE_FORMAT,
+  DB_FILE,
   RECEIPTS_FILE,
 } from './evidence.mjs';
 import { acquireDataLock } from './lock.mjs';
+import {
+  STORE_BACKEND,
+  acquireLease,
+  databaseBytes,
+  instanceId,
+  leaseInfo,
+  releaseLease,
+  renewLease,
+} from './storage.mjs';
+import { issuerKeyHistory } from './kms.mjs';
 import { log, LOG_REQUESTS } from './log.mjs';
 import {
   PIAR1_ENABLED,
@@ -78,7 +90,14 @@ function recordHttp(method, status, ms) {
 // Every receipt is sealed twice: Ed25519 (checkable with the published public key)
 // and HMAC (fast internal check). Call sites stay unchanged.
 const buildReceipt = (opts) => buildReceiptRaw({ key: receiptKey(), signer: keypair('issuer'), ...opts });
-const verifySeal = (receipt) => verifyReceipt(receipt, { hmacKey: receiptKey(), issuerPublicKey: keypair('issuer').publicKey });
+const verifySeal = (receipt) => {
+  const current = keypair('issuer');
+  const history = issuerKeyHistory();
+  return verifyReceipt(receipt, {
+    hmacKey: receiptKey(),
+    issuerPublicKeys: [current.publicKey, ...history.map((key) => key.spki)],
+  });
+};
 
 // PiNet: the app is reachable outside Pi Browser until the SDK is needed. The only
 // thing we must serve for the Pi Developer Portal is the domain ownership file.
@@ -1033,6 +1052,12 @@ const publicConfig = () => ({
   },
   piar1: piar1Info(),
   rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, buckets: RATE_LIMITS },
+  storage: {
+    backend: STORE_BACKEND,
+    evidenceFormat: EVIDENCE_FORMAT,
+    lease: STORE_BACKEND === 'sqlite' ? 'leadership-lease' : 'pid-lock',
+    multiInstance: STORE_BACKEND === 'sqlite' ? 'ACTIVE_PASSIVE' : 'SINGLE_PROCESS',
+  },
   pinet: {
     subdomain: PINET.subdomain || null,
     appDomain: PINET.appDomain || null,
@@ -1058,29 +1083,41 @@ route('GET', '/api/pinet', async (req, res) =>
   })
 );
 
-route('GET', '/api/health', async (req, res) =>
+route('GET', '/api/health', async (req, res) => {
+  const lease = leaseInfo();
   json(res, 200, {
     ok: true,
     mode: pi.mode,
     network: pi.network,
     uptime: process.uptime(),
     version: VERSION,
-    evidence: { format: 'ndjson/1', receipts: allReceipts().length },
+    storage: {
+      backend: STORE_BACKEND,
+      lease: lease ? { owner: lease.owner, expiresInMs: Math.max(0, lease.expiresAt - Date.now()) } : null,
+    },
+    evidence: { format: EVIDENCE_FORMAT, receipts: allReceipts().length },
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
-  })
-);
+  });
+});
 
 // The public half of the issuer key. With it, a receipt can be checked offline by
-// anyone — no account, no call back to this server, no shared secret.
-route('GET', '/api/issuer-key', async (req, res) =>
+// anyone — no account, no call back to this server, no shared secret. During a
+// rotation the previous keys stay listed so old receipts keep verifying.
+route('GET', '/api/issuer-key', async (req, res) => {
+  const current = keypair('issuer');
+  const history = issuerKeyHistory();
   json(res, 200, {
     alg: 'ed25519',
-    publicKey: keypair('issuer').publicKey,
+    publicKey: current.publicKey,
+    publicKeyHex: current.publicKeyHex,
     format: 'base64 SPKI (DER)',
-    fingerprint: createHmac('sha256', 'coreguard-issuer').update(keypair('issuer').publicKey).digest('hex').slice(0, 32),
+    provider: current.provider || current.source,
+    history: history.map((key) => ({ publicKey: key.spki, publicKeyHex: key.hex })),
+    fingerprint: createHmac('sha256', 'coreguard-issuer').update(current.publicKey).digest('hex').slice(0, 32),
     usage: 'verify(null, utf8(`cg-pi-receipt/1|${chainHead}|${verdict}`), publicKey, seal.value)',
-  })
-);
+    rotation: 'set PI_ISSUER_PUBLIC_KEYS to the previous public keys when rotating',
+  });
+});
 
 route('GET', '/api/config', async (req, res) => json(res, 200, publicConfig()));
 
@@ -1304,7 +1341,7 @@ route('GET', '/api/receipts', async (req, res) => {
     total: list.length,
     limit,
     hasMore: list.length > recent.length,
-    evidenceFormat: 'ndjson/1',
+    evidenceFormat: EVIDENCE_FORMAT,
   });
 });
 
@@ -1334,7 +1371,7 @@ route('GET', '/api/stats', async (req, res) => {
     allow: counts[VERDICT.ALLOW],
     block: counts[VERDICT.BLOCK],
     unknown: counts[VERDICT.UNKNOWN],
-    evidenceFormat: 'ndjson/1',
+    evidenceFormat: EVIDENCE_FORMAT,
     evidenceBytes: evidenceFileBytes(),
     paidPi: db()
       .payments.filter((p) => p.status === 'PAID')
@@ -1362,8 +1399,16 @@ route('GET', '/api/metrics', async (req, res) => {
       allow: counts.ALLOW,
       block: counts.BLOCK,
       unknown: counts.UNKNOWN,
-      evidenceFormat: 'ndjson/1',
+      evidenceFormat: EVIDENCE_FORMAT,
       evidenceBytes: evidenceFileBytes(),
+    },
+    storage: {
+      backend: STORE_BACKEND,
+      databaseBytes: databaseBytes(),
+      lease: (() => {
+        const lease = leaseInfo();
+        return lease ? { owner: lease.owner, expiresInMs: Math.max(0, lease.expiresAt - Date.now()) } : null;
+      })(),
     },
     rateBuckets: rateBuckets.size,
     memory: { rss: mem.rss, heapUsed: mem.heapUsed },
@@ -1621,7 +1666,38 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const releaseDataLock = acquireDataLock();
+const INSTANCE = instanceId();
+const LEASE_TTL_MS = (() => {
+  const value = Number(process.env.PI_LEASE_TTL_MS || 30_000);
+  return Number.isFinite(value) && value >= 2000 ? value : 30_000;
+})();
+const LEASE_WAIT_MS = (() => {
+  const value = Number(process.env.PI_LEASE_WAIT_MS || 0);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+})();
+
+let releaseDataLock = () => {};
+let leaseTimer = null;
+if (STORE_BACKEND === 'sqlite') {
+  const lease = await acquireLease({ owner: INSTANCE, ttlMs: LEASE_TTL_MS, waitMs: LEASE_WAIT_MS });
+  if (!lease.acquired) {
+    const remaining = Math.max(0, (lease.expiresAt || 0) - Date.now());
+    console.error(
+      `REFUSING TO START: the leadership lease is held by ${lease.holder} (expires in ~${remaining} ms). ` +
+        'Set PI_LEASE_WAIT_MS to wait for failover, or use a different PI_DATA_DIR.'
+    );
+    process.exit(1);
+  }
+  leaseTimer = setInterval(() => {
+    if (!renewLease(INSTANCE, LEASE_TTL_MS)) {
+      log('error', 'lease.lost', { owner: INSTANCE });
+      console.error('REFUSING TO CONTINUE: the leadership lease was lost; another instance may be active.');
+      process.exit(1);
+    }
+  }, Math.max(1000, Math.floor(LEASE_TTL_MS / 3)));
+} else {
+  releaseDataLock = acquireDataLock();
+}
 
 // Fail fast on a broken security configuration. A short secret or an unreadable
 // issuer key must stop the process at boot, never weaken a request later.
@@ -1632,12 +1708,23 @@ try {
 } catch (err) {
   log('error', 'config.invalid', { message: String(err?.message || err) });
   console.error(`REFUSING TO START: ${err.message}`);
+  if (leaseTimer) clearInterval(leaseTimer);
+  releaseLease(INSTANCE);
   releaseDataLock();
   process.exit(1);
 }
 
 server.listen(PORT, HOST, () => {
-  log('info', 'server.started', { version: VERSION, host: HOST, port: PORT, mode: pi.mode, network: pi.network, piar1: PIAR1_ENABLED });
+  log('info', 'server.started', {
+    version: VERSION,
+    host: HOST,
+    port: PORT,
+    mode: pi.mode,
+    network: pi.network,
+    piar1: PIAR1_ENABLED,
+    storage: STORE_BACKEND,
+    instance: INSTANCE,
+  });
   console.log(`CoreGuard Pi Verify v${VERSION} — http://${HOST}:${PORT}  mode=${pi.mode} network=${pi.network}`);
   if (pi.mode === 'sandbox') {
     console.log('SANDBOX: no Pi credentials detected. Set PI_API_KEY (and PI_NETWORK) to use the live Platform API.');
@@ -1645,7 +1732,11 @@ server.listen(PORT, HOST, () => {
   console.log(
     `RATE: per-IP and per-session fixed windows (attack ${RATE_LIMITS.attack.ip}/${RATE_LIMITS.attack.session}, money ${RATE_LIMITS.money.ip}/${RATE_LIMITS.money.session} per minute); PI_RATE_LIMITS overrides, PI_TRUST_PROXY=1 behind a proxy`
   );
-  console.log(`EVIDENCE: append-only NDJSON at ${RECEIPTS_FILE} — ${allReceipts().length} receipt(s) loaded`);
+  console.log(
+    STORE_BACKEND === 'sqlite'
+      ? `EVIDENCE: SQLite at ${DB_FILE} (leadership lease ${INSTANCE}) — ${allReceipts().length} receipt(s) loaded`
+      : `EVIDENCE: append-only NDJSON at ${RECEIPTS_FILE} — ${allReceipts().length} receipt(s) loaded`
+  );
   if (PIAR1_ENABLED) console.log('PIAR/1: enabled — a pre-payment authorization receipt is issued before every approval.');
   const owner = merchantOwner();
   if (owner) {
@@ -1660,6 +1751,8 @@ server.listen(PORT, HOST, () => {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     server.close(() => {
+      if (leaseTimer) clearInterval(leaseTimer);
+      releaseLease(INSTANCE);
       releaseDataLock();
       process.exit(0);
     });
