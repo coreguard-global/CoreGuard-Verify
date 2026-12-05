@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 
 import { createFacilitator, sandboxSettler, createMemoryReplayStore } from "../packages/core/src/facilitator.js";
-import { createX402Middleware, createFacilitatorServer } from "../packages/core/src/middleware.js";
+import { createX402Middleware, createFacilitatorServer, createFacilitatorClient } from "../packages/core/src/middleware.js";
 import { createPayingFetch, settlementOf } from "../packages/core/src/client.js";
 import { encodePaymentSignature, encodePaymentRequired } from "../packages/core/src/headers.js";
 import { setup, NOW } from "./fixtures.js";
@@ -129,8 +129,7 @@ test("the paying client refuses when the signer declines", async () => {
   assert.equal((await payingFetch("https://api.example.com/robot-action")).status, 402);
 });
 
-test("an end-to-end HTTP exchange over a real socket", async () => {
-  const { fixture, facilitator } = stack();
+test("an end-to-end HTTP exchange over a real socket", async () => {  const { fixture, facilitator } = stack();
   const middleware = createX402Middleware({
     facilitator,
     accepts: [fixture.requirements],
@@ -152,6 +151,34 @@ test("an end-to-end HTTP exchange over a real socket", async () => {
     assert.equal(second.status, 200);
     assert.equal((await second.json()).ok, true);
     assert.ok(second.headers.get("payment-response"));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("the facilitator client talks to a facilitator server over HTTP", async () => {
+  const { fixture, facilitator } = stack();
+  const surface = createFacilitatorServer({ facilitator });
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const result = await surface({ path: req.url, body: raw ? JSON.parse(raw) : null });
+    res.writeHead(result.status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(result.body));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const client = createFacilitatorClient({ url });
+    const verified = await client.verify({ paymentPayload: fixture.paymentPayload, paymentRequirements: fixture.requirements });
+    assert.equal(verified.isValid, true, verified.invalidReason);
+    const settled = await client.settle({ paymentPayload: fixture.paymentPayload, paymentRequirements: fixture.requirements });
+    assert.equal(settled.success, true, settled.errorReason);
+    const replay = await client.settle({ paymentPayload: fixture.paymentPayload, paymentRequirements: fixture.requirements });
+    assert.equal(replay.success, false);
+    assert.equal(replay.errorReason, "duplicate_settlement");
+    await assert.rejects(createFacilitatorClient({ url: "http://127.0.0.1:1" }).verify({}), /facilitator|fetch|ECONNREFUSED/);
+    assert.throws(() => createFacilitatorClient({ url: "not-a-url" }), /http/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

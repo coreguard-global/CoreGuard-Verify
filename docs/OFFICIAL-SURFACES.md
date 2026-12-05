@@ -1,0 +1,71 @@
+# Official surfaces — what is built, what needs the outside world
+
+Every official surface this project touches, with its literal state. If a line
+here and a marketing sentence disagree, this file wins.
+
+Status legend:
+
+- **BUILT** — implemented in this repository and covered by a test or a demo.
+- **EXTERNAL** — needs hardware, a mobile app, an account or a network we do
+  not have here. The code path exists; the live run does not.
+- **NOT_PUBLIC** — the official surface exists but its contract is not public
+  or not verifiable here, so nothing was invented to fill the gap.
+- **NOT_IMPLEMENTED** — deliberately out of scope, with the reason.
+
+`VERIFIED != SAFE`, `PASS != SAFE`, `UNKNOWN != success`.
+
+## Pi Network
+
+| surface | official source | state here | where |
+| --- | --- | --- | --- |
+| Pi SDK (browser `window.Pi`) | `https://sdk.minepi.com/pi-sdk.js` | **BUILT** — loaded on the app/merchant pages and wrapped once; `Pi.init` once; `authenticate`/`createPayment` only inside Pi Browser; CSP allows exactly the Pi origins | `public/js/pi-sdk.js`, `server/index.mjs` |
+| Pi Browser | Pi mobile app | **EXTERNAL** — the app runs inside it; this environment cannot. Detection is by user agent and gates every SDK action | `public/js/pi-sdk.js` |
+| Pi Wallet | inside Pi Browser | **EXTERNAL** — the Pioneer's wallet approves and signs; the server never holds a Pioneer key or seed | `public/js/pay.js` |
+| Pi Authentication | `Pi.authenticate(scopes, onIncompletePaymentFound)` + `GET /v2/me` | **BUILT** — scopes `username`, `payments`, `wallet_address`; the server verifies the access token with `/v2/me` and issues its own signed session | `public/js/*`, `server/pi.mjs`, `POST /api/session` |
+| Pi Payments (U2A) | `Pi.createPayment` + Platform API approve/complete/cancel | **BUILT** — approve only after an ALLOW decision, completion requires platform evidence, cancel only before settlement, interrupted payments resume instead of double-charging | `server/index.mjs`, `server/pi.mjs` |
+| Incomplete payments | `onIncompletePaymentFound` + `GET /payments/incomplete_server_payments` | **BUILT** (transport) — the SDK callback resumes the payment; the server is idempotent | `server/pi.mjs`, `public/js/pay.js` |
+| App-to-user payments (A2U) | `POST /payments` | **BUILT** (transport only) — no HTTP route exposes it: moving app funds to a Pioneer needs an explicit operator policy that this product has not defined | `server/pi.mjs` |
+| Pi Developer Portal / Web Console | developers.minepi.com | **EXTERNAL** — app registration, domain validation and API keys live there; configured through env | `README.md` |
+| Pi Developer MCP server | announced by Pi for its Developer Web Console | **NOT_PUBLIC** — no public endpoint or tool list could be verified, so nothing was integrated or claimed | — |
+| Official Pi npm package | none | **NOT_PUBLIC** — the npm name `pi-sdk` belongs to an unrelated "Pay Insights SDK", so this repo uses only Pi's official browser script and Platform API | — |
+
+## OpenMind / FABRIC / RoboPay
+
+| surface | official source | state here | where |
+| --- | --- | --- | --- |
+| FABRIC REST/MCP conventions | `fabric-protocol/fabric` SDK | **BUILT** — webhook HMAC, recovery Ed25519, `ApiKey`/`Session` auth, idempotency, error envelopes, MCP JSON-RPC, event polling | `fabric/` |
+| FABRIC conformance | official SDK | **BUILT** — recorded official vectors plus a live cross-check that runs the official SDK and compares byte for byte | `fabric/scripts/conformance.mjs` |
+| FABRIC live node | FABRIC network | **EXTERNAL** — needs an identity and an account on the network | `fabric/README.md` |
+| Offer → robot task | FABRIC marketplace | **BUILT** — an accepted PI-priced offer becomes a signed-ready RobotTask; provenance stays outside the signed task | `fabric/packages/core/src/offer-task.js` |
+| OM1 runtime | OpenMind OM1 | **EXTERNAL** — the register-tool adapter is a prototype; no OM1 runtime or robot is available here | `robot/packages/adapters/om1.js` |
+| RoboPay tunnel | `fabricfoundation/RoboPay` (Go) | **EXTERNAL** — the tunnel runs beside ROS2 and Isaac Sim on robot hardware. Its model (payment → verified action → robot controller owns safety) is what the guard's pre-authorization complements | `robot/docs/FABRIC-INTEGRATION.md` |
+| Partnership / investment | OpenMind, Fabric, Pi Ventures | **NONE CLAIMED** — no partnership, endorsement or funding exists or is claimed | `robot/docs/FABRIC-INTEGRATION.md` |
+
+## x402
+
+| surface | official source | state here | where |
+| --- | --- | --- | --- |
+| Pi scheme (`exact`, `upto`) | x402 v2 spec | **BUILT** — amounts in stroops, closed field sets, PIAR/1 authorization as the payload | `x402/packages/core/src/pi-scheme.js` |
+| Facilitator (`verify`, `settle`) | x402 v2 spec | **BUILT** — replay reservation released on failure, injected settler | `x402/packages/core/src/facilitator.js` |
+| Headers + 402 challenge | x402 v2 spec | **BUILT** — `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`, `PAYMENT-RESPONSE` | `x402/packages/core/src/headers.js` |
+| Resource-server middleware | x402 v2 spec | **BUILT** — challenge, verify, handler, settle only after success | `x402/packages/core/src/middleware.js` |
+| Facilitator HTTP surface + client | x402 v2 spec | **BUILT** — `/verify`, `/settle`, local and remote | `x402/packages/core/src/middleware.js` |
+| Paying client | x402 v2 spec | **BUILT** — one signed retry on 402, signer may decline | `x402/packages/core/src/client.js` |
+| Server routes | this product | **BUILT** behind `PI_X402=1` — challenge priced from the book, verify, sandbox-only settle | `server/index.mjs` |
+| Live Pi settlement | Pi Platform | **NOT_IMPLEMENTED** — a live server answers `501 X402_LIVE_SETTLEMENT_NOT_CONFIGURED`; no transfer path is claimed | `server/index.mjs` |
+| EVM/SVM schemes | x402 ecosystem | **NOT_IMPLEMENTED** — this is the Pi scheme; other networks are not claimed | `x402/README.md` |
+| `batch-settlement` scheme | x402 v2 spec | **NOT_IMPLEMENTED** — needs a settlement batching model the Pi flow does not define yet | `x402/README.md` |
+
+## What "everything official" would still require
+
+1. A Pi Browser session with a real Pioneer account and wallet, for the
+   browser SDK paths.
+2. A registered Pi app with a Server API Key and mainnet approval, for live
+   settlement and A2U.
+3. A FABRIC identity on the network, for a live node instead of conformance.
+4. Robot hardware with ROS2/Isaac Sim, for RoboPay and OM1 execution.
+5. Public documentation of Pi's Developer MCP tools, if they are meant to be
+   integrated.
+
+None of those are software gaps in this repository. They are accounts,
+hardware and permissions that only their owners can grant.
