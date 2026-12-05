@@ -166,3 +166,42 @@ jobs:
 
       - name: Robot Payment Guard demo
         run: npm run demo
+
+  # x402/2 Pi scheme + facilitator and FABRIC conformance: pure offline tests.
+  x402:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: x402
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: x402 Pi scheme and facilitator tests
+        run: npm test
+
+      - name: x402 offline demo
+        run: npm run demo
+
+  fabric:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: fabric
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: FABRIC conformance helper tests
+        run: npm test
+
+      - name: Recorded official vectors
+        run: npm run conformance

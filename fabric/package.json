@@ -1,0 +1,15 @@
+{
+  "name": "coreguard-fabric-conformance",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FABRIC protocol conformance helpers for the Robot Payment Guard",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "conformance": "node scripts/conformance.mjs"
+  },
+  "license": "MIT"
+}
