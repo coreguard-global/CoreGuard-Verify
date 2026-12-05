@@ -1,0 +1,25 @@
+{
+  "name": "coreguard-verify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent Pi Network payment authorization verifier (PIAR/1)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:watch": "node --test --watch test/*.test.js",
+    "demo": "node scripts/demo.mjs",
+    "merchant": "node apps/merchant/server.js",
+    "verify:serve": "node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs",
+    "claims": "node scripts/check-claims.mjs",
+    "live:testnet": "node scripts/live-testnet.mjs",
+    "check": "node --test test/*.test.js && node scripts/check-claims.mjs && node scripts/demo.mjs"
+  },
+  "bin": {
+    "coreguard-verify": "./packages/cli/src/index.js"
+  }
+}

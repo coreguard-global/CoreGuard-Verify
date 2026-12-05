@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CoreGuard Verify — Pi Merchant Console</title>
+  <meta name="description" content="Issue and verify PIAR/1 payment authorization receipts on Pi Network. Demo console, testnet only." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="mark" aria-hidden="true">CG</span>
+      <span>
+        <strong>CoreGuard Verify</strong>
+        <small>Pi payment authorization receipts</small>
+      </span>
+    </a>
+    <div class="topbar-meta">
+      <span class="badge" id="networkBadge">TESTNET</span>
+      <span class="badge badge-warn">DEMO</span>
+      <a class="link" href="/verify/">Verifier →</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Authorize first. Prove it later.</h1>
+        <p class="lede">
+          A PIAR/1 receipt binds an Ed25519-signed authorization to one exact payment intent —
+          amount, asset, destination and Pi payment id. Anyone can verify it offline.
+        </p>
+      </div>
+      <div class="hero-facts">
+        <div><span class="fact-label">Protocol</span><span class="fact-value">PIAR/1</span></div>
+        <div><span class="fact-label">Binding</span><span class="fact-value">PAYMENT / XDR</span></div>
+        <div><span class="fact-label">Execution proof</span><span class="fact-value">separate</span></div>
+      </div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head">
+          <h2>New payment request</h2>
+          <span class="muted">creates an intent + policy</span>
+        </div>
+        <form id="createForm" class="stack">
+          <label class="field">
+            <span>Amount (PI)</span>
+            <input name="amount" inputmode="decimal" placeholder="1.5" required pattern="^(0|[1-9]\d*)(\.\d{1,7})?$" />
+          </label>
+          <label class="field">
+            <span>Memo <em>(optional, max 28 bytes)</em></span>
+            <input name="memo" placeholder="order-1042" maxlength="28" />
+          </label>
+          <label class="field">
+            <span>Destination <em>(defaults to demo merchant wallet)</em></span>
+            <input name="destination" placeholder="G..." autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>Amount cap (PI) <em>(optional)</em></span>
+            <input name="amountMax" inputmode="decimal" placeholder="same as amount" />
+          </label>
+          <div class="row">
+            <label class="field grow">
+              <span>TTL (seconds)</span>
+              <input name="ttlSeconds" type="number" min="30" max="86400" step="30" value="600" />
+            </label>
+            <button class="btn primary" type="submit">Create request</button>
+          </div>
+          <p class="hint">Testnet only. No custody, no real funds, no auth.</p>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Issuer</h2>
+          <span class="muted">pin this key in the verifier</span>
+        </div>
+        <dl class="kv">
+          <dt>Address</dt><dd id="issuerAddress" class="mono">loading…</dd>
+          <dt>Public key</dt><dd id="issuerKey" class="mono wrap">loading…</dd>
+          <dt>Merchant wallet</dt><dd id="merchantAddress" class="mono wrap">loading…</dd>
+        </dl>
+        <div class="callout">
+          <strong>What this demo does not do</strong>
+          It does not sign Pi transactions, hold keys, submit to Horizon, or complete payments
+          through the Pi Platform API. Execution checks are read-only.
+        </div>
+        <button id="copyIssuer" class="btn ghost" type="button">Copy issuer key</button>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Requests</h2>
+        <div class="row tight">
+          <span class="muted" id="queueCount">0</span>
+          <button id="refresh" class="btn ghost small" type="button">Refresh</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Created</th>
+              <th>Amount</th>
+              <th>Memo</th>
+              <th>Status</th>
+              <th class="right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="queue">
+            <tr><td colspan="5" class="empty">No requests yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="detail" class="card hidden">
+      <div class="card-head">
+        <h2>Receipt</h2>
+        <button id="closeDetail" class="btn ghost small" type="button">Close</button>
+      </div>
+      <div id="detailBody"></div>
+    </section>
+
+    <section class="card hidden" id="verdictCard">
+      <div class="card-head">
+        <h2>Execution check</h2>
+        <span class="muted">Horizon read-only</span>
+      </div>
+      <div id="verdictBody"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>PIAR/1 · MIT · independent verifier</span>
+    <span>VERIFIED ≠ SAFE · execution proof is separate</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

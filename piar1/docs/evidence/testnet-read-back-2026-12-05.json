@@ -1,0 +1,47 @@
+{
+  "kind": "LIVE_TESTNET_READ_BACK",
+  "checkedAtUtc": "2026-12-05T15:06:11.323Z",
+  "network": "pinet:testnet",
+  "horizon": "https://api.testnet.minepi.com",
+  "ledger": {
+    "sequence": 28062765,
+    "hash": "b70de3204df7b32dce35072256e20524848649e6e4bae333c88577f4af38f7a2",
+    "closedAt": "2026-12-05T15:06:05Z"
+  },
+  "transaction": {
+    "hash": "210f95b92089edc709383efcc3da64f5612c5274a278af2b3c28158ce0d2198e",
+    "ledger": 28062765,
+    "createdAt": "2026-12-05T15:06:05Z",
+    "successful": true,
+    "envelopeChars": 332,
+    "envelopeFingerprint": "dac0c5754cc4a6742b839a69fd47072280214be313a3707bc989c99f2e985f5e"
+  },
+  "receipt": {
+    "id": "a3036aa484ada7cd371528efabc4aa0756e43306c65338fd2036f3974c06afe5",
+    "bindingKind": "XDR",
+    "policyEnforcement": "NOT_OBSERVABLE"
+  },
+  "verification": {
+    "decision": "PASS",
+    "code": null,
+    "executionProof": "HORIZON_TX",
+    "reasons": [],
+    "checkedChecks": [
+      "RECEIPT_SHAPE",
+      "BAD_DIGEST",
+      "BAD_SIGNATURE",
+      "ISSUER_MISMATCH",
+      "NETWORK_MISMATCH",
+      "BINDING_MISMATCH",
+      "POLICY",
+      "TTL_TOO_LONG",
+      "NOT_YET_VALID",
+      "RECEIPT_EXPIRED",
+      "TX_HASH",
+      "EXECUTION_SUCCESS",
+      "EXECUTION_BEFORE_WINDOW",
+      "EXECUTION_AFTER_WINDOW",
+      "XDR_BINDING_MISMATCH"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@coreguard/verify-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PIAR/1 deterministic receipt and policy engine (browser-safe)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.js",
+    "./node": "./src/node.js",
+    "./*": "./src/*.js"
+  }
+}

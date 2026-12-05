@@ -1,0 +1,33 @@
+CoreGuard-Verify
+================
+
+This repository is distributed under the MIT License (see LICENSE), except for
+the one vendored file named below, which keeps its own license.
+
+Self-contained module
+---------------------
+
+The `piar1/` module carries its own NOTICE and license audit trail:
+
+- `piar1/NOTICE` — full attribution for that module.
+- `piar1/vendor/coreguard/UPSTREAM.md` — upstream reuse map from
+  coreguard-global/CoreGuard (MIT), commit
+  e3046b828264a5cbdf14c892251f493e3501fafa.
+- `piar1/vendor/piproof/` — one verify-only Ed25519 file copied from
+  EslaM-X/piproof under the PiOS License, included with the repository owner's
+  confirmation of ownership and permission. That single file remains under
+  PiOS; the rest of the repository is MIT.
+
+Third-party services
+--------------------
+
+The Pi SDK, the Pi Platform API and Pi Browser are used under the Pi Network
+Developer Terms of Use and are not vendored. See
+`docs/THIRD-PARTY-LICENSES.md` and `piar1/docs/REUSE-MAP.md`.
+
+Trademarks
+----------
+
+No Pi Network trademark is claimed. Pi, Pi Network and the Pi logo are
+trademarks of the Pi Community Company. This project is independent and is not
+endorsed by Pi.

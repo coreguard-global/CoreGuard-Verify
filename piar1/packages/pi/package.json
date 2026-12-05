@@ -1,0 +1,12 @@
+{
+  "name": "@coreguard/pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pi Network adapters: Horizon read-back, XDR checks, Platform API client, execution verification",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.js",
+    "./*": "./src/*.js"
+  }
+}

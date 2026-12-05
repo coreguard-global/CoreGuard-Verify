@@ -97,3 +97,28 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: cat /tmp/cg-server.log || true
+
+  # The PIAR/1 authorization module is independent of the server above: its own
+  # package.json, its own zero-dependency suite, its own claim guard. It never
+  # touches the network in this job.
+  piar1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: piar1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: PIAR/1 unit and integration tests
+        run: npm test
+
+      - name: PIAR/1 offline demo
+        run: npm run demo
+
+      - name: PIAR/1 claims guard
+        run: npm run claims

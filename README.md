@@ -138,6 +138,35 @@ failing check exits non-zero and fails the build.
 - No revenue, customers, partners, audits or funding are claimed anywhere in this repository.
 - The badge fails closed: no settled receipts, no badge.
 
+## PIAR/1 authorization layer (`piar1/`)
+
+`piar1/` is a self-contained, dependency-free module that adds the missing
+**pre-payment** half of the product: a signed authorization receipt issued before
+the Pioneer approves anything, verifiable offline by anyone holding only a pinned
+issuer key. It does not read, write or replace the evidence receipts above
+(`cg-pi-receipt/1`); the two answer different questions:
+
+| | evidence receipt (`server/receipts.mjs`) | PIAR/1 (`piar1/`) |
+| --- | --- | --- |
+| when | after the payment flow | before/at authorization |
+| proves | what happened, tamper-evidently | this exact intent was authorized by a pinned key |
+| verdicts | `ALLOW` / `BLOCK` / `UNKNOWN` | `PASS` / `BLOCK` |
+| network needed | verifier fetches the published key | none; key is pinned out of band |
+| binds | steps, subject, verdict | payment intent (amount, destination, memo) or exact XDR |
+
+```bash
+npm run test:piar1     # 71 node:test cases, zero dependencies
+npm run demo:piar1     # deterministic offline PASS/BLOCK walkthrough
+npm run claims:piar1   # claim guard for the module's docs
+npm run serve:piar1    # offline browser verifier on http://127.0.0.1:8080
+```
+
+The module has its own CLI (`piar1/packages/cli`), its own docs
+(`piar1/docs/PIAR-1.md`, `STATUS.md`, `MAINNET-GATE.md`) and a live, read-only
+testnet read-back (`npm --prefix piar1 run live:testnet`). It never submits a
+transaction and never holds funds. Licensing: MIT, with one verify-only Ed25519
+file under PiOS; see `piar1/NOTICE`.
+
 ## Documents
 
 - `docs/PI-CAPABILITY-MATRIX.md` — every capability with its literal state.
@@ -157,4 +186,6 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
 scripts/   verify-all.mjs (123 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            set-merchant.mjs (operator-only owner setup and handover)
+piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
+           offline verifier, CLI, its own 71-test suite and docs
 ```
