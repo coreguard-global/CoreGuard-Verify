@@ -35,6 +35,8 @@ import {
   STORE_BACKEND,
   acquireLease,
   databaseBytes,
+  flushStorage,
+  initStorage,
   instanceId,
   leaseInfo,
   releaseLease,
@@ -968,13 +970,33 @@ function limitRequest(req, res, session, pathname) {
 
 function json(res, status, body, headers = {}) {
   const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    ...headers,
+  const send = () => {
+    if (res.writableEnded) return;
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...headers,
+    });
+    res.end(payload);
+  };
+
+  // Postgres writes are queued: never return a success before they commit.
+  if (STORE_BACKEND !== 'postgres') {
+    send();
+    return;
+  }
+  if (res._cgQueued) return;
+  res._cgQueued = true;
+  flushStorage().then(send, (err) => {
+    log('error', 'storage.flush_failed', { message: String(err?.message || err) });
+    if (!res.writableEnded) {
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'storage unavailable', code: 'STORAGE_UNAVAILABLE' }));
+    }
+    // Memory and the database may have diverged: stop instead of serving lies.
+    setTimeout(() => process.exit(1), 20);
   });
-  res.end(payload);
 }
 
 function readBody(req) {
@@ -1055,8 +1077,8 @@ const publicConfig = () => ({
   storage: {
     backend: STORE_BACKEND,
     evidenceFormat: EVIDENCE_FORMAT,
-    lease: STORE_BACKEND === 'sqlite' ? 'leadership-lease' : 'pid-lock',
-    multiInstance: STORE_BACKEND === 'sqlite' ? 'ACTIVE_PASSIVE' : 'SINGLE_PROCESS',
+    lease: STORE_BACKEND === 'json' ? 'pid-lock' : 'leadership-lease',
+    multiInstance: STORE_BACKEND === 'json' ? 'SINGLE_PROCESS' : 'ACTIVE_PASSIVE',
   },
   pinet: {
     subdomain: PINET.subdomain || null,
@@ -1676,9 +1698,12 @@ const LEASE_WAIT_MS = (() => {
   return Number.isFinite(value) && value > 0 ? value : 0;
 })();
 
+// Postgres must be connected and its snapshot loaded before db() is used.
+await initStorage();
+
 let releaseDataLock = () => {};
 let leaseTimer = null;
-if (STORE_BACKEND === 'sqlite') {
+if (STORE_BACKEND !== 'json') {
   const lease = await acquireLease({ owner: INSTANCE, ttlMs: LEASE_TTL_MS, waitMs: LEASE_WAIT_MS });
   if (!lease.acquired) {
     const remaining = Math.max(0, (lease.expiresAt || 0) - Date.now());
@@ -1688,8 +1713,8 @@ if (STORE_BACKEND === 'sqlite') {
     );
     process.exit(1);
   }
-  leaseTimer = setInterval(() => {
-    if (!renewLease(INSTANCE, LEASE_TTL_MS)) {
+  leaseTimer = setInterval(async () => {
+    if (!(await renewLease(INSTANCE, LEASE_TTL_MS))) {
       log('error', 'lease.lost', { owner: INSTANCE });
       console.error('REFUSING TO CONTINUE: the leadership lease was lost; another instance may be active.');
       process.exit(1);
@@ -1709,10 +1734,12 @@ try {
   log('error', 'config.invalid', { message: String(err?.message || err) });
   console.error(`REFUSING TO START: ${err.message}`);
   if (leaseTimer) clearInterval(leaseTimer);
-  releaseLease(INSTANCE);
+  await releaseLease(INSTANCE);
   releaseDataLock();
   process.exit(1);
 }
+// Boot may have generated a key or secrets: persist them before serving.
+await flushStorage();
 
 server.listen(PORT, HOST, () => {
   log('info', 'server.started', {
@@ -1732,11 +1759,19 @@ server.listen(PORT, HOST, () => {
   console.log(
     `RATE: per-IP and per-session fixed windows (attack ${RATE_LIMITS.attack.ip}/${RATE_LIMITS.attack.session}, money ${RATE_LIMITS.money.ip}/${RATE_LIMITS.money.session} per minute); PI_RATE_LIMITS overrides, PI_TRUST_PROXY=1 behind a proxy`
   );
-  console.log(
-    STORE_BACKEND === 'sqlite'
-      ? `EVIDENCE: SQLite at ${DB_FILE} (leadership lease ${INSTANCE}) — ${allReceipts().length} receipt(s) loaded`
-      : `EVIDENCE: append-only NDJSON at ${RECEIPTS_FILE} — ${allReceipts().length} receipt(s) loaded`
-  );
+  const storageLine =
+    STORE_BACKEND === 'json'
+      ? `EVIDENCE: append-only NDJSON at ${RECEIPTS_FILE}`
+      : STORE_BACKEND === 'sqlite'
+        ? `EVIDENCE: SQLite at ${DB_FILE}`
+        : `EVIDENCE: Postgres at ${(() => {
+            try {
+              return new URL(String(process.env.PI_DATABASE_URL || '')).host;
+            } catch {
+              return 'configured database';
+            }
+          })()}`;
+  console.log(`${storageLine} (leadership lease ${INSTANCE}) — ${allReceipts().length} receipt(s) loaded`);
   if (PIAR1_ENABLED) console.log('PIAR/1: enabled — a pre-payment authorization receipt is issued before every approval.');
   const owner = merchantOwner();
   if (owner) {
@@ -1750,9 +1785,9 @@ server.listen(PORT, HOST, () => {
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
-    server.close(() => {
+    server.close(async () => {
       if (leaseTimer) clearInterval(leaseTimer);
-      releaseLease(INSTANCE);
+      await releaseLease(INSTANCE);
       releaseDataLock();
       process.exit(0);
     });

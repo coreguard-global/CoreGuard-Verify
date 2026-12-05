@@ -15,6 +15,10 @@
 // variable instead — the pin always wins, so this script refuses to run.
 
 import { db, save, event, DATA_DIR } from '../server/store.mjs';
+import { initStorage, flushStorage } from '../server/storage.mjs';
+
+// Postgres needs its connection and snapshot before db() is usable.
+await initStorage();
 
 const PINNED = String(process.env.PI_MERCHANT_UID || '').trim();
 const args = process.argv.slice(2);
@@ -66,6 +70,7 @@ if (args[0] === '--clear') {
   delete db().merchant;
   event('merchant.owner-cleared', { via: 'operator-script' });
   save();
+  await flushStorage();
   console.log('owner cleared — writes to the store are closed until an owner is configured');
   console.log('restart the server to apply');
   process.exit(0);
@@ -103,6 +108,7 @@ if (HANDOVER) {
 }
 
 save();
+await flushStorage();
 
 if (HANDOVER) {
   console.log(`handover: ${current.username || current.uid} -> ${username} (uid ${uid})`);

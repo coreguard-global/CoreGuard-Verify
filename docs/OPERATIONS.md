@@ -21,7 +21,11 @@ row exists because the code reads it.
 | `PI_RATE_LIMITS` | built-in | JSON overrides, e.g. `{"money":{"ip":120,"session":30}}` |
 | `PI_SESSION_SECRET` | generated | HMAC key for the session cookie, at least 32 chars |
 | `PI_RECEIPT_SECRET` | generated | HMAC key for the internal receipt seal, at least 32 chars |
-| `PI_STORE` | `json` | `json` (store.json + receipts.ndjson) or `sqlite` (store.db, Node 22+) |
+| `PI_STORE` | `json` | `json` (store.json + receipts.ndjson), `sqlite` (store.db, Node 22+) or `postgres` (needs `pg`) |
+| `PI_DATABASE_URL` | *(unset)* | Postgres connection string when `PI_STORE=postgres` (Supabase: the pooler or direct URL) |
+| `PI_PG_SSL` | URL-driven | `disable`, `require` or `verify`; otherwise `sslmode` in the URL decides |
+| `PI_PG_POOL` | `5` | Postgres pool size |
+| `PI_PG_STATEMENT_TIMEOUT_MS` | `15000` | statement timeout, so a stuck lock fails instead of hanging |
 | `PI_ISSUER_KEY` | generated | Ed25519 issuer private key (base64 PKCS#8 DER or PEM) |
 | `PI_ISSUER_KEY_FILE` | *(unset)* | path to the same key material |
 | `PI_ISSUER_PUBLIC_KEYS` | *(empty)* | previous issuer public keys kept for verification during rotation (comma separated: raw hex, SPKI base64 or PEM) |
@@ -53,18 +57,22 @@ them:
   complete JSON record per line, `fsync`ed before the request returns;
 - with `PI_STORE=sqlite` they are rows in the `receipts` table of
   `$PI_DATA_DIR/store.db`, inserted under the leadership lease;
+- with `PI_STORE=postgres` they are rows in the `receipts` table of the shared
+  database (Supabase included), committed before the HTTP response is sent;
 - a restart reads them back; every receipt stays readable at
   `GET /api/receipts/:id`;
 - the old bounded `store.json` array was migrated once and removed. There is no
   400-record cap any more;
 - the mutable bookkeeping (price book, intents, payments, sessions) stays in
-  the state document (one row in SQLite), which is still bounded by design.
+  the state document (one row in SQLite/Postgres), which is still bounded by
+  design.
 
 **Backup:** with the JSON backend copy `store.json` and `receipts.ndjson`
 together while the server is stopped. With SQLite stop the server and copy
 `store.db` (plus `-wal`/`-shm` if present), or use SQLite's online backup API.
-A receipt is only verifiable against the issuer key that sealed it, so back up
-the key material separately.
+With Postgres use `pg_dump` or the provider's backups (Supabase keeps daily
+backups on paid plans). A receipt is only verifiable against the issuer key
+that sealed it, so back up the key material separately.
 
 **Rotation:** there is no automatic deletion. If an operator rotates evidence,
 it is done outside the process (stop, move the file/rows aside, restart). Disk
@@ -78,8 +86,18 @@ usage is reported by `GET /api/metrics` (`receipts.evidenceBytes`,
 silently overwriting the ledger; a stale lock is reclaimed when its pid is gone.
 
 `PI_STORE=sqlite` (Node 22+): the state, receipts and a lease row live in
-`$PI_DATA_DIR/store.db`. The server acquires a renewable **leadership lease**
-before it listens:
+`$PI_DATA_DIR/store.db`.
+
+`PI_STORE=postgres`: the same tables live in a Postgres server (Supabase is
+hosted Postgres) through the optional `pg` package. Reads are served from an
+in-memory snapshot; writes are queued and **flushed before the HTTP response is
+sent**, so the client never sees a success before the row is committed. A write
+failure answers `503 STORAGE_UNAVAILABLE` and stops the process instead of
+serving memory that diverged from the database. The JSON directory is imported
+once when the database is empty.
+
+Both shared backends acquire a renewable **leadership lease** before they
+listen:
 
 - one instance is active; it renews the lease every TTL/3;
 - a second instance exits with `REFUSING TO START` unless `PI_LEASE_WAIT_MS`
@@ -91,13 +109,24 @@ before it listens:
 - a graceful stop releases the lease immediately.
 
 This is **active/passive failover**, not horizontal scale-out: the in-memory
-rate limiter and the single-writer state model assume one active server. There
-is no Postgres backend in this repository; the storage module is where one
-would plug in, and it would need a client dependency plus its own tests before
-it could be claimed. SQLite is a local-file database: putting it on a network
-filesystem is only as safe as that filesystem's locking.
+rate limiter and the single-writer state model assume one active server.
+SQLite is a local-file database: putting it on a network filesystem is only as
+safe as that filesystem's locking. Postgres is the multi-host option.
 
 `node:sqlite` is built into Node 22+. The JSON backend still runs on Node 20.
+The Postgres backend needs `npm install pg`.
+
+## Supabase and the dashboard
+
+`supabase/migrations/` holds the dashboard read model: merchants, invoices,
+payments and receipts with row-level security. A browser session can read the
+public price book and its own ledger, and can never write. The verifier writes
+with the service role or by running directly on the Supabase database
+(`PI_DATABASE_URL`).
+
+When the verifier runs on JSON/SQLite, `node scripts/sync-supabase.mjs` mirrors
+the public read model into Supabase. `docs/LOVABLE-DASHBOARD.md` is the
+ready-to-build spec for the Lovable frontend.
 
 ## Reverse proxy and TLS
 

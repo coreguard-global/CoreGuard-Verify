@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+// Postgres backend proof. Optional: it needs `pg`, `@electric-sql/pglite` and
+// `@electric-sql/pglite-socket` installed (npm install --no-save ...). The main
+// suite stays dependency-free; CI runs this in its own job.
+//
+// PGlite is a real Postgres engine compiled to WASM, exposed over the Postgres
+// wire protocol, so the production `pg` driver is exercised end to end.
+
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+let PGlite;
+let PGLiteSocketServer;
+let pg;
+try {
+  ({ PGlite } = await import('@electric-sql/pglite'));
+  ({ PGLiteSocketServer } = await import('@electric-sql/pglite-socket'));
+  pg = (await import('pg')).default;
+} catch {
+  console.log('SKIP: Postgres test needs pg, @electric-sql/pglite and @electric-sql/pglite-socket');
+  console.log('      npm install --no-save pg @electric-sql/pglite @electric-sql/pglite-socket');
+  process.exit(0);
+}
+
+let pass = 0;
+const failures = [];
+
+function ok(name, condition, detail = '') {
+  if (condition) {
+    pass += 1;
+    console.log(`  ok   ${name}`);
+  } else {
+    failures.push(name);
+    console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+function section(title) {
+  console.log(`\n${title}`);
+}
+
+async function req(base, path, { method = 'GET', body, headers = {} } = {}) {
+  const res = await fetch(base + path, {
+    method,
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: 'manual',
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json, text };
+}
+
+function startServer(port, env) {
+  const child = spawn(process.execPath, [join(ROOT, 'server/index.mjs')], {
+    env: {
+      ...process.env,
+      PI_API_KEY: '',
+      PI_MERCHANT_UID: '',
+      PI_DATA_DIR: '',
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      ...env,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', (d) => (log += d));
+  child.stderr.on('data', (d) => (log += d));
+  child.tail = () => log.trim().split('\n').slice(-2).join(' | ');
+  child.all = () => log;
+  return child;
+}
+
+async function waitForServer(base, tries = 100) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const res = await fetch(`${base}/api/health`);
+      if (res.ok) return true;
+    } catch {
+      /* not listening yet */
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+function stopServer(child) {
+  return new Promise((resolve) => {
+    if (!child || child.exitCode !== null) return resolve();
+    child.once('exit', resolve);
+    child.kill('SIGTERM');
+  });
+}
+
+function waitExit(child) {
+  return new Promise((resolve) => {
+    if (!child || child.exitCode !== null) return resolve(child?.exitCode ?? null);
+    child.once('exit', (code, signal) => resolve(code ?? signal));
+  });
+}
+
+const main = async () => {
+  const pgPort = 5500 + (process.pid % 400);
+  const serverPort = 5900 + (process.pid % 400);
+  const serverPort2 = serverPort + 1;
+  const base = `http://127.0.0.1:${serverPort}`;
+  const base2 = `http://127.0.0.1:${serverPort2}`;
+  const databaseUrl = `postgres://postgres@127.0.0.1:${pgPort}/postgres`;
+  const dataDir = mkdtempSync(join(tmpdir(), 'cg-pg-'));
+
+  const engine = new PGlite();
+  await engine.waitReady;
+  const socket = new PGLiteSocketServer({ db: engine, port: pgPort, host: '127.0.0.1', maxConnections: 20 });
+  await socket.start();
+  const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 });
+  let child = null;
+
+  try {
+    section('Postgres boot');
+    child = startServer(serverPort, { PI_STORE: 'postgres', PI_DATABASE_URL: databaseUrl, PI_DATA_DIR: dataDir });
+    ok('the Postgres store starts', await waitForServer(base), child.tail());
+    const health = await req(base, '/api/health');
+    ok(
+      'the backend and lease are announced',
+      health.json?.storage?.backend === 'postgres' && !!health.json?.storage?.lease?.owner,
+      JSON.stringify(health.json?.storage)
+    );
+    const config = await req(base, '/api/config');
+    ok('the config states active/passive', config.json?.storage?.multiInstance === 'ACTIVE_PASSIVE');
+
+    section('Durability before the response');
+    const attack = await req(base, '/api/attack/amount_tamper', { method: 'POST' });
+    const receiptId = attack.json?.receipt?.receiptId;
+    const row = receiptId ? await pool.query('SELECT receipt_id FROM receipts WHERE receipt_id = $1', [receiptId]) : { rowCount: 0 };
+    ok(
+      'a receipt returned to the client is already committed',
+      !!receiptId && row.rowCount === 1,
+      `receiptId=${receiptId} rows=${row.rowCount}`
+    );
+    const statsBefore = await req(base, '/api/stats');
+    ok('the API counts it', statsBefore.json?.receipts === 1 && statsBefore.json?.evidenceFormat === 'postgres/1', JSON.stringify(statsBefore.json));
+
+    section('Restart keeps state');
+    await stopServer(child);
+    child = null;
+    child = startServer(serverPort, { PI_STORE: 'postgres', PI_DATABASE_URL: databaseUrl, PI_DATA_DIR: dataDir, PI_LEASE_TTL_MS: '3000' });
+    ok('the Postgres store restarts', await waitForServer(base), child.tail());
+    const statsAfter = await req(base, '/api/stats');
+    ok('receipts survive a restart', statsAfter.json?.receipts === statsBefore.json?.receipts, `${statsBefore.json?.receipts} → ${statsAfter.json?.receipts}`);
+    const byId = await req(base, `/api/receipts/${encodeURIComponent(receiptId)}`);
+    ok('a receipt is readable by id', byId.status === 200 && byId.json?.receipt?.receiptId === receiptId);
+
+    section('Leadership lease');
+    const contender = startServer(serverPort2, {
+      PI_STORE: 'postgres',
+      PI_DATABASE_URL: databaseUrl,
+      PI_DATA_DIR: mkdtempSync(join(tmpdir(), 'cg-pg2-')),
+      PI_LEASE_WAIT_MS: '0',
+    });
+    const contenderCode = await waitExit(contender);
+    ok(
+      'a second instance refuses without waiting',
+      contenderCode !== 0 && /leadership lease is held/.test(contender.all()),
+      contender.tail()
+    );
+
+    const killed = waitExit(child);
+    child.kill('SIGKILL');
+    await killed;
+    child = null;
+    child = startServer(serverPort2, {
+      PI_STORE: 'postgres',
+      PI_DATABASE_URL: databaseUrl,
+      PI_DATA_DIR: mkdtempSync(join(tmpdir(), 'cg-pg3-')),
+      PI_LEASE_TTL_MS: '3000',
+      PI_LEASE_WAIT_MS: '15000',
+    });
+    ok('a standby takes over after the lease expires', await waitForServer(base2), child.all().trim().split('\n').slice(-6).join(' | '));
+    const takeover = await req(base2, '/api/stats');
+    ok('the new leader serves the same database', takeover.json?.receipts === statsAfter.json?.receipts);
+    await stopServer(child);
+    child = null;
+
+    section('JSON to Postgres migration');
+    const legacyDir = mkdtempSync(join(tmpdir(), 'cg-pg-legacy-'));
+    let legacy = startServer(serverPort, { PI_DATA_DIR: legacyDir });
+    ok('a JSON store seeds the migration', await waitForServer(base), legacy.tail());
+    await req(base, '/api/attack/amount_tamper', { method: 'POST' });
+    const legacyStats = await req(base, '/api/stats');
+    await stopServer(legacy);
+    legacy = null;
+
+    // A migration targets a fresh database: reset the schema to prove it.
+    await pool.query('DROP TABLE IF EXISTS state');
+    await pool.query('DROP TABLE IF EXISTS receipts');
+    await pool.query('DROP TABLE IF EXISTS leases');
+    child = startServer(serverPort, { PI_STORE: 'postgres', PI_DATABASE_URL: databaseUrl, PI_DATA_DIR: legacyDir });
+    ok('the same directory starts on Postgres', await waitForServer(base), child.tail());
+    const migratedStats = await req(base, '/api/stats');
+    ok(
+      'existing receipts are imported, not lost',
+      migratedStats.json?.receipts === legacyStats.json?.receipts,
+      `${legacyStats.json?.receipts} → ${migratedStats.json?.receipts}`
+    );
+    ok('the legacy JSON files are left in place', existsSync(join(legacyDir, 'store.json')) && existsSync(join(legacyDir, 'receipts.ndjson')));
+    rmSync(legacyDir, { recursive: true, force: true });
+
+    await stopServer(child);
+    child = null;
+    const leaseRow = await pool.query('SELECT owner FROM leases WHERE name = $1', ['pi-verify-leader']);
+    ok('a graceful stop releases the lease', leaseRow.rowCount === 0);
+  } finally {
+    await stopServer(child);
+    await pool.end();
+    await socket.stop();
+    await engine.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+
+  console.log(`\n${pass} checks passed, ${failures.length} failed`);
+  if (failures.length) {
+    console.log('failed: ' + failures.join(' | '));
+    process.exit(1);
+  }
+};
+
+main().catch((err) => {
+  console.error('\npostgres verification crashed:', err);
+  process.exit(1);
+});

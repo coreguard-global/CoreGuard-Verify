@@ -122,3 +122,27 @@ jobs:
 
       - name: PIAR/1 claims guard
         run: npm run claims
+
+  # Postgres and Supabase are optional backends: `pg` and PGlite are installed
+  # only in this job, so the default install stays dependency-free. PGlite is a
+  # real Postgres engine exposed over the wire protocol.
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PI_PLATFORM_BASE: 'http://127.0.0.1:9'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Optional database test dependencies
+        run: npm install --no-save --no-package-lock --no-audit --no-fund pg @electric-sql/pglite @electric-sql/pglite-socket
+
+      - name: Postgres backend
+        run: npm run verify:postgres
+
+      - name: Supabase schema and RLS
+        run: npm run verify:supabase
