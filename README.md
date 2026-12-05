@@ -203,6 +203,7 @@ repeating here:
 - `docs/CODE-REVIEW.md` — what was wrong, what was fixed, what is deliberately accepted.
 - `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.
 - `docs/OPERATIONS.md` — configuration, retention, lock, proxy, secrets, logs and metrics.
+- `docs/releases/v0.1.0-evidence.json` — the machine-readable evidence behind the v0.1.0 release.
 - `docs/DEMO-SCRIPT.md` — the three-minute judge demo, beat by beat, with recovery lines.
 - `docs/PI-NET-INTEGRATION.md` — PiNet rules, what is implemented, what is still blocked.
 - `docs/THIRD-PARTY-LICENSES.md` — Pi SDK / Platform API terms, PiOS, and dependency licensing.
