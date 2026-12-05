@@ -1,0 +1,129 @@
+/**
+ * x402 resource-server middleware.
+ *
+ * Transport-agnostic: the caller passes the request headers and a handler,
+ * and gets back { status, headers, body } to write however it likes. The flow
+ * is the one from the x402 spec:
+ *
+ *   no PAYMENT-SIGNATURE        -> 402 + PAYMENT-REQUIRED (the challenge)
+ *   payload invalid             -> 402 + the refusal reason + a fresh challenge
+ *   payload valid, handler ok   -> the handler result + PAYMENT-RESPONSE
+ *   payload valid, handler err  -> the handler error, nothing is settled
+ *
+ * Settlement happens after the handler succeeded, so a failed resource never
+ * consumes the payment. A replay is refused by the facilitator's replay store.
+ */
+
+import { createChallenge } from "./pi-scheme.js";
+import {
+  HEADER_PAYMENT_REQUIRED,
+  HEADER_PAYMENT_RESPONSE,
+  HEADER_PAYMENT_SIGNATURE,
+  decodePaymentSignature,
+  encodePaymentRequired,
+  encodePaymentResponse,
+} from "./headers.js";
+
+function header(headers, name) {
+  if (!headers) return null;
+  if (typeof headers.get === "function") return headers.get(name);
+  const needle = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === needle) return Array.isArray(value) ? value[0] : value;
+  }
+  return null;
+}
+
+/**
+ * @param {object} args
+ * @param {object} args.facilitator   createFacilitator(...)
+ * @param {object|object[]} args.accepts  one or more paymentRequirements
+ * @param {{url:string, description?:string, mimeType?:string}} args.resource
+ * @param {Function} [args.handler]   async ({paymentPayload}) => {status?, headers?, body?}
+ */
+export function createX402Middleware({ facilitator, accepts, resource, handler } = {}) {
+  if (!facilitator || typeof facilitator.verify !== "function" || typeof facilitator.settle !== "function") {
+    throw new TypeError("a facilitator is required");
+  }
+  const accepted = (Array.isArray(accepts) ? accepts : [accepts]).filter(Boolean);
+  if (!accepted.length) throw new TypeError("accepts must contain at least one paymentRequirements");
+  const challenge = createChallenge({ resource, accepts: accepted });
+  const challengeHeaders = { [HEADER_PAYMENT_REQUIRED]: encodePaymentRequired(challenge) };
+
+  const refuse = (error, extra = {}) => ({
+    status: 402,
+    headers: { ...challengeHeaders },
+    body: { ...challenge, error, ...extra },
+  });
+
+  /**
+   * @param {object} args
+   * @param {object} args.headers   request headers (object or Headers)
+   * @param {Function} [args.handler]  overrides the middleware handler
+   * @returns {Promise<{status:number, headers:object, body:object}>}
+   */
+  async function process({ headers, handler: perRequest } = {}) {
+    const raw = header(headers, HEADER_PAYMENT_SIGNATURE);
+    if (!raw) return refuse("PAYMENT-SIGNATURE header is required");
+
+    const decoded = decodePaymentSignature(raw);
+    if (!decoded.ok) return refuse("invalid PAYMENT-SIGNATURE header", { detail: decoded.error });
+    const paymentPayload = decoded.value;
+
+    const requirements = accepted.find((candidate) => {
+      try {
+        return facilitator.verify({ paymentPayload, paymentRequirements: candidate }).isValid;
+      } catch {
+        return false;
+      }
+    });
+    if (!requirements) {
+      const first = facilitator.verify({ paymentPayload, paymentRequirements: accepted[0] });
+      return refuse(`payment refused: ${first.invalidReason ?? "invalid_payment"}`, { invalidReason: first.invalidReason ?? "invalid_payment" });
+    }
+
+    const run = perRequest ?? handler;
+    if (typeof run !== "function") throw new TypeError("a handler is required");
+    const result = (await run({ paymentPayload, paymentRequirements: requirements })) ?? {};
+
+    const settlement = await facilitator.settle({ paymentPayload, paymentRequirements: requirements });
+    if (!settlement.success) {
+      return refuse(`settlement failed: ${settlement.errorReason}`, { invalidReason: settlement.errorReason });
+    }
+
+    return {
+      status: result.status ?? 200,
+      headers: {
+        ...(result.headers ?? {}),
+        [HEADER_PAYMENT_RESPONSE]: encodePaymentResponse(settlement),
+      },
+      body: result.body ?? {},
+    };
+  }
+
+  return { challenge, process };
+}
+
+/**
+ * The facilitator's own HTTP surface: POST /verify and POST /settle with the
+ * JSON shapes from the x402 specification.
+ */
+export function createFacilitatorServer({ facilitator } = {}) {
+  if (!facilitator) throw new TypeError("a facilitator is required");
+
+  return async function handle({ path, body } = {}) {
+    const route = String(path || "").replace(/\/+$/, "");
+    if (route !== "/verify" && route !== "/settle") {
+      return { status: 404, body: { error: "not found" } };
+    }
+    if (!body || typeof body !== "object" || !body.paymentPayload || !body.paymentRequirements) {
+      return { status: 400, body: { error: "paymentPayload and paymentRequirements are required" } };
+    }
+    if (route === "/verify") {
+      const result = facilitator.verify(body);
+      return { status: 200, body: result };
+    }
+    const result = await facilitator.settle(body);
+    return { status: 200, body: result };
+  };
+}

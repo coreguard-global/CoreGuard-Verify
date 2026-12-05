@@ -84,11 +84,8 @@ el.signin?.addEventListener('click', async () => {
   el.signin.textContent = 'Connecting…';
   try {
     let accessToken = 'sandbox.merchant';
-    if (window.Pi) {
-      window.Pi.init({ version: '2.0', sandbox: cfg?.mode !== 'live' });
-      const auth = await window.Pi.authenticate(['username', 'payments'], () => {});
-      accessToken = auth.accessToken;
-    }
+    const auth = window.CGPi ? await window.CGPi.authenticate(['username', 'payments']) : null;
+    if (auth) accessToken = auth.accessToken;
     const res = await api('/api/session', { method: 'POST', body: { accessToken } });
     session = res.user;
     await refreshIdentity();

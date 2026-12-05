@@ -55,6 +55,33 @@ export function createPiTransport(env = process.env) {
       ledger.set(paymentId, { ...entry, completed: true });
       return { ok: true, paymentId };
     },
+    async cancel(paymentId) {
+      const entry = ledger.get(paymentId) || {};
+      if (entry.completed) {
+        const err = new Error('a completed payment cannot be cancelled');
+        err.status = 409;
+        throw err;
+      }
+      ledger.set(paymentId, { ...entry, cancelled: true });
+      return { ok: true, paymentId, cancelled: true };
+    },
+    /** Payments approved but never completed, as the Pi SDK reports them. */
+    async getIncompletePayments() {
+      return [...ledger.entries()]
+        .filter(([, entry]) => entry.approved && !entry.completed && !entry.cancelled)
+        .map(([identifier, entry]) => ({
+          identifier,
+          amount: entry.amount,
+          transaction: { txid: entry.txid || null, verified: false },
+          metadata: { invoiceId: entry.invoiceId },
+        }));
+    },
+    /** App-to-user payment (A2U): the app pays a Pioneer, sandbox only. */
+    async createA2UPayment({ amount, memo, toUid, metadata = {} }) {
+      const id = `pi_a2u_${ledger.size + 1}`;
+      ledger.set(id, { amount, memo, toUid, metadata, a2u: true, completed: true });
+      return { identifier: id, amount, to_uid: toUid, status: 'completed' };
+    },
     async getPayment(paymentId, hint = {}) {
       const entry = ledger.get(paymentId);
       if (hint.fault === 'transport_down') {
@@ -143,6 +170,22 @@ export function createPiTransport(env = process.env) {
     },
     async complete(paymentId, txid) {
       return call(`/payments/${encodeURIComponent(paymentId)}/complete`, { method: 'POST', body: { txid } });
+    },
+    /** Cancel an approved but uncompleted payment (the SDK's onCancel path). */
+    async cancel(paymentId) {
+      return call(`/payments/${encodeURIComponent(paymentId)}/cancel`, { method: 'POST', body: {} });
+    },
+    /** Payments the Pioneer left incomplete; the SDK asks us to resolve them. */
+    async getIncompletePayments() {
+      const list = await call('/payments/incomplete_server_payments');
+      return Array.isArray(list) ? list : [];
+    },
+    /** App-to-user payment: the app pays a Pioneer (requires the A2U permission). */
+    async createA2UPayment({ amount, memo, toUid, metadata = {} }) {
+      return call('/payments', {
+        method: 'POST',
+        body: { payment: { amount, memo, to_uid: toUid, metadata } },
+      });
     },
     /** Re-read after an ambiguous POST instead of repeating it. */
     retryPolicy: { retryable: ['GET'], moneyMutations: 'never blindly retried; state is re-read' },
