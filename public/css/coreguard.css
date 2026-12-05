@@ -664,6 +664,16 @@ pre.code .s { color: var(--allow); }
   .badge-preview { flex-wrap: wrap; }
 }
 
+/* narrow phones: wrap the links instead of scrolling a half-cut label */
+@media (max-width: 520px) {
+  .nav-links {
+    flex-wrap: wrap; gap: 0 2px; row-gap: 2px;
+    overflow-x: visible;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  .nav-links a { padding: 6px 8px; font-size: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
