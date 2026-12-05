@@ -30,16 +30,38 @@ $('#btn-check-json').addEventListener('click', () => {
   }
 });
 
-$('#btn-sample').addEventListener('click', async () => {
+// Loading fetches the list and then one receipt, so a second click would race the
+// first one's answer into the box. The button stays disabled until this load ends,
+// and a late answer from an older load can never overwrite a newer one.
+const btnSample = $('#btn-sample');
+let latestSeq = 0;
+
+btnSample.addEventListener('click', async () => {
+  if (btnSample.disabled) return;
+  const label = btnSample.textContent;
+  btnSample.disabled = true;
+  btnSample.setAttribute('aria-busy', 'true');
+  btnSample.textContent = 'Loading…';
+  const seq = ++latestSeq;
   try {
     const { receipts } = await api('/api/receipts');
-    if (!receipts.length) return toast('No receipts yet — run a payment or an attack', 'error');
+    if (!receipts.length) {
+      if (seq === latestSeq) toast('No receipts yet — run a payment or an attack', 'error');
+      return;
+    }
     const { receipt } = await api(`/api/receipts/${encodeURIComponent(receipts[0].receiptId)}`);
+    if (seq !== latestSeq) return;
     el.json.value = JSON.stringify(receipt, null, 2);
     el.id.value = receipt.receiptId;
     toast('Latest receipt loaded', 'ok');
   } catch (err) {
-    toast(err.message || 'Could not load a receipt', 'error');
+    if (seq === latestSeq) toast(err.message || 'Could not load a receipt', 'error');
+  } finally {
+    if (seq === latestSeq) {
+      btnSample.disabled = false;
+      btnSample.removeAttribute('aria-busy');
+      btnSample.textContent = label;
+    }
   }
 });
 
