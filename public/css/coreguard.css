@@ -250,6 +250,13 @@ pre, .receipt { max-width: 100%; }
 .kpi .value { font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
 .kpi .value small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
 
+/* The attack result header: the label names the scenario beside it, so the two
+   share a line and wrap together instead of the label sitting alone above a
+   wrapped title (which is what a column does at 320px). */
+.result-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.result-meta .label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); white-space: nowrap; }
+.result-meta .value { font-family: var(--display); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; min-width: 0; }
+
 /* ------------------------------------------------------------------ tables */
 
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
