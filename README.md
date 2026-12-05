@@ -181,6 +181,25 @@ testnet read-back (`npm --prefix piar1 run live:testnet`). It never submits a
 transaction and never holds funds. Licensing: MIT, with one verify-only Ed25519
 file under PiOS; see `piar1/NOTICE`.
 
+## Robot Payment Guard (`robot/`)
+
+`robot/` adds the machine-economy layer on top of PIAR/1: a robot's spending is
+pre-authorized by a signed capability token (per-operation and daily ceilings,
+allowed destination, expiry, sensor binding), each job gets a PIAR/1
+authorization receipt *before* payment, and the measured outcome is sealed in a
+completion receipt linked to that authorization. Payment is released only when
+both verify — offline, on the robot, with no server in the loop.
+
+```bash
+npm run test:robot     # 24 offline tests: task, guard, completion, OM1 adapter
+npm run demo:robot     # one task: authorize -> complete -> audit
+```
+
+The OM1 adapter (`robot/packages/adapters/om1.js`) is a register-tool prototype
+only — no OpenMind/FABRIC partnership or compatibility is claimed; see
+`robot/docs/FABRIC-INTEGRATION.md`.
+
+
 With `PI_PIAR1=1`, the live server issues a PIAR/1 receipt from the exact
 server-side intent **before** it asks the platform to approve a payment. If the
 receipt cannot be issued, the payment is not approved. The bridge is additive:
@@ -239,4 +258,6 @@ scripts/   verify-all.mjs (194 end-to-end checks) · verify-receipt.mjs (standal
 supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 71-test suite and docs
+robot/     Robot Payment Guard: capability tokens, authorization + completion
+           receipts chained to PIAR/1, OM1 register-tool prototype, 24 tests
 ```
