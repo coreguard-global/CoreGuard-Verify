@@ -2,6 +2,10 @@
 // Deliberately dependency-free: a single JSON document on disk is enough for a
 // testnet prototype and keeps the audit surface small. Every write is atomic-ish
 // (tmp file + rename) so a crash cannot leave a half-written ledger.
+//
+// Receipts do NOT live here: they are immutable evidence and are appended to
+// receipts.ndjson by server/evidence.mjs. Only mutable bookkeeping stays in this
+// document.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -14,9 +18,17 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = process.env.PI_DATA_DIR ? resolve(process.env.PI_DATA_DIR) : join(here, '..', '.data');
 const DATA_FILE = join(DATA_DIR, 'store.json');
 
+// A valid Pi/Stellar StrKey (G + 55 base32 chars) generated once from the label
+// "coreguard-pi-verify:demo-wallet". It is a *demo* receive-only address: the repo
+// holds no secret for it and it must never be used to receive real funds. A real
+// deployment always sets PI_APP_WALLET to its own wallet.
+//
+// Using a structurally valid address matters: PIAR/1 binds the exact destination and
+// rejects anything that is not a Pi address, so an invalid placeholder would make the
+// pre-payment receipt impossible to issue.
 export const APP_WALLET =
   process.env.PI_APP_WALLET ||
-  'GCGUARD7XQK4ZP2M3VJ5T2YHWPNU8LCRCOREGUARDPI2K9M4TA6QXWALLET';
+  'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD';
 
 let state = null;
 
@@ -66,7 +78,6 @@ function seed() {
     ],
     intents: [],
     payments: [],
-    receipts: [],
     nonces: {},
     events: [],
   };
@@ -99,13 +110,61 @@ export function save() {
 /**
  * The issuer signing key. Receipts are sealed with Ed25519 so a verifier can check
  * them with the published public key alone — no shared secret, no call back to us.
- * The private key lives only in the server data file; production would keep it in
- * a KMS or an env secret instead.
+ *
+ * Key location, in order of preference:
+ *   1. PI_ISSUER_KEY        — base64 PKCS#8 DER or a PEM document, in the environment
+ *   2. PI_ISSUER_KEY_FILE   — path to a PEM or base64 DER file (a mounted secret)
+ *   3. store.json           — generated on first boot, fine for a sandbox demo only
+ *
+ * The source is reported on the returned object so startup can warn when a live
+ * deployment is still using the persisted key.
  */
 const keyCache = new Map();
 
+function externalIssuerKey() {
+  const inline = String(process.env.PI_ISSUER_KEY || '').trim();
+  const file = String(process.env.PI_ISSUER_KEY_FILE || '').trim();
+  let material = inline;
+  if (!material && file) {
+    try {
+      material = readFileSync(resolve(file), 'utf8').trim();
+    } catch (err) {
+      throw new Error(`PI_ISSUER_KEY_FILE could not be read (${file}): ${err.message}`);
+    }
+  }
+  if (!material) return null;
+
+  let privateKeyObject;
+  try {
+    privateKeyObject = material.includes('BEGIN')
+      ? createPrivateKey({ key: material })
+      : createPrivateKey({ key: Buffer.from(material, 'base64'), format: 'der', type: 'pkcs8' });
+  } catch (err) {
+    throw new Error(`PI_ISSUER_KEY is not a readable PKCS#8 Ed25519 private key: ${err.message}`);
+  }
+  if (privateKeyObject.asymmetricKeyType !== 'ed25519') {
+    throw new Error(`PI_ISSUER_KEY must be Ed25519, got ${privateKeyObject.asymmetricKeyType || 'unknown'}`);
+  }
+  const publicKeyObject = createPublicKey(privateKeyObject);
+  return {
+    publicKey: publicKeyObject.export({ format: 'der', type: 'spki' }).toString('base64'),
+    privateKeyObject,
+    publicKeyObject,
+    source: 'env',
+  };
+}
+
 export function keypair(name = 'issuer') {
   if (keyCache.has(name)) return keyCache.get(name);
+
+  if (name === 'issuer') {
+    const external = externalIssuerKey();
+    if (external) {
+      keyCache.set(name, external);
+      return external;
+    }
+  }
+
   const s = db();
   s.keys = s.keys || {};
   if (!s.keys[name]) {
@@ -121,13 +180,37 @@ export function keypair(name = 'issuer') {
     publicKey: stored.public,
     privateKeyObject: createPrivateKey({ key: Buffer.from(stored.private, 'base64'), format: 'der', type: 'pkcs8' }),
     publicKeyObject: createPublicKey({ key: Buffer.from(stored.public, 'base64'), format: 'der', type: 'spki' }),
+    source: 'store',
   };
   keyCache.set(name, pair);
   return pair;
 }
 
-/** Stable, persisted signing secrets so receipts survive a restart. */
+/**
+ * Stable, persisted signing secrets so receipts survive a restart.
+ *
+ * A real deployment supplies them from the environment instead:
+ *   PI_SESSION_SECRET  — HMAC key for the session cookie
+ *   PI_RECEIPT_SECRET  — HMAC key for the internal receipt seal
+ * Both must be at least 32 characters; a short key is refused rather than weakened.
+ */
+const ENV_SECRETS = Object.freeze({
+  session: 'PI_SESSION_SECRET',
+  receipt: 'PI_RECEIPT_SECRET',
+});
+
+const MIN_SECRET_LENGTH = 32;
+
 export function secret(name) {
+  const envName = ENV_SECRETS[name];
+  const fromEnv = envName ? String(process.env[envName] || '') : '';
+  if (fromEnv) {
+    if (fromEnv.length < MIN_SECRET_LENGTH) {
+      throw new Error(`${envName} must be at least ${MIN_SECRET_LENGTH} characters (got ${fromEnv.length})`);
+    }
+    return fromEnv;
+  }
+
   const s = db();
   s.secrets = s.secrets || {};
   if (!s.secrets[name]) {

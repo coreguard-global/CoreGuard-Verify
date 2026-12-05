@@ -13,8 +13,9 @@ you expected.
 This repository has two surfaces:
 
 1. **The Pi app / merchant prototype** (`server/`, `public/`) — sessions, store
-   ownership, price book, rate limits, evidence receipts (`cg-pi-receipt/1`),
-   sandbox/live transport. Report auth bypass, ownership takeover, refusal
+   ownership, price book, rate limits, CSRF/Origin checks, evidence receipts
+   (`cg-pi-receipt/1`) in append-only `receipts.ndjson`, the single-writer data
+   lock, sandbox/live transport. Report auth bypass, ownership takeover, refusal
    revival, receipt forgery, unbounded body or traversal issues here.
 2. **The PIAR/1 authorization module** (`piar1/`) — its full threat model and
    scope are in `piar1/SECURITY.md` and `piar1/docs/THREAT-MODEL.md`. Report
@@ -33,10 +34,24 @@ This repository has two surfaces:
 
 ## Key handling
 
-The demo issuer keys are files under a git-ignored data directory (mode
-`0600`). They are not a production key store. Real deployments need a KMS/HSM,
+The issuer key and the HMAC secrets are read from the environment first:
+`PI_ISSUER_KEY` / `PI_ISSUER_KEY_FILE`, `PI_SESSION_SECRET` and
+`PI_RECEIPT_SECRET`. A secret shorter than 32 characters stops the process at
+boot. Only when none is configured does a sandbox deployment fall back to a
+generated key and secrets under the git-ignored data directory (mode `0600`).
+That fallback is not a production key store: real deployments need a KMS/HSM,
 rotation and revocation. Treat any key that has appeared in a log, shell
 history, bundle or screenshot as compromised.
+
+## Hardening in this tree
+
+- The session cookie is `HttpOnly; SameSite=Strict` and mutating API calls are
+  origin-checked (`Origin` / `Sec-Fetch-Site`).
+- Receipts are immutable evidence: append-only, `fsync`ed, never truncated.
+- One process owns one data directory (pid lock); a second refuses to start.
+- Request ids and JSON logs never include bodies, cookies or secrets.
+- `docs/OPERATIONS.md` documents configuration, retention, proxy trust,
+  rotation and the remaining limits (in-memory rate limiter, single instance).
 
 ## Claims
 
