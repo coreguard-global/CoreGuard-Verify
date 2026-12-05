@@ -1434,6 +1434,34 @@ route('POST', '/api/payments/resume', async (req, res, ctx) => {
   reply(res, result, { resumed: true });
 });
 
+// The Pi SDK's onCancel path. A payment may be cancelled only before it is
+// settled; once PAID, cancellation would be a lie about funds that moved.
+route('POST', '/api/payments/cancel', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { paymentId } = ctx.body || {};
+  if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
+
+  const record = db().payments.find((p) => p.id === paymentId);
+  if (!record) return json(res, 404, { error: 'no payment on record for this id' });
+  if (record.uid && record.uid !== ctx.session.uid) return json(res, 403, { error: 'this payment belongs to another Pioneer' });
+  if (record.status === 'PAID') return json(res, 409, { error: 'a settled payment cannot be cancelled', code: 'ALREADY_SETTLED' });
+
+  try {
+    await pi.cancel(paymentId);
+  } catch (err) {
+    return json(res, err.status && err.status < 500 ? err.status : 502, {
+      error: 'the platform did not confirm the cancellation',
+      detail: String(err.message || err),
+      code: 'CANCEL_FAILED',
+    });
+  }
+  record.status = 'CANCELLED';
+  record.verdict = VERDICT.BLOCK;
+  save();
+  event('payment.cancelled', { paymentId });
+  json(res, 200, { ok: true, paymentId, status: 'CANCELLED', note: 'a cancelled payment cannot be completed later' });
+});
+
 route('GET', '/api/receipts', async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const rawLimit = url.searchParams.get('limit');
@@ -1680,7 +1708,7 @@ async function serveStatic(req, res, pathname) {
       // script, which is why script-src keeps 'unsafe-inline'; even so, a script
       // tag pointing at another host can no longer load or exfiltrate.
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.minepi.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.minepi.com https://sdk.minepi.com; object-src 'none'; base-uri 'none'; form-action 'self'",
       'Referrer-Policy': 'no-referrer',
       'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
     });

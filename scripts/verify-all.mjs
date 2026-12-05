@@ -507,6 +507,35 @@ const main = async () => {
   ok('completion without an authorization is BLOCK', fabricated.json?.verdict === 'BLOCK', JSON.stringify(fabricated.json?.verdict));
   ok('and it says why', /authorization/i.test(fabricated.json?.reason || ''), fabricated.json?.reason);
 
+  section('Cancel path');
+  const cancelInvoice = (
+    await req('/api/invoices', { method: 'POST', cookie: merchant.cookie, body: { label: 'Cancel probe', amountPi: 2 } })
+  ).json?.invoice;
+  const cancelIntent = (
+    await req('/api/intents', { method: 'POST', cookie: alice.cookie, body: { invoiceId: cancelInvoice.id } })
+  ).json?.intent;
+  const cancelPaymentId = 'pi_pay_cancel_' + Date.now();
+  const cancelAuth = await req('/api/payments/authorize', {
+    method: 'POST',
+    cookie: alice.cookie,
+    body: { intentId: cancelIntent.id, paymentId: cancelPaymentId },
+  });
+  ok('an approved payment can be cancelled before settlement', cancelAuth.json?.verdict === 'ALLOW', JSON.stringify(cancelAuth.json?.reason));
+  const cancelled = await req('/api/payments/cancel', { method: 'POST', cookie: alice.cookie, body: { paymentId: cancelPaymentId } });
+  ok(
+    'the server confirms the cancellation',
+    cancelled.status === 200 && cancelled.json?.status === 'CANCELLED',
+    `got ${cancelled.status} ${JSON.stringify(cancelled.json)}`
+  );
+  const afterCancel = await req('/api/payments/complete', {
+    method: 'POST',
+    cookie: alice.cookie,
+    body: { intentId: cancelIntent.id, paymentId: cancelPaymentId },
+  });
+  ok('a cancelled payment cannot be completed later', afterCancel.json?.verdict === 'BLOCK', JSON.stringify(afterCancel.json?.verdict));
+  const anonCancel = await req('/api/payments/cancel', { method: 'POST', body: { paymentId: cancelPaymentId } });
+  ok('anonymous cancellation is refused (401)', anonCancel.status === 401, `got ${anonCancel.status}`);
+
   section('Receipts');
   const receipt = done1.json?.receipt;
   const valid = await req('/api/verify/receipt', { method: 'POST', body: { receipt } });
@@ -1171,7 +1200,7 @@ const main = async () => {
   }
 
   section('Clean up');
-  for (const id of [tempInvoice, dupeInvoice?.id].filter(Boolean)) {
+  for (const id of [tempInvoice, dupeInvoice?.id, cancelInvoice?.id].filter(Boolean)) {
     const retired = await req(`/api/invoices/${encodeURIComponent(id)}`, { method: 'DELETE', cookie: merchant.cookie });
     ok(`invoice ${id} retired (history kept)`, retired.status === 200 && retired.json?.invoice?.active === false, `got ${retired.status}`);
   }

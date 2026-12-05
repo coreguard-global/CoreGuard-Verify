@@ -43,12 +43,8 @@ el.btnSignin.addEventListener('click', async () => {
   el.btnSignin.textContent = 'Connecting…';
   try {
     let accessToken = 'sandbox.pioneer';
-    if (window.Pi) {
-      const sandbox = state.cfg?.mode !== 'live';
-      window.Pi.init({ version: '2.0', sandbox });
-      const auth = await window.Pi.authenticate(['username', 'payments'], onIncompletePayment);
-      accessToken = auth.accessToken;
-    }
+    const auth = window.CGPi ? await window.CGPi.authenticate(['username', 'payments'], onIncompletePayment) : null;
+    if (auth) accessToken = auth.accessToken;
     const res = await api('/api/session', { method: 'POST', body: { accessToken } });
     setUser(res.user);
     toast(`Signed in as ${res.user.username}`, 'ok');
@@ -178,8 +174,8 @@ el.btnPay.addEventListener('click', async () => {
     state.intent = intent;
     markStep('intent', 'done', `${fmtPi(intent.amountPi)} · nonce ${shortId(intent.nonce, 8, 4)}`);
 
-    if (window.Pi && state.cfg?.mode === 'live') {
-      window.Pi.createPayment(
+    if (window.CGPi && state.cfg?.mode === 'live') {
+      window.CGPi.createPayment(
         {
           amount: intent.amountPi,
           memo: state.selected.memo || state.selected.label,
@@ -188,10 +184,11 @@ el.btnPay.addEventListener('click', async () => {
         {
           onReadyForServerApproval: (paymentId) => approve(intent, paymentId),
           onReadyForServerCompletion: (paymentId, txid) => complete(intent, paymentId, txid),
-          onCancel: () => {
+          onCancel: (paymentId) => {
             markStep('intent', 'warn', 'cancelled by Pioneer');
             setFlow('cancelled');
             toast('Payment cancelled in the wallet', 'error');
+            if (paymentId) cancelPayment(paymentId);
           },
           onError: (error) => {
             markStep('intent', 'fail', String(error?.message || error));
@@ -231,8 +228,16 @@ async function approve(intent, paymentId) {
   return res;
 }
 
-async function complete(intent, paymentId, txid) {
-  setFlow('verifying execution');
+// The Pi SDK cancelled the payment: tell the server so it is not left approved.
+async function cancelPayment(paymentId) {
+  try {
+    await api('/api/payments/cancel', { method: 'POST', body: { paymentId } });
+  } catch (err) {
+    toast(err.message || 'The server did not confirm the cancellation', 'error');
+  }
+}
+
+async function complete(intent, paymentId, txid) {  setFlow('verifying execution');
   const res = await api('/api/payments/complete', { method: 'POST', body: { intentId: intent.id, paymentId, txid } });
   markStep('execution', res.verdict === 'ALLOW' ? 'done' : res.verdict === 'BLOCK' ? 'fail' : 'warn', res.reason);
   if (res.verdict === 'ALLOW') markStep('settlement', 'done', `txid ${shortId(res.receipt?.subject?.paymentId, 8, 4)} · completed`);

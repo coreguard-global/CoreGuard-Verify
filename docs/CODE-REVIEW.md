@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (208 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (213 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 208 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 213 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,12 +244,12 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-208 checks, 0 failed.
+213 checks, 0 failed.
 
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 208 checks.
+the suite; the count grew from 123 to 213 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -262,6 +262,10 @@ the suite; the count grew from 123 to 208 checks.
 | P2 | Postgres + Supabase | `PI_STORE=postgres` (Supabase-compatible) with queued writes flushed before the response; Supabase read model with RLS; Lovable dashboard spec; JSON→Postgres migration | 16 Postgres checks (durability before response, restart, lease takeover, migration) and 11 RLS checks (anon, two merchants, forged write refused, service role) |
 | P2 | x402 server leg | `PI_X402=1`: `GET /api/x402`, a 402 challenge for a priced invoice, verify/settle routes with the Pi scheme over PIAR/1, sandbox-only settlement, replay refusal | 14 checks: off by default, challenge header, server-side price/payee, verify, labelled settlement, PAYMENT-RESPONSE, replay refused, amount tamper, malformed envelope |
 | P2 | FABRIC conformance | `fabric/` matches the official SDK for webhook HMAC, recovery Ed25519, auth headers, idempotency, error envelopes and MCP envelopes; official vectors plus a live cross-check | 20 tests + conformance: the official SDK's signatures verify with ours and ours match theirs byte for byte |
+| P2 | FABRIC REST client | `FabricClient` mirrors the official SDK methods (`me`, `getEvents`, `searchListings`, `createOffer`, recovery, session) with injected fetch and `watchEvents` (cursor store, dedupe, backoff) | 5 tests against a local stub: auth scheme, query, idempotency reuse, error envelope, event dedupe/cursor |
+| P2 | x402 middleware + client | resource-server middleware (402 challenge, verify, handler, settle-after-success, PAYMENT-RESPONSE), facilitator HTTP surface (`/verify`, `/settle`) and a paying fetch (one signed retry) | 9 tests: challenge, allow, replay, invalid payload, failed handler does not settle, facilitator routes, client retry/decline, real-socket exchange |
+| P2 | Official Pi SDK | `public/js/pi-sdk.js` loads `window.Pi` from `sdk.minepi.com`, initializes once, and only calls authenticate/payments inside Pi Browser; CSP allows the official origins; `wallet_address`/native features available | static integration; the sandbox fallback is covered by the existing sign-in checks |
+| P2 | Pi transport completeness | `cancel`, `getIncompletePayments` and A2U `createA2UPayment` added to both transports; `POST /api/payments/cancel` only before settlement | cancel confirmed, cancelled payment cannot complete, anonymous cancel 401 |
 | P1 | Observability | `X-Request-Id` on every response, one JSON log object per line, `GET /api/metrics` | request id echoed, every log line parses, metrics carry counters only |
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P2 | Receipt decision table | `docs/RECEIPTS.md` documents both families, the verdict mapping and what neither proves | linked from README and referenced by the review |
@@ -289,5 +293,5 @@ the suite; the count grew from 123 to 208 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 208 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 213 checks, exits non-zero on any disagreement
 ```
