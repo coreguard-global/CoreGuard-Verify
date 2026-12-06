@@ -160,7 +160,7 @@ export function robotTaskCanonical(task) {
  * @param {{publicKeyHex:string, sign:(bytes:Uint8Array)=>string}} args.issuer
  * @returns {{ok:boolean, code:string|null, error:string|null, token:object|null, task:object|null}}
  */
-export function issueCapabilityToken({ task, issuer } = {}) {
+export function issueCapabilityToken({ task, issuer, signatureVerifier } = {}) {
   let normalized;
   try {
     normalized = normalizeRobotTask(task);
@@ -183,7 +183,7 @@ export function issueCapabilityToken({ task, issuer } = {}) {
   if (typeof signature !== "string" || !HEX128_RE.test(signature)) {
     return { ok: false, code: "MALFORMED_INPUT", error: "issuer.sign must return 64 bytes of lowercase hex", token: null, task: normalized };
   }
-  if (!verifySignatureHex(issuer.publicKeyHex, bytes, signature)) {
+  if (!(signatureVerifier || verifySignatureHex)(issuer.publicKeyHex, bytes, signature)) {
     return { ok: false, code: "BAD_SIGNATURE", error: "issuer.sign does not sign with issuer.publicKeyHex", token: null, task: normalized };
   }
   return { ok: true, code: null, error: null, token: { ...normalized, digest, signature }, task: normalized };
@@ -206,7 +206,7 @@ function normalizePinnedKeys(input) {
  *
  * @returns {{decision:"PASS"|"BLOCK", code:string|null, reasons:Array, task:object|null}}
  */
-export function verifyCapabilityToken({ token, issuerPublicKeys, issuerPublicKeyHex, nowSeconds } = {}) {
+export function verifyCapabilityToken({ token, issuerPublicKeys, issuerPublicKeyHex, nowSeconds, signatureVerifier } = {}) {
   const reasons = [];
   const add = (code, message) => reasons.push({ code, message });
   const finish = () => ({
@@ -252,7 +252,7 @@ export function verifyCapabilityToken({ token, issuerPublicKeys, issuerPublicKey
   // The signing key is not inside the task, so try every pinned key.
   let verified = false;
   for (const key of pinned) {
-    if (verifySignatureHex(key, bytes, signature)) {
+    if ((signatureVerifier || verifySignatureHex)(key, bytes, signature)) {
       verified = true;
       break;
     }

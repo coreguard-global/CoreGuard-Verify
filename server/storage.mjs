@@ -272,6 +272,11 @@ export async function initStorage() {
       expires_at BIGINT NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL,
+      expires_at BIGINT NOT NULL
+    );
   `);
   await pgMigrate();
   const stateRow = await pgQuery('SELECT json FROM state WHERE id = 1');
@@ -365,6 +370,29 @@ async function pgInsertReceipt(record) {
   } finally {
     client.release();
   }
+}
+
+/**
+ * One atomic fixed-window hit in Postgres. Shared by every instance, so the
+ * budget is fleet-wide instead of per-process. Returns retry-after seconds
+ * when the window is exhausted, otherwise null.
+ */
+export async function rateLimitHit(key, limit, windowMs, nowMs = Date.now()) {
+  if (STORE_BACKEND !== 'postgres') throw new Error('shared rate limiting requires PI_STORE=postgres');
+  if (!pgPool) throw new Error('initStorage() must be awaited before rate limiting');
+  if (!limit) return null;
+  const expiresAt = nowMs + windowMs;
+  const { rows } = await pgQuery(
+    'INSERT INTO rate_limits (key, count, expires_at) VALUES ($1, 1, $3) ' +
+      'ON CONFLICT (key) DO UPDATE SET ' +
+      'count = CASE WHEN rate_limits.expires_at <= $2 THEN 1 ELSE rate_limits.count + 1 END, ' +
+      'expires_at = CASE WHEN rate_limits.expires_at <= $2 THEN $3 ELSE rate_limits.expires_at END ' +
+      'RETURNING count, expires_at',
+    [key, nowMs, expiresAt]
+  );
+  const row = rows[0];
+  if (!row || Number(row.count) <= limit) return null;
+  return Math.max(1, Math.ceil((Number(row.expires_at) - nowMs) / 1000));
 }
 
 function pgEnqueue(task) {

@@ -31,6 +31,7 @@ import {
 } from '../core/src/robot-task.js';
 import { authorizeOperation, auditChain, verifyAuthorization } from '../core/src/robot-guard.js';
 import { issueCompletion, verifyCompletion } from '../core/src/robot-completion.js';
+import { signatureVerifier as nativeSignatureVerifier } from '../../../server/native-verify.mjs';
 
 export const MCP_SERVER_NAME = 'coreguard-robot-guard';
 export const MCP_SERVER_VERSION = '1.0.0';
@@ -152,6 +153,7 @@ export function createGuardTools(env = process.env) {
         issuer: guard,
         nowSeconds: ctx.now,
         spentToday: ctx.spentToday,
+        signatureVerifier: nativeSignatureVerifier(),
       });
       return {
         allowed: result.ok,
@@ -170,8 +172,9 @@ export function createGuardTools(env = process.env) {
         completion: params.completion,
         authorization: params.authorization,
         issuerPublicKeys: ctx.guardKeys,
+        signatureVerifier: nativeSignatureVerifier(),
       });
-      const auth = verifyAuthorization({ authorization: params.authorization, issuerPublicKeys: ctx.guardKeys, nowSeconds: ctx.now });
+      const auth = verifyAuthorization({ authorization: params.authorization, issuerPublicKeys: ctx.guardKeys, nowSeconds: ctx.now, signatureVerifier: nativeSignatureVerifier() });
       const allowed = result.decision === 'PASS' && auth.decision === 'PASS';
       return {
         allowed,
@@ -185,13 +188,13 @@ export function createGuardTools(env = process.env) {
 
     verify_capability_token(params = {}) {
       const ctx = context();
-      const result = verifyCapabilityToken({ token: params.token, issuerPublicKeys: ctx.operatorKeys, nowSeconds: ctx.now });
+      const result = verifyCapabilityToken({ token: params.token, issuerPublicKeys: ctx.operatorKeys, nowSeconds: ctx.now, signatureVerifier: nativeSignatureVerifier() });
       return { decision: result.decision, code: result.code, reasons: result.reasons };
     },
 
     audit_chain(params = {}) {
       const ctx = context();
-      const result = auditChain({ authorizations: params.authorizations, issuerPublicKeys: ctx.guardKeys, nowSeconds: ctx.now });
+      const result = auditChain({ authorizations: params.authorizations, issuerPublicKeys: ctx.guardKeys, nowSeconds: ctx.now, signatureVerifier: nativeSignatureVerifier() });
       return { decision: result.decision, code: result.code, total: result.total, count: result.count, reasons: result.reasons };
     },
   };

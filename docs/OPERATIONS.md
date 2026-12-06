@@ -39,6 +39,10 @@ row exists because the code reads it.
 | `PI_INSTANCE_ID` | host:pid:random | lease owner id |
 | `PI_PIAR1` | `0` | `1` enables the PIAR/1 pre-payment authorization bridge |
 | `PI_X402` | `0` | `1` enables the x402/2 Pi payment leg (challenge, verify, sandbox-only settle) |
+| `PI_NATIVE_VERIFY` | `0` | `1` verifies Ed25519 signatures with `node:crypto` on the server (same decisions, ~20-50x faster than the pure-JS verifier) |
+| `PI_HORIZON_VERIFY` | `0` | `1` independently confirms completed payments on Horizon; unconfirmed payments become UNKNOWN |
+| `PI_HORIZON_BASE` | `https://api.testnet.minepi.com` | Horizon API base for read-back |
+| `PI_RATE_SHARED` | `0` | `1` uses fleet-wide Postgres rate-limit buckets (needs `PI_STORE=postgres`) |
 | `PI_A2U_ENABLED` | `0` | `1` enables app-to-user payouts (`POST /api/payments/a2u`, store owner only) |
 | `PI_A2U_MAX_PER_PAYMENT` / `PI_A2U_MAX_PER_DAY` | `10` / `100` | A2U caps in PI |
 | `PI_LOCK` | `1` | `0` disables the single-writer lock (not recommended) |

@@ -108,7 +108,7 @@ function completionKey(completion) {
  *
  * @returns {{decision:"PASS"|"BLOCK", code:string|null, reasons:Array, counts:object, totalAuthorized:string}}
  */
-export function verifyBundle({ bundle, issuerPublicKeys, nowSeconds } = {}) {
+export function verifyBundle({ bundle, issuerPublicKeys, nowSeconds, signatureVerifier } = {}) {
   const reasons = [];
   const checks = [];
   const add = (id, ok, detail = "") => {
@@ -162,7 +162,7 @@ export function verifyBundle({ bundle, issuerPublicKeys, nowSeconds } = {}) {
     "SIGNATURE_VALID",
     typeof bundle.signerPublicKeyHex === "string" && HEX64_RE.test(bundle.signerPublicKeyHex) &&
       typeof bundle.signature === "string" && HEX128_RE.test(bundle.signature) &&
-      verifySignatureHex(bundle.signerPublicKeyHex, utf8Bytes(canonicalJson(core)), bundle.signature),
+      (signatureVerifier || verifySignatureHex)(bundle.signerPublicKeyHex, utf8Bytes(canonicalJson(core)), bundle.signature),
     "bundle signed by its declared signer"
   );
 
@@ -177,7 +177,7 @@ export function verifyBundle({ bundle, issuerPublicKeys, nowSeconds } = {}) {
       seenAuthorizations.add(key);
       byReceiptId.set(key, authorization);
     }
-    const checked = verifyAuthorization({ authorization, issuerPublicKeys, nowSeconds });
+    const checked = verifyAuthorization({ authorization, issuerPublicKeys, nowSeconds, signatureVerifier });
     add("AUTHORIZATION_VERIFIES", checked.decision === "PASS", checked.reasons[0]?.message ?? "ok");
     try {
       amounts.push(normalizePiAmount(authorization.amount));
@@ -197,7 +197,7 @@ export function verifyBundle({ bundle, issuerPublicKeys, nowSeconds } = {}) {
     const authorization = byReceiptId.get(completion.authorizationReceiptId);
     add("COMPLETION_LINKED", !!authorization, completion.authorizationReceiptId);
     if (authorization) {
-      const checked = verifyCompletion({ completion, authorization, issuerPublicKeys });
+      const checked = verifyCompletion({ completion, authorization, issuerPublicKeys, signatureVerifier });
       add("COMPLETION_VERIFIES", checked.decision === "PASS", checked.reasons[0]?.message ?? "ok");
     }
   }

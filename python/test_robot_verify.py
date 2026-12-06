@@ -10,8 +10,11 @@ import unittest
 from robot_verify import (
     canonical_json,
     sha256_hex,
+    verify_authorization_envelope,
+    verify_bundle,
     verify_capability_token,
     verify_completion,
+    verify_delegation_chain,
     verify_ed25519,
 )
 
@@ -71,6 +74,49 @@ class CompletionCasesTest(unittest.TestCase):
     def test_garbage_never_raises(self):
         self.assertEqual(verify_completion(None, "x", "y", [])["decision"], "BLOCK")
         self.assertEqual(verify_completion({}, "x", "y", [])["decision"], "BLOCK")
+
+
+class PiarCasesTest(unittest.TestCase):
+    def test_all_vectors(self):
+        for case in VECTORS["piarCases"]:
+            with self.subTest(case=case["name"]):
+                result = verify_authorization_envelope(case["authorization"], [VECTORS["guardPublicKeyHex"]], case["nowSeconds"])
+                self.assertEqual(result["decision"], case["expected"]["decision"], result)
+                if case["expected"]["code"] is not None:
+                    self.assertEqual(result["code"], case["expected"]["code"])
+
+    def test_garbage_never_raises(self):
+        self.assertEqual(verify_authorization_envelope(None, [], 0)["decision"], "BLOCK")
+        self.assertEqual(verify_authorization_envelope({}, [], 0)["decision"], "BLOCK")
+
+
+class DelegationCasesTest(unittest.TestCase):
+    def test_all_vectors(self):
+        for case in VECTORS["delegationCases"]:
+            with self.subTest(case=case["name"]):
+                result = verify_delegation_chain(
+                    case["rootToken"],
+                    case["delegations"],
+                    [VECTORS["operatorPublicKeyHex"]],
+                    case["nowSeconds"],
+                    revocation_list=case.get("revocationList"),
+                    revocation_public_keys_hex=[VECTORS["operatorPublicKeyHex"]],
+                )
+                self.assertEqual(result["decision"], case["expected"]["decision"], result)
+                if case["expected"]["code"] is not None:
+                    self.assertEqual(result["code"], case["expected"]["code"])
+
+
+class BundleCasesTest(unittest.TestCase):
+    def test_all_vectors(self):
+        for case in VECTORS["bundleCases"]:
+            with self.subTest(case=case["name"]):
+                result = verify_bundle(case["bundle"], [VECTORS["guardPublicKeyHex"]], case["nowSeconds"])
+                self.assertEqual(result["decision"], case["expected"]["decision"], result)
+                if case["expected"]["code"] is not None:
+                    self.assertEqual(result["code"], case["expected"]["code"])
+                if case["expected"]["decision"] == "PASS":
+                    self.assertEqual(result["counts"], {"authorizations": 1, "completions": 1})
 
 
 class Ed25519Test(unittest.TestCase):

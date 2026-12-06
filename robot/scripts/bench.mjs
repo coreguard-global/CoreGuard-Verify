@@ -20,6 +20,10 @@ import { createFacilitator, sandboxSettler, createMemoryReplayStore } from "../.
 import { createPaymentRequirements, createPiPaymentPayload, piToStroops } from "../../x402/packages/core/src/pi-scheme.js";
 
 const NOW = 1_800_000_000;
+const nativeVerifier =
+  String(process.env.PI_NATIVE_VERIFY || "").trim() === "1"
+    ? (await import("../../server/native-verify.mjs")).nativeVerifySignatureHex
+    : undefined;
 const seed = (label) => createHash("sha256").update(`coreguard-robot-bench:${label}`).digest("hex");
 
 function measure(name, iterations, fn) {
@@ -94,18 +98,19 @@ export function runBench({ iterations = 200 } = {}) {
     settler: sandboxSettler(),
     replayStore: createMemoryReplayStore(),
     nowSeconds: NOW + 30,
+    signatureVerifier: nativeVerifier,
   });
 
   const benchmarks = [
-    measure("verifyCapabilityToken", iterations, () =>
-      verifyCapabilityToken({ token, issuerPublicKeys: [operator.publicKeyHex], nowSeconds: NOW + 30 })),
-    measure("authorizeOperation", Math.max(20, Math.floor(iterations / 2)), () =>
-      authorizeOperation({ token, issuerPublicKeys: [operator.publicKeyHex], request, issuer: guard, nowSeconds: NOW + 20 })),
-    measure("verifyAuthorization", iterations, () =>
-      verifyAuthorization({ authorization: authorized.authorization, issuerPublicKeys: [guard.publicKeyHex], nowSeconds: NOW + 30 })),
-    measure("verifyCompletion", iterations, () =>
-      verifyCompletion({ completion, authorization: authorized.authorization, issuerPublicKeys: [guard.publicKeyHex] })),
-    measure("x402Facilitator.verify", iterations, () =>
+    measure(`verifyCapabilityToken${nativeVerifier ? " (native)" : ""}`, iterations, () =>
+      verifyCapabilityToken({ token, issuerPublicKeys: [operator.publicKeyHex], nowSeconds: NOW + 30, signatureVerifier: nativeVerifier })),
+    measure(`authorizeOperation${nativeVerifier ? " (native)" : ""}`, Math.max(20, Math.floor(iterations / 2)), () =>
+      authorizeOperation({ token, issuerPublicKeys: [operator.publicKeyHex], request, issuer: guard, nowSeconds: NOW + 20, signatureVerifier: nativeVerifier })),
+    measure(`verifyAuthorization${nativeVerifier ? " (native)" : ""}`, iterations, () =>
+      verifyAuthorization({ authorization: authorized.authorization, issuerPublicKeys: [guard.publicKeyHex], nowSeconds: NOW + 30, signatureVerifier: nativeVerifier })),
+    measure(`verifyCompletion${nativeVerifier ? " (native)" : ""}`, iterations, () =>
+      verifyCompletion({ completion, authorization: authorized.authorization, issuerPublicKeys: [guard.publicKeyHex], signatureVerifier: nativeVerifier })),
+    measure(`x402Facilitator.verify${nativeVerifier ? " (native)" : ""}`, iterations, () =>
       facilitator.verify({ paymentPayload, paymentRequirements: requirements })),
   ];
 

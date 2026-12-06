@@ -126,6 +126,7 @@ export function issueReceipt({
   issuer,
   nowSeconds,
   ttlSeconds = 600,
+  signatureVerifier,
 } = {}) {
   const net = requireNetwork(network);
 
@@ -206,7 +207,7 @@ export function issueReceipt({
   if (typeof signature !== "string" || !HEX128_RE.test(signature)) {
     return { ok: false, code: "MALFORMED_INPUT", error: "issuer.sign must return 64 bytes of lowercase hex", receipt: null };
   }
-  if (!verifySignatureHex(issuer.publicKeyHex, bytes, signature)) {
+  if (!(signatureVerifier || verifySignatureHex)(issuer.publicKeyHex, bytes, signature)) {
     return { ok: false, code: "BAD_SIGNATURE", error: "issuer.sign does not sign with issuer.publicKeyHex", receipt: null };
   }
 
@@ -255,6 +256,9 @@ function parseTtlCap(value, fallback = null) {
  * @param {object} [args.expectedPolicy]
  * @param {number|string} [args.maxTtlSeconds]
  * @param {number} [args.clockSkewSeconds=30]
+ * @param {(publicKeyHex:string, message:Uint8Array, signatureHex:string)=>boolean} [args.signatureVerifier]
+ *        optional native Ed25519 verifier; defaults to the vendored pure-JS one.
+ *        The signed bytes and the decision are identical either way.
  */
 export function verifyReceipt({
   receipt,
@@ -264,6 +268,7 @@ export function verifyReceipt({
   expectedPolicy,
   maxTtlSeconds,
   clockSkewSeconds = 30,
+  signatureVerifier,
 } = {}) {
   const checks = [];
   const reasons = [];
@@ -372,7 +377,7 @@ export function verifyReceipt({
       return finish("BLOCK");
     }
 
-    if (!add("BAD_SIGNATURE", verifySignatureHex(receipt.issuer, coreBytes, receipt.signature), "Ed25519 signature over canonical core")) {
+    if (!add("BAD_SIGNATURE", (signatureVerifier || verifySignatureHex)(receipt.issuer, coreBytes, receipt.signature), "Ed25519 signature over canonical core")) {
       return finish("BLOCK");
     }
 

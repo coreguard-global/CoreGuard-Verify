@@ -220,6 +220,50 @@ const main = async () => {
     child = null;
     const leaseRow = await pool.query('SELECT owner FROM leases WHERE name = $1', ['pi-verify-leader']);
     ok('a graceful stop releases the lease', leaseRow.rowCount === 0);
+
+    section('Shared rate limiter (Postgres)');
+    const sharedLimits = JSON.stringify({ read: { ip: 3, session: 0 } });
+    const sharedDirA = mkdtempSync(join(tmpdir(), 'cg-pg-rate-a-'));
+    const sharedDirB = mkdtempSync(join(tmpdir(), 'cg-pg-rate-b-'));
+    try {
+      child = startServer(serverPort, {
+        PI_STORE: 'postgres',
+        PI_DATABASE_URL: databaseUrl,
+        PI_DATA_DIR: sharedDirA,
+        PI_RATE_SHARED: '1',
+        PI_RATE_LIMITS: sharedLimits,
+      });
+      ok('the first shared-limiter instance starts', await waitForServer(base), child.tail());
+      const sharedConfig = await req(base, '/api/config');
+      ok('the shared limiter is announced', sharedConfig.json?.rateLimits?.shared === true);
+      const hits = [];
+      for (let i = 0; i < 2; i += 1) hits.push((await req(base, '/api/invoices')).status);
+      ok('three reads pass on the first instance', hits.every((status) => status === 200), hits.join(','));
+      const fourth = await req(base, '/api/invoices');
+      ok('the fourth read is refused (429)', fourth.status === 429 && fourth.json?.code === 'RATE_LIMITED', `got ${fourth.status}`);
+      await stopServer(child);
+      child = null;
+
+      child = startServer(serverPort2, {
+        PI_STORE: 'postgres',
+        PI_DATABASE_URL: databaseUrl,
+        PI_DATA_DIR: sharedDirB,
+        PI_RATE_SHARED: '1',
+        PI_RATE_LIMITS: sharedLimits,
+      });
+      ok('a second instance takes over on the same database', await waitForServer(base2), child.tail());
+      const carried = await req(base2, '/api/invoices');
+      ok(
+        'the bucket is fleet-wide: the new instance refuses immediately',
+        carried.status === 429 && carried.json?.code === 'RATE_LIMITED',
+        `got ${carried.status}`
+      );
+    } finally {
+      await stopServer(child);
+      child = null;
+      rmSync(sharedDirA, { recursive: true, force: true });
+      rmSync(sharedDirB, { recursive: true, force: true });
+    }
   } finally {
     await stopServer(child);
     await pool.end();

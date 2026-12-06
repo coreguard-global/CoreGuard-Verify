@@ -182,7 +182,7 @@ export function createDailyAnchor({ date, authorizations, issuer, issuedAt } = {
  * Each authorization is re-verified at the anchor's issuedAt, so a day can be
  * audited after the receipts' own windows have closed.
  */
-export function verifyDailyAnchor({ anchor, authorizations, issuerPublicKeys, nowSeconds } = {}) {
+export function verifyDailyAnchor({ anchor, authorizations, issuerPublicKeys, nowSeconds, signatureVerifier } = {}) {
   const reasons = [];
   const checks = [];
   const add = (id, ok, detail = "") => {
@@ -234,14 +234,14 @@ export function verifyDailyAnchor({ anchor, authorizations, issuerPublicKeys, no
   }
   add("SIGNATURE_VALID",
     typeof anchor.signature === "string" && HEX128_RE.test(anchor.signature) &&
-      pinned.some((key) => verifySignatureHex(key, utf8Bytes(canonicalJson(core)), anchor.signature)),
+      pinned.some((key) => (signatureVerifier || verifySignatureHex)(key, utf8Bytes(canonicalJson(core)), anchor.signature)),
     "anchor signed by a pinned issuer");
 
   const at = Number.isSafeInteger(nowSeconds) && nowSeconds >= 0 ? nowSeconds : anchor.issuedAt;
   const digests = [];
   const amounts = [];
   for (const authorization of authorizations) {
-    const checked = verifyAuthorization({ authorization, issuerPublicKeys: pinned, nowSeconds: at });
+    const checked = verifyAuthorization({ authorization, issuerPublicKeys: pinned, nowSeconds: at, signatureVerifier });
     add("AUTHORIZATION_VERIFIES", checked.decision === "PASS", checked.reasons[0]?.message ?? "ok");
     if (typeof authorization?.receipt?.digest === "string") digests.push(authorization.receipt.digest);
     try {
