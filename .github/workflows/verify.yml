@@ -167,6 +167,9 @@ jobs:
       - name: Robot Payment Guard demo
         run: npm run demo
 
+      - name: One-command partner pilot
+        run: npm run pilot
+
   # x402/2 Pi scheme + facilitator and FABRIC conformance: pure offline tests.
   x402:
     runs-on: ubuntu-latest

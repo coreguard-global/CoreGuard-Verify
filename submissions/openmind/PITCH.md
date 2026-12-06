@@ -66,9 +66,9 @@ All of it is public, tested and released:
 
 | evidence | result |
 | --- | --- |
-| end-to-end product checks | 213 passed, 0 failed |
-| Robot Payment Guard tests | 40 passed, 0 failed |
-| x402 Pi scheme + facilitator + middleware + clients | 27 passed, 0 failed |
+| end-to-end product checks | 221 passed, 0 failed |
+| Robot Payment Guard tests | 60 passed, 0 failed |
+| x402 Pi scheme + facilitator + middleware + clients | 29 passed, 0 failed |
 | FABRIC conformance (official SDK cross-check) | 25 passed, 0 failed; vectors byte-identical with the official SDK |
 | PIAR/1 authorization layer | 71 passed, 0 failed |
 | storage backends | JSON, SQLite lease and Postgres/Supabase RLS covered in CI |

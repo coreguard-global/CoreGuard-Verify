@@ -18,6 +18,8 @@
     "test:piar1": "npm --prefix piar1 test",
     "test:robot": "npm --prefix robot test",
     "demo:robot": "npm --prefix robot run demo",
+    "pilot:local": "node robot/scripts/pilot.mjs",
+    "bench:robot": "node robot/scripts/bench.mjs",
     "test:x402": "npm --prefix x402 test",
     "demo:x402": "npm --prefix x402 run demo",
     "test:fabric": "npm --prefix fabric test",

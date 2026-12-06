@@ -1199,6 +1199,75 @@ const main = async () => {
     rmSync(xDir, { recursive: true, force: true });
   }
 
+  section('A2U payouts under operator policy');
+  const a2uDisabled = await req('/api/payments/a2u', { method: 'POST', cookie: merchant.cookie, body: { toUid: alice.user.uid, amountPi: 1 } });
+  ok('A2U payouts are off by default (503)', a2uDisabled.status === 503 && a2uDisabled.json?.code === 'A2U_DISABLED', `got ${a2uDisabled.status}`);
+
+  const a2uDir = mkdtempSync(join(tmpdir(), 'cg-a2u-'));
+  const a2uPort = 4400 + (process.pid % 400);
+  const a2uBase = `http://127.0.0.1:${a2uPort}`;
+  let a2uChild = null;
+  try {
+    a2uChild = startServer(a2uPort, {
+      PI_DATA_DIR: a2uDir,
+      PI_A2U_ENABLED: '1',
+      PI_A2U_MAX_PER_PAYMENT: '5',
+      PI_A2U_MAX_PER_DAY: '8',
+    });
+    ok('the A2U-enabled store starts', await waitForServer(a2uBase), a2uChild.tail());
+    const operator = await signIn('merchant', a2uBase);
+    await req('/api/merchant/claim', { method: 'POST', cookie: operator.cookie, base: a2uBase });
+
+    const payout = await req('/api/payments/a2u', {
+      method: 'POST',
+      cookie: operator.cookie,
+      body: { toUid: 'uid_sandbox_pioneer', amountPi: 3, memo: 'pilot payout' },
+      base: a2uBase,
+    });
+    ok(
+      'the owner can pay a Pioneer within the caps',
+      payout.status === 200 && payout.json?.verdict === 'ALLOW' && payout.json?.payout?.amountPi === 3,
+      `got ${payout.status} ${JSON.stringify(payout.json?.error || '')}`
+    );
+    const sealed = await req('/api/verify/receipt', { method: 'POST', body: { receipt: payout.json?.receipt }, base: a2uBase });
+    ok('the payout receipt verifies VALID', sealed.json?.status === 'VALID', JSON.stringify(sealed.json?.status));
+
+    const overPayment = await req('/api/payments/a2u', {
+      method: 'POST',
+      cookie: operator.cookie,
+      body: { toUid: 'uid_sandbox_pioneer', amountPi: 6 },
+      base: a2uBase,
+    });
+    ok('over the per-payment cap is refused (422)', overPayment.status === 422 && overPayment.json?.code === 'A2U_OVER_LIMIT', `got ${overPayment.status}`);
+
+    const second = await req('/api/payments/a2u', {
+      method: 'POST',
+      cookie: operator.cookie,
+      body: { toUid: 'uid_sandbox_pioneer', amountPi: 3 },
+      base: a2uBase,
+    });
+    ok('a second payout within the daily cap succeeds', second.status === 200, `got ${second.status}`);
+    const overDaily = await req('/api/payments/a2u', {
+      method: 'POST',
+      cookie: operator.cookie,
+      body: { toUid: 'uid_sandbox_pioneer', amountPi: 3 },
+      base: a2uBase,
+    });
+    ok('over the daily cap is refused (422)', overDaily.status === 422 && overDaily.json?.code === 'A2U_DAILY_LIMIT_EXCEEDED', `got ${overDaily.status} ${JSON.stringify(overDaily.json?.code)}`);
+
+    const stranger = await signIn('a2u_stranger', a2uBase);
+    const strangerPayout = await req('/api/payments/a2u', {
+      method: 'POST',
+      cookie: stranger.cookie,
+      body: { toUid: 'uid_sandbox_pioneer', amountPi: 1 },
+      base: a2uBase,
+    });
+    ok('a non-owner cannot authorize payouts (403)', strangerPayout.status === 403 && strangerPayout.json?.code === 'A2U_OPERATOR_REQUIRED', `got ${strangerPayout.status}`);
+  } finally {
+    await stopServer(a2uChild);
+    rmSync(a2uDir, { recursive: true, force: true });
+  }
+
   section('Clean up');
   for (const id of [tempInvoice, dupeInvoice?.id, cancelInvoice?.id].filter(Boolean)) {
     const retired = await req(`/api/invoices/${encodeURIComponent(id)}`, { method: 'DELETE', cookie: merchant.cookie });

@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (213 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (221 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 213 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 221 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,12 +244,12 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-213 checks, 0 failed.
+221 checks, 0 failed.
 
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 213 checks.
+the suite; the count grew from 123 to 221 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -268,6 +268,12 @@ the suite; the count grew from 123 to 213 checks.
 | P2 | Pi transport completeness | `cancel`, `getIncompletePayments` and A2U `createA2UPayment` added to both transports; `POST /api/payments/cancel` only before settlement | cancel confirmed, cancelled payment cannot complete, anonymous cancel 401 |
 | P2 | Guard MCP server | `robot/packages/mcp/server.mjs`: stdio JSON-RPC MCP with `authorize_robot_operation`, `verify_robot_completion`, `verify_capability_token`, `audit_chain`; fail-closed when unconfigured. `http-server.mjs`: the same tools over stateless HTTP POST `/mcp` with optional Bearer auth (OM1 `transport: http`) | 12 tests: handshake, tools/list, notifications, errors, unconfigured refusal, stdio authorize session, HTTP initialize/authorize, bearer auth, 404/405/202, batch, parse errors |
 | P2 | Submission packages | `submissions/pi-app/` (listing metadata + copy), `submissions/om1/` (mode JSON5 mounting the MCP server) and `submissions/openmind/` (pitch, integration proposal, one-pager, outreach templates); `docs/SUBMISSION.md` runbook | `npm run check:submission`: 29 checks (fields, referenced files, no forbidden claim, OM1 mode fields, no invented email addresses) |
+| P1 | Delegated capability chain | `robot-delegation.js`: operator → fleet → robot sub-tokens that can only attenuate (operation, ceilings, destination, window), each link signed and digest-linked; signed revocation lists fail closed when invalid or expired | 7 tests: two-level chain PASS, widened ceiling refused at creation and verification, window widening refused, wrong delegator/broken link BLOCK, revoked digest and revoked robot BLOCK |
+| P1 | Offline bundles + sync | `robot-sync.js`: a robot signs a batch of authorizations/completions offline; verification re-checks every record, duplicates inside a bundle BLOCK, `syncInto` merge is idempotent by receipt id / completion digest | 5 tests: PASS bundle, tamper BLOCK, duplicate BLOCK, unlinked completion BLOCK, double-sync adds nothing |
+| P1 | Daily Merkle anchor | `robot-anchor.js`: one signed root per day over the day's receipt digests, with inclusion proofs for single receipts | 6 tests: anchor PASS, deterministic order-sensitive root, tampered day BLOCK, inclusion proofs for every index, forged signature BLOCK, empty day |
+| P2 | One-command pilot + vectors | `robot/scripts/pilot.mjs`: delegation → authorize → x402 verify/settle (sandbox) → completion → audit → anchor → bundle sync, 16 steps with expected refusals; deterministic x402 Pi vectors in `x402/conformance/pi-vectors.json` replayed by tests | pilot test; vectors test (6 committed vectors, exact-ok settles once then refuses replay) |
+| P2 | Fuzzing + benchmarks | deterministic mutation fuzz over tokens/authorizations/completions/headers/webhooks/MCP frames (760+ runs, must BLOCK or refuse, never throw); `bench.mjs` measures guard + facilitator throughput | fuzz found and fixed a real bug (verifyAuthorization threw on a malformed amount); numbers in `docs/BENCHMARKS.md` |
+| P2 | A2U operator policy | `POST /api/payments/a2u` behind `PI_A2U_ENABLED=1`: store-owner session only, per-payment and per-day caps, sealed receipt, both transports | 8 checks: disabled by default, owner payout + VALID receipt, over-payment 422, over-daily 422, non-owner 403 |
 | P1 | Observability | `X-Request-Id` on every response, one JSON log object per line, `GET /api/metrics` | request id echoed, every log line parses, metrics carry counters only |
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P2 | Receipt decision table | `docs/RECEIPTS.md` documents both families, the verdict mapping and what neither proves | linked from README and referenced by the review |
@@ -295,5 +301,5 @@ the suite; the count grew from 123 to 213 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 213 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 221 checks, exits non-zero on any disagreement
 ```

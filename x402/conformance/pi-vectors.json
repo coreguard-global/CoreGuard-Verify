@@ -1,0 +1,413 @@
+{
+  "generatedWith": "x402/scripts/gen-vectors.mjs (deterministic fixtures, fixed clock)",
+  "generatedAt": "2026-12-06",
+  "issuerPublicKeyHex": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+  "vectors": [
+    {
+      "name": "exact-ok",
+      "nowSeconds": 1800000030,
+      "paymentPayload": {
+        "x402Version": 2,
+        "resource": {
+          "url": "https://api.example.com/robot-action",
+          "description": "one robot action",
+          "mimeType": "application/json"
+        },
+        "accepted": {
+          "scheme": "exact",
+          "network": "pinet:testnet",
+          "amount": "15000000",
+          "asset": "PI",
+          "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+          "maxTimeoutSeconds": 300,
+          "extra": {}
+        },
+        "payload": {
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "pi_x402_test_1",
+              "intentHash": "90cbb9ca9ab6f89f39fd541a015420eeb91adb9d3a8b56df0d2ae7f1457950e1"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1.5",
+              "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000000,
+            "expiresAt": 1800000600,
+            "issuer": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+            "digest": "8f17c7a0eb8dbe669c9ffd69cb16bbdda7b9e900866e3c2f9f8932bcb774087f",
+            "signature": "2a0c2504d641dfd3e29dddb6168699716df96a4b306194b95658714c0f65cbf7248d75cafa33cfcf6fc3e9f7909c943160079a4c6c32045b13707d3917e3ed0a"
+          },
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "pi_x402_test_1",
+            "amount": "1.5",
+            "asset": "PI",
+            "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+            "memo": "x402-resource-1"
+          }
+        }
+      },
+      "paymentRequirements": {
+        "scheme": "exact",
+        "network": "pinet:testnet",
+        "amount": "15000000",
+        "asset": "PI",
+        "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+        "maxTimeoutSeconds": 300,
+        "extra": {}
+      },
+      "expected": {
+        "isValid": true
+      }
+    },
+    {
+      "name": "upto-ok",
+      "nowSeconds": 1800000030,
+      "paymentPayload": {
+        "x402Version": 2,
+        "resource": {
+          "url": "https://api.example.com/robot-action",
+          "description": "one robot action",
+          "mimeType": "application/json"
+        },
+        "accepted": {
+          "scheme": "upto",
+          "network": "pinet:testnet",
+          "amount": "20000000",
+          "asset": "PI",
+          "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+          "maxTimeoutSeconds": 300,
+          "extra": {}
+        },
+        "payload": {
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "pi_x402_test_1",
+              "intentHash": "e88d40f8ef4e776f1179dabb1544d61e01aeace091302a25247fb705081a1712"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1",
+              "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000000,
+            "expiresAt": 1800000600,
+            "issuer": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+            "digest": "c00f3d5e5e76572dbbe9950d9e1767c5245f2458d8be2a3bc4fafd65784463f9",
+            "signature": "79bbd9223d754bd41581c29f3e50dff1b60e4653269eb419d4f757aa2969d96794408b2a85cc2f73cad9cf5a1646067f736d24e3d759c1e6c829963de1f4f706"
+          },
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "pi_x402_test_1",
+            "amount": "1",
+            "asset": "PI",
+            "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+            "memo": "x402-resource-1"
+          }
+        }
+      },
+      "paymentRequirements": {
+        "scheme": "upto",
+        "network": "pinet:testnet",
+        "amount": "20000000",
+        "asset": "PI",
+        "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+        "maxTimeoutSeconds": 300,
+        "extra": {}
+      },
+      "expected": {
+        "isValid": true
+      }
+    },
+    {
+      "name": "exact-amount-mismatch",
+      "nowSeconds": 1800000030,
+      "paymentPayload": {
+        "x402Version": 2,
+        "resource": {
+          "url": "https://api.example.com/robot-action",
+          "description": "one robot action",
+          "mimeType": "application/json"
+        },
+        "accepted": {
+          "scheme": "exact",
+          "network": "pinet:testnet",
+          "amount": "20000000",
+          "asset": "PI",
+          "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+          "maxTimeoutSeconds": 300,
+          "extra": {}
+        },
+        "payload": {
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "pi_x402_test_1",
+              "intentHash": "90cbb9ca9ab6f89f39fd541a015420eeb91adb9d3a8b56df0d2ae7f1457950e1"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1.5",
+              "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000000,
+            "expiresAt": 1800000600,
+            "issuer": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+            "digest": "8f17c7a0eb8dbe669c9ffd69cb16bbdda7b9e900866e3c2f9f8932bcb774087f",
+            "signature": "2a0c2504d641dfd3e29dddb6168699716df96a4b306194b95658714c0f65cbf7248d75cafa33cfcf6fc3e9f7909c943160079a4c6c32045b13707d3917e3ed0a"
+          },
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "pi_x402_test_1",
+            "amount": "1.5",
+            "asset": "PI",
+            "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+            "memo": "x402-resource-1"
+          }
+        }
+      },
+      "paymentRequirements": {
+        "scheme": "exact",
+        "network": "pinet:testnet",
+        "amount": "20000000",
+        "asset": "PI",
+        "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+        "maxTimeoutSeconds": 300,
+        "extra": {}
+      },
+      "expected": {
+        "isValid": false,
+        "invalidReason": "invalid_exact_pi_payload_amount_mismatch"
+      }
+    },
+    {
+      "name": "upto-amount-over-price",
+      "nowSeconds": 1800000030,
+      "paymentPayload": {
+        "x402Version": 2,
+        "resource": {
+          "url": "https://api.example.com/robot-action",
+          "description": "one robot action",
+          "mimeType": "application/json"
+        },
+        "accepted": {
+          "scheme": "upto",
+          "network": "pinet:testnet",
+          "amount": "20000000",
+          "asset": "PI",
+          "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+          "maxTimeoutSeconds": 300,
+          "extra": {}
+        },
+        "payload": {
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "pi_x402_test_1",
+              "intentHash": "8c7912ec8f543392f31fd16cfcaaafc7fe042cba82fc47abc72c7d599eb05b55"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "3",
+              "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000000,
+            "expiresAt": 1800000600,
+            "issuer": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+            "digest": "b0043ef29afe8f0065904766f8dbc9f17072de530add78f69cd7744e8e2a6fb2",
+            "signature": "a526018b028dc0732a308c32fcdbadae2d69bc8519a92c86460b3b59ef9596d3b90d71357c4af830794317b279e2228c077c5575c68d68ed4e86ba93faea1d00"
+          },
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "pi_x402_test_1",
+            "amount": "3",
+            "asset": "PI",
+            "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+            "memo": "x402-resource-1"
+          }
+        }
+      },
+      "paymentRequirements": {
+        "scheme": "upto",
+        "network": "pinet:testnet",
+        "amount": "20000000",
+        "asset": "PI",
+        "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+        "maxTimeoutSeconds": 300,
+        "extra": {}
+      },
+      "expected": {
+        "isValid": false,
+        "invalidReason": "invalid_upto_pi_payload_amount_mismatch"
+      }
+    },
+    {
+      "name": "expired-authorization",
+      "nowSeconds": 1800001000,
+      "paymentPayload": {
+        "x402Version": 2,
+        "resource": {
+          "url": "https://api.example.com/robot-action",
+          "description": "one robot action",
+          "mimeType": "application/json"
+        },
+        "accepted": {
+          "scheme": "exact",
+          "network": "pinet:testnet",
+          "amount": "15000000",
+          "asset": "PI",
+          "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+          "maxTimeoutSeconds": 300,
+          "extra": {}
+        },
+        "payload": {
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "pi_x402_test_1",
+              "intentHash": "90cbb9ca9ab6f89f39fd541a015420eeb91adb9d3a8b56df0d2ae7f1457950e1"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1.5",
+              "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000000,
+            "expiresAt": 1800000600,
+            "issuer": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+            "digest": "8f17c7a0eb8dbe669c9ffd69cb16bbdda7b9e900866e3c2f9f8932bcb774087f",
+            "signature": "2a0c2504d641dfd3e29dddb6168699716df96a4b306194b95658714c0f65cbf7248d75cafa33cfcf6fc3e9f7909c943160079a4c6c32045b13707d3917e3ed0a"
+          },
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "pi_x402_test_1",
+            "amount": "1.5",
+            "asset": "PI",
+            "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+            "memo": "x402-resource-1"
+          }
+        }
+      },
+      "paymentRequirements": {
+        "scheme": "exact",
+        "network": "pinet:testnet",
+        "amount": "15000000",
+        "asset": "PI",
+        "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+        "maxTimeoutSeconds": 300,
+        "extra": {}
+      },
+      "expected": {
+        "isValid": false,
+        "invalidReason": "invalid_exact_pi_payload_authorization_expired"
+      }
+    },
+    {
+      "name": "tampered-receipt-signature",
+      "nowSeconds": 1800000030,
+      "paymentPayload": {
+        "x402Version": 2,
+        "resource": {
+          "url": "https://api.example.com/robot-action",
+          "description": "one robot action",
+          "mimeType": "application/json"
+        },
+        "accepted": {
+          "scheme": "exact",
+          "network": "pinet:testnet",
+          "amount": "15000000",
+          "asset": "PI",
+          "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+          "maxTimeoutSeconds": 300,
+          "extra": {}
+        },
+        "payload": {
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "pi_x402_test_1",
+              "intentHash": "90cbb9ca9ab6f89f39fd541a015420eeb91adb9d3a8b56df0d2ae7f1457950e1"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1.5",
+              "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000000,
+            "expiresAt": 1800000600,
+            "issuer": "6dfe558c6f917fa3033d743f11f4fec5beaccf9bad83bf97f92f66cf531e2476",
+            "digest": "8f17c7a0eb8dbe669c9ffd69cb16bbdda7b9e900866e3c2f9f8932bcb774087f",
+            "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "pi_x402_test_1",
+            "amount": "1.5",
+            "asset": "PI",
+            "destination": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+            "memo": "x402-resource-1"
+          }
+        }
+      },
+      "paymentRequirements": {
+        "scheme": "exact",
+        "network": "pinet:testnet",
+        "amount": "15000000",
+        "asset": "PI",
+        "payTo": "GCXREDM46LJ3QNWWBQONFJUM4EXCJVLQGKJ23KZQHLFZ252Q7LBNER2O",
+        "maxTimeoutSeconds": 300,
+        "extra": {}
+      },
+      "expected": {
+        "isValid": false,
+        "invalidReason": "invalid_pi_receipt"
+      }
+    }
+  ]
+}

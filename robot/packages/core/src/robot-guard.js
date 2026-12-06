@@ -265,7 +265,13 @@ export function verifyAuthorization({ authorization, issuerPublicKeys, nowSecond
     reasons.push({ code: result.code ?? "VERIFIER_ERROR", message: "underlying PIAR/1 receipt did not verify" });
   }
 
-  add("AMOUNT_WITHIN_CEILING", comparePiAmounts(authorization.amount, task.amountMaxPerOperation) <= 0,
+  let withinCeiling = false;
+  try {
+    withinCeiling = comparePiAmounts(authorization.amount, task.amountMaxPerOperation) <= 0;
+  } catch {
+    withinCeiling = false; // a malformed amount is a refusal, never a throw
+  }
+  add("AMOUNT_WITHIN_CEILING", withinCeiling,
     `${authorization.amount} <= ${task.amountMaxPerOperation}`);
   add("OPERATION_MATCH", authorization.operation === task.operation, authorization.operation);
   add("DESTINATION_ALLOWED", task.destination === "*" || authorization.destination === task.destination, authorization.destination);
