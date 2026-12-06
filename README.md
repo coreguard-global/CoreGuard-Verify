@@ -282,7 +282,10 @@ checks both halves: the payee match and the refusal.
 **PIAR/1 v1 is frozen and implemented twice.** `piar1/conformance/v1/FREEZE.md`
 is the pinned specification (field sets, canonical bytes, verification order) with
 a fingerprint over the spec and every source file that defines it, so any edit
-fails `npm run freeze:piar1` until a new version is declared. 20 committed vectors
+fails `npm run freeze:piar1` until a new version is declared. `--write` is not a
+shortcut around that: a drifted tree is refused unless the code itself announces
+the new version (`--new-version=PIAR/2` must match `PIAR_VERSION`), the vectors
+must already be regenerated, and re-declaring the frozen version is refused. 20 committed vectors
 (`5 PASS, 15 BLOCK`) run through the JavaScript module and an independent,
 stdlib-only Python verifier (`piar1/conformance/verify_piar1.py`, Ed25519 written
 from RFC 8032); `npm run conformance:piar1` requires their results to be identical
