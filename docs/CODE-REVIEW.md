@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (230 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (233 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 230 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 233 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,12 +244,12 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-230 checks, 0 failed.
+233 checks, 0 failed.
 
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 230 checks.
+the suite; the count grew from 123 to 233 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -277,6 +277,7 @@ the suite; the count grew from 123 to 230 checks.
 | Horizon read-back | `server/horizon.mjs` + completion integration: with `PI_HORIZON_VERIFY=1` the server independently confirms txid + payee + amount on Horizon; a mismatch downgrades the execution receipt to UNKNOWN | 3 unit checks (match/wrong amount/404) + 3 integration checks (ALLOW with read-back check, unconfirmed payment UNKNOWN) |
 | Native verification | injectable `signatureVerifier` seam in the PIAR/1 core; `PI_NATIVE_VERIFY=1` wires `node:crypto` verification into the server bridge, x402 facilitator and robot guard paths with identical decisions | 3 piar1 tests (same PASS/BLOCK decisions) + 3 server checks; verifyAuthorization 16.0 → 0.9 ms/op locally |
 | P2 | A2U operator policy | `POST /api/payments/a2u` behind `PI_A2U_ENABLED=1`: store-owner session only, per-payment and per-day caps, sealed receipt, both transports | 8 checks: disabled by default, owner payout + VALID receipt, over-payment 422, over-daily 422, non-owner 403 |
+| P2 | Daily evidence anchor | `GET /api/anchor?date=` returns one signed Merkle root over the day's evidence receipts (leaves included); `POST /api/anchor/verify` recomputes root+digest and checks the signature against the published issuer key (incl. rotated keys) | 3 checks: anchor over today's receipts, valid verifies, tampered root refused |
 | P1 | Observability | `X-Request-Id` on every response, one JSON log object per line, `GET /api/metrics` | request id echoed, every log line parses, metrics carry counters only |
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P2 | Receipt decision table | `docs/RECEIPTS.md` documents both families, the verdict mapping and what neither proves | linked from README and referenced by the review |
@@ -304,5 +305,5 @@ the suite; the count grew from 123 to 230 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 230 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 233 checks, exits non-zero on any disagreement
 ```

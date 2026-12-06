@@ -1389,6 +1389,20 @@ const main = async () => {
     rmSync(nvDir, { recursive: true, force: true });
   }
 
+  section('Daily evidence anchor');
+  const anchorRes = await req('/api/anchor');
+  const anchor = anchorRes.json?.anchor;
+  ok(
+    'today has a signed Merkle anchor over its receipts',
+    anchorRes.status === 200 && anchor?.count >= 1 && /^[0-9a-f]{64}$/.test(anchor?.root || '') && Array.isArray(anchor?.leaves),
+    JSON.stringify(anchor)?.slice(0, 160)
+  );
+  const anchorChecked = await req('/api/anchor/verify', { method: 'POST', body: { anchor } });
+  ok('the anchor verifies against its leaves', anchorChecked.json?.valid === true, JSON.stringify(anchorChecked.json));
+  const anchorTampered = { ...anchor, root: '0'.repeat(64) };
+  const anchorRejected = await req('/api/anchor/verify', { method: 'POST', body: { anchor: anchorTampered } });
+  ok('a tampered anchor root is refused', anchorRejected.json?.valid === false, JSON.stringify(anchorRejected.json));
+
   section('Clean up');
   for (const id of [tempInvoice, dupeInvoice?.id, cancelInvoice?.id].filter(Boolean)) {
     const retired = await req(`/api/invoices/${encodeURIComponent(id)}`, { method: 'DELETE', cookie: merchant.cookie });

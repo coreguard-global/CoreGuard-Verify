@@ -60,6 +60,7 @@ import {
 import { encodePaymentRequired, encodePaymentResponse, decodePaymentSignature } from '../x402/packages/core/src/headers.js';
 import { createFacilitator, sandboxSettler } from '../x402/packages/core/src/facilitator.js';
 import { signatureVerifier } from './native-verify.mjs';
+import { buildDailyAnchor, verifyDailyAnchor } from './anchor.mjs';
 import { createHorizonVerifier } from './horizon.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -1734,6 +1735,33 @@ route('GET', '/api/metrics', async (req, res) => {
     memory: { rss: mem.rss, heapUsed: mem.heapUsed },
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
   });
+});
+
+// Daily evidence anchor: one signed Merkle root over a day's receipts.
+// Anyone holding the anchor + leaves can recompute the root and check the
+// signature against the published issuer key, without trusting this server.
+route('GET', '/api/anchor', async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const date = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return json(res, 400, { error: 'date must be YYYY-MM-DD', code: 'MALFORMED_INPUT' });
+  }
+  let anchor;
+  try {
+    anchor = buildDailyAnchor(date);
+  } catch (err) {
+    return json(res, 400, { error: String(err?.message || err), code: 'MALFORMED_INPUT' });
+  }
+  json(res, 200, { anchor });
+});
+
+route('POST', '/api/anchor/verify', async (req, res, ctx) => {
+  const anchor = ctx.body?.anchor;
+  if (!anchor || typeof anchor !== 'object') {
+    return json(res, 400, { error: 'anchor is required', code: 'MALFORMED_INPUT' });
+  }
+  const result = verifyDailyAnchor(anchor);
+  json(res, 200, { valid: result.valid, reason: result.reason });
 });
 
 // The public half of the store identity: who owns it (username only) and whether
