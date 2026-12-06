@@ -15,6 +15,7 @@
     "verify:postgres": "node scripts/verify-postgres.mjs",
     "verify:supabase": "node scripts/verify-supabase.mjs",
     "check:submission": "node scripts/check-submission.mjs",
+    "verify:python": "python3 python/test_robot_verify.py",
     "sync:supabase": "node scripts/sync-supabase.mjs",
     "test:piar1": "npm --prefix piar1 test",
     "test:robot": "npm --prefix robot test",

@@ -1,0 +1,201 @@
+{
+  "generatedWith": "robot/scripts/gen-python-vectors.mjs (JavaScript reference implementation)",
+  "generatedAt": "2026-12-06",
+  "operatorPublicKeyHex": "0a07911be721461c48b70c7390ceccea7c6fff0a5d0dfef1a1c7716785f44163",
+  "guardPublicKeyHex": "f5349490440dc2e6f3a7a9f338d7935fbc589bfd62e9ede0b9c663010d9f4409",
+  "tokenCases": [
+    {
+      "name": "valid",
+      "token": {
+        "v": "RPG/1",
+        "network": "pinet:testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "10",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000,
+        "digest": "71eb7dfeaa6fa1a834e2f6237ecf5a089d2692736f35d82cee1ce3610eddc1e7",
+        "signature": "14d83c50a45910f7a60b0535cb6e85c26091ed1a0e8060ca36d52f0046f386ae1acc4f09e18b98c4c0908708ba6bd333e6edbdb269a2029851322a9a3016170d"
+      },
+      "nowSeconds": 1800000030,
+      "expected": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "tampered-ceiling",
+      "token": {
+        "v": "RPG/1",
+        "network": "pinet:testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "9999",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000,
+        "digest": "71eb7dfeaa6fa1a834e2f6237ecf5a089d2692736f35d82cee1ce3610eddc1e7",
+        "signature": "14d83c50a45910f7a60b0535cb6e85c26091ed1a0e8060ca36d52f0046f386ae1acc4f09e18b98c4c0908708ba6bd333e6edbdb269a2029851322a9a3016170d"
+      },
+      "nowSeconds": 1800000030,
+      "expected": {
+        "decision": "BLOCK",
+        "code": "BAD_DIGEST"
+      }
+    },
+    {
+      "name": "expired",
+      "token": {
+        "v": "RPG/1",
+        "network": "pinet:testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "10",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000,
+        "digest": "71eb7dfeaa6fa1a834e2f6237ecf5a089d2692736f35d82cee1ce3610eddc1e7",
+        "signature": "14d83c50a45910f7a60b0535cb6e85c26091ed1a0e8060ca36d52f0046f386ae1acc4f09e18b98c4c0908708ba6bd333e6edbdb269a2029851322a9a3016170d"
+      },
+      "nowSeconds": 1802592001,
+      "expected": {
+        "decision": "BLOCK",
+        "code": "TOKEN_EXPIRED"
+      }
+    },
+    {
+      "name": "not-yet-valid",
+      "token": {
+        "v": "RPG/1",
+        "network": "pinet:testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "10",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000,
+        "digest": "71eb7dfeaa6fa1a834e2f6237ecf5a089d2692736f35d82cee1ce3610eddc1e7",
+        "signature": "14d83c50a45910f7a60b0535cb6e85c26091ed1a0e8060ca36d52f0046f386ae1acc4f09e18b98c4c0908708ba6bd333e6edbdb269a2029851322a9a3016170d"
+      },
+      "nowSeconds": 1799999999,
+      "expected": {
+        "decision": "BLOCK",
+        "code": "NOT_YET_VALID"
+      }
+    }
+  ],
+  "completionCases": [
+    {
+      "name": "valid",
+      "completion": {
+        "v": "RPG/1",
+        "kind": "COMPLETION",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+        "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+        "outcome": {
+          "value": "42",
+          "unit": "cm",
+          "timestamp": 1800000100
+        },
+        "outcomeDigest": "636c40f699db01df84736b4878a51587eca9eff6ca61b77f51f097a5c475a78a",
+        "startedAt": 1800000030,
+        "finishedAt": 1800000100,
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "digest": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444",
+        "signature": "a12bd2ea27f424188717986d95ffa989a8aa8b6ec5267bf2f125ebb53add13756653e19c0881fa22da713139d3d7598d760d2f74837831e7acbeb8ce4edddd08",
+        "sensorSignature": "0ed664a8702370089a978c680256588fdf8561ff77d2f326b8c7ed44a55124b29f1bcfd95047269e580f78def0563b9f54d6d0b4103dfd8aac2ab9cebbeeb303"
+      },
+      "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+      "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+      "window": [
+        1800000020,
+        1800000620
+      ],
+      "expected": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "tampered-outcome",
+      "completion": {
+        "v": "RPG/1",
+        "kind": "COMPLETION",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+        "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+        "outcome": {
+          "value": "999",
+          "unit": "cm",
+          "timestamp": 1800000100
+        },
+        "outcomeDigest": "636c40f699db01df84736b4878a51587eca9eff6ca61b77f51f097a5c475a78a",
+        "startedAt": 1800000030,
+        "finishedAt": 1800000100,
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "digest": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444",
+        "signature": "a12bd2ea27f424188717986d95ffa989a8aa8b6ec5267bf2f125ebb53add13756653e19c0881fa22da713139d3d7598d760d2f74837831e7acbeb8ce4edddd08",
+        "sensorSignature": "0ed664a8702370089a978c680256588fdf8561ff77d2f326b8c7ed44a55124b29f1bcfd95047269e580f78def0563b9f54d6d0b4103dfd8aac2ab9cebbeeb303"
+      },
+      "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+      "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+      "window": [
+        1800000020,
+        1800000620
+      ],
+      "expected": {
+        "decision": "BLOCK",
+        "code": "OUTCOME_DIGEST_MISMATCH"
+      }
+    },
+    {
+      "name": "wrong-authorization",
+      "completion": {
+        "v": "RPG/1",
+        "kind": "COMPLETION",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+        "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+        "outcome": {
+          "value": "42",
+          "unit": "cm",
+          "timestamp": 1800000100
+        },
+        "outcomeDigest": "636c40f699db01df84736b4878a51587eca9eff6ca61b77f51f097a5c475a78a",
+        "startedAt": 1800000030,
+        "finishedAt": 1800000100,
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "digest": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444",
+        "signature": "a12bd2ea27f424188717986d95ffa989a8aa8b6ec5267bf2f125ebb53add13756653e19c0881fa22da713139d3d7598d760d2f74837831e7acbeb8ce4edddd08",
+        "sensorSignature": "0ed664a8702370089a978c680256588fdf8561ff77d2f326b8c7ed44a55124b29f1bcfd95047269e580f78def0563b9f54d6d0b4103dfd8aac2ab9cebbeeb303"
+      },
+      "authorizationDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+      "window": [
+        1800000020,
+        1800000620
+      ],
+      "expected": {
+        "decision": "BLOCK",
+        "code": "AUTHORIZATION_LINK_MISMATCH"
+      }
+    }
+  ]
+}

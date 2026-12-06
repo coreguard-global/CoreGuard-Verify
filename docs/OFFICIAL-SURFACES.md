@@ -35,6 +35,7 @@ Status legend:
 | --- | --- | --- | --- |
 | FABRIC REST/MCP conventions | `fabric-protocol/fabric` SDK | **BUILT** — webhook HMAC, recovery Ed25519, `ApiKey`/`Session` auth, idempotency, error envelopes, MCP JSON-RPC, event polling | `fabric/` |
 | FABRIC conformance | official SDK | **BUILT** — recorded official vectors plus a live cross-check that runs the official SDK and compares byte for byte | `fabric/scripts/conformance.mjs` |
+| Python robot verifier | ROS2/RoboPay-side Python | **BUILT** — stdlib-only verifier for capability tokens and completions (canonical JSON + pure-Python Ed25519), checked against JS-generated vectors | `python/robot_verify.py` |
 | FABRIC live node | FABRIC network | **EXTERNAL** — needs an identity and an account on the network | `fabric/README.md` |
 | Offer → robot task | FABRIC marketplace | **BUILT** — an accepted PI-priced offer becomes a signed-ready RobotTask; provenance stays outside the signed task | `fabric/packages/core/src/offer-task.js` |
 | OM1 runtime | OpenMind OM1 | **EXTERNAL** — the register-tool adapter and the MCP servers (stdio and stateless HTTP) are built and tested; no OM1 runtime or robot is available here | `robot/packages/adapters/om1.js`, `robot/packages/mcp/` |

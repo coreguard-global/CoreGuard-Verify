@@ -170,6 +170,9 @@ jobs:
       - name: One-command partner pilot
         run: npm run pilot
 
+      - name: Python robot verifier (stdlib only)
+        run: python3 ../python/test_robot_verify.py
+
   # x402/2 Pi scheme + facilitator and FABRIC conformance: pure offline tests.
   x402:
     runs-on: ubuntu-latest
