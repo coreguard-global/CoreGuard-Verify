@@ -15,7 +15,22 @@ import path from 'node:path';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { db, save, secret, event, newId, keypair, APP_WALLET } from './store.mjs';
+import {
+  db,
+  save,
+  secret,
+  event,
+  newId,
+  keypair,
+  APP_WALLET,
+  DEFAULT_TENANT_ID,
+  tenants,
+  tenantById,
+  tenantByAny,
+  defaultTenant,
+  tenantOfInvoice,
+  tenantOfReceipt,
+} from './store.mjs';
 import { VERDICT, evaluateAuthorization, verifyExecution } from './policy.mjs';
 import { buildReceipt as buildReceiptRaw, verifyReceipt } from './receipts.mjs';
 import { createPiTransport } from './pi.mjs';
@@ -43,7 +58,8 @@ import {
   renewLease,
   rateLimitHit,
 } from './storage.mjs';
-import { issuerKeyHistory } from './kms.mjs';
+import { issuerKeyHistory, keyId } from './kms.mjs';
+import { readAudit, auditBytes } from './audit.mjs';
 import { log, LOG_REQUESTS } from './log.mjs';
 import {
   PIAR1_ENABLED,
@@ -133,7 +149,14 @@ function recordHttp(method, status, ms) {
 
 // Every receipt is sealed twice: Ed25519 (checkable with the published public key)
 // and HMAC (fast internal check). Call sites stay unchanged.
-const buildReceipt = (opts) => buildReceiptRaw({ key: receiptKey(), signer: keypair('issuer'), ...opts });
+const buildReceipt = (opts) => {
+  const receipt = buildReceiptRaw({ key: receiptKey(), signer: keypair('issuer'), ...opts });
+  // Name the key that sealed it: derived from the published key, so a verifier can
+  // pick the right key during a rotation without asking this server.
+  const kid = keyId(keypair('issuer').publicKeyHex);
+  if (kid && receipt.seal) receipt.seal.kid = kid;
+  return receipt;
+};
 const verifySeal = (receipt) => {
   const current = keypair('issuer');
   const history = issuerKeyHistory();
@@ -280,6 +303,44 @@ const ownerOnly = (res, session) => {
   return json(res, 403, { error: 'this store belongs to another merchant account', owner: owner.username });
 };
 
+/* --------------------------------------------------------------- tenants */
+//
+// A tenant is one merchant: its own price book, its own receiving wallet, its own
+// payments and audit lines. The legacy single-tenant store is the default tenant,
+// so an old ledger keeps working while a second merchant gets a clean namespace.
+const requestedTenant = (req, ctx) => {
+  const url = new URL(req.url, 'http://localhost');
+  const raw = (ctx?.body && ctx.body.tenant) || req.headers['x-tenant'] || url.searchParams.get('tenant');
+  return raw ? tenantByAny(raw) : null;
+};
+
+const tenantOwner = (session, tenant) => !!session && !!tenant && (tenant.ownerUid === session.uid || isStoreOwner(session));
+
+/** Read path: the requested tenant, otherwise the store default. */
+const tenantForRead = (req, ctx) => requestedTenant(req, ctx) || defaultTenant();
+
+/** Write path: the caller must own the tenant it is writing to. */
+const tenantGate = (req, res, ctx) => {
+  const tenant = requestedTenant(req, ctx) || defaultTenant();
+  if (!tenant) {
+    json(res, 404, { error: 'tenant not found' });
+    return null;
+  }
+  if (!tenantOwner(ctx.session, tenant)) {
+    ownerOnly(res, ctx.session);
+    return null;
+  }
+  return tenant;
+};
+
+const publicTenant = (tenant) => ({
+  id: tenant.id,
+  slug: tenant.slug,
+  name: tenant.name,
+  status: tenant.status || 'active',
+  owner: tenant.ownerUid ? 'assigned' : 'unassigned',
+});
+
 /* --------------------------------------------------------------- accounting */
 
 const openInvoices = () => db().invoices.filter((i) => i.active !== false);
@@ -294,7 +355,10 @@ function makeIntent({ invoice, uid, username }) {
     uid,
     username,
     amountPi: invoice.amountPi, // server-side value, never client supplied
-    payee: db().wallet,
+    // The payee is the tenant's own wallet: a receipt can never bind another
+    // merchant's address, and PIAR/1 refuses a wallet that is not a Pi address.
+    payee: (tenantById(invoice.tenantId) || defaultTenant())?.wallet || db().wallet,
+    tenantId: invoice.tenantId || DEFAULT_TENANT_ID,
     nonce: randomBytes(12).toString('hex'),
     issuedAt: new Date().toISOString(),
     expiresAt: new Date(now() + 10 * 60 * 1000).toISOString(),
@@ -304,7 +368,7 @@ function makeIntent({ invoice, uid, username }) {
   db().intents.unshift(intent);
   if (db().intents.length > 400) db().intents.length = 400;
   save();
-  event('intent.created', { intentId: intent.id, invoiceId: invoice.id, amountPi: intent.amountPi });
+  event('intent.created', { intentId: intent.id, invoiceId: invoice.id, amountPi: intent.amountPi, tenantId: intent.tenantId });
   return intent;
 }
 
@@ -319,6 +383,7 @@ function subjectFor({ intent, invoice, paymentId, receiptId }) {
     username: intent.username,
     amountPi: intent.amountPi,
     payee: intent.payee,
+    tenantId: intent.tenantId || DEFAULT_TENANT_ID,
     network: intent.network || pi.network,
     mode: intent.mode || pi.mode,
   };
@@ -326,9 +391,20 @@ function subjectFor({ intent, invoice, paymentId, receiptId }) {
 
 function storeReceipt(receipt, meta = {}) {
   const record = { ...receipt, ...meta };
+  // Name the key that sealed this receipt. The id is derived from the published
+  // key, so a verifier can pick the right key during a rotation without a lookup.
+  // It sits beside `seal` (not inside the hashed subject/steps), so adding it
+  // cannot change the chain head of a receipt that already exists.
+  const issuerKid = keyId(keypair('issuer').publicKeyHex);
+  if (issuerKid && record.seal && !record.seal.kid) record.seal = { ...record.seal, kid: issuerKid };
   // Append-only: no cap, no rewrite, no silent loss. See server/evidence.mjs.
   addReceipt(record);
-  event('receipt.issued', { receiptId: receipt.receiptId, verdict: receipt.verdict, reason: receipt.reason });
+  event('receipt.issued', {
+    receiptId: receipt.receiptId,
+    verdict: receipt.verdict,
+    reason: receipt.reason,
+    tenantId: receipt.subject?.tenantId || DEFAULT_TENANT_ID,
+  });
   return record;
 }
 
@@ -381,7 +457,9 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     invoice,
     paymentId,
     uid: session?.uid,
-    appWallet: db().wallet,
+    // The merchant that receives this payment is the intent's payee (its tenant's
+    // wallet), not whichever wallet the process was configured with.
+    appWallet: intent.payee || db().wallet,
     usedNonces: db().nonces,
     settledInvoiceIds: settledInvoiceIds(),
     // A retry of the same payment is not a duplicate payment id.
@@ -507,6 +585,7 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     uid: intent.uid,
     amountPi: intent.amountPi,
     payee: intent.payee,
+    tenantId: intent.tenantId || DEFAULT_TENANT_ID,
     status,
     verdict: finalVerdict,
     piar1,
@@ -622,12 +701,23 @@ async function completePayment({ intent, invoice, paymentId, session }) {
       mode: pi.mode,
       key: receiptKey(),
     });
-    upsertPayment({ id: paymentId, intentId: intent.id, invoiceId: invoice.id, uid: intent.uid, amountPi: intent.amountPi, status: VERDICT.UNKNOWN, verdict: VERDICT.UNKNOWN });
+    upsertPayment({
+      id: paymentId,
+      intentId: intent.id,
+      invoiceId: invoice.id,
+      uid: intent.uid,
+      amountPi: intent.amountPi,
+      tenantId: intent.tenantId || DEFAULT_TENANT_ID,
+      status: VERDICT.UNKNOWN,
+      verdict: VERDICT.UNKNOWN,
+    });
     storeReceipt(receipt, { kind: 'execution', status: VERDICT.UNKNOWN });
     return { decision: { verdict: VERDICT.UNKNOWN, checks: receipt.checks, reason: receipt.reason }, receipt, observed: null };
   }
 
-  const decision = verifyExecution({ intent, invoice, observed, appWallet: db().wallet });
+  // The payee a tenant receives at is the tenant's wallet, not whichever wallet
+  // the process happens to start with.
+  const decision = verifyExecution({ intent, invoice, observed, appWallet: intent.payee || db().wallet });
   baseSteps.push({
     kind: 'execution',
     at: new Date().toISOString(),
@@ -702,6 +792,7 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     uid: intent.uid,
     amountPi: intent.amountPi,
     txid: observed.txid || null,
+    tenantId: intent.tenantId || DEFAULT_TENANT_ID,
     status,
     verdict: receipt.verdict,
   });
@@ -1243,7 +1334,8 @@ route('GET', '/api/issuer-key', async (req, res) => {
     publicKeyHex: current.publicKeyHex,
     format: 'base64 SPKI (DER)',
     provider: current.provider || current.source,
-    history: history.map((key) => ({ publicKey: key.spki, publicKeyHex: key.hex })),
+    history: history.map((key) => ({ kid: keyId(key.hex), publicKey: key.spki, publicKeyHex: key.hex })),
+    kid: keyId(current.publicKeyHex),
     fingerprint: createHmac('sha256', 'coreguard-issuer').update(current.publicKey).digest('hex').slice(0, 32),
     usage: 'verify(null, utf8(`cg-pi-receipt/1|${chainHead}|${verdict}`), publicKey, seal.value)',
     rotation: 'set PI_ISSUER_PUBLIC_KEYS to the previous public keys when rotating',
@@ -1387,26 +1479,33 @@ route('GET', '/api/me', async (req, res, ctx) =>
   json(res, 200, { user: ctx.session || null, mode: pi.mode, network: pi.network, wallet: db().wallet })
 );
 
-route('GET', '/api/invoices', async (req, res) =>
+route('GET', '/api/invoices', async (req, res, ctx) => {
+  // Public to read. `?tenant=` (or X-Tenant) narrows the price book to one
+  // merchant; no tenant means the whole store, which is what the demo shows.
+  const tenant = requestedTenant(req, ctx);
+  const list = tenant ? openInvoices().filter((i) => i.tenantId === tenant.id) : openInvoices();
   json(res, 200, {
+    tenant: tenant ? publicTenant(tenant) : null,
     // `settled` lets the checkout retire a paid invoice instead of walking the
     // Pioneer into a duplicate-payment BLOCK.
-    invoices: openInvoices().map((i) => ({
+    invoices: list.map((i) => ({
       id: i.id,
       label: i.label,
       memo: i.memo,
       amountPi: i.amountPi,
       kind: i.kind,
+      tenantId: i.tenantId,
       settled: settledInvoiceIds().includes(i.id),
     })),
-  })
-);
+  });
+});
 
 route('POST', '/api/invoices', async (req, res, ctx) => {
   // A price book entry is a claim about what this store charges. Only its owner
   // may write one; reading stays public so PiNet visitors can browse. ownerOnly
   // answers 401 anonymous and 403 for a signed-in non-owner.
-  if (!isStoreOwner(ctx.session)) return ownerOnly(res, ctx.session);
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
   const body = ctx.body || {};
   const amount = Number(body.amountPi);
   const label = String(body.label || '').trim();
@@ -1420,33 +1519,44 @@ route('POST', '/api/invoices', async (req, res, ctx) => {
     amountPi: Math.round(amount * 100) / 100,
     kind: 'custom',
     active: true,
+    tenantId: tenant.id,
     createdBy: ctx.session.uid,
     createdAt: new Date().toISOString(),
   };
   db().invoices.unshift(invoice);
   save();
-  event('invoice.created', { invoiceId: invoice.id, amountPi: invoice.amountPi });
+  event('invoice.created', {
+    invoiceId: invoice.id,
+    amountPi: invoice.amountPi,
+    tenantId: tenant.id,
+    actor: ctx.session.username,
+  });
   json(res, 201, { invoice });
 });
 
 route('DELETE', '/api/invoices/:id', async (req, res, ctx) => {
   // Retiring a price changes what the store charges, so it belongs to the owner
   // just as much as publishing one does.
-  if (!isStoreOwner(ctx.session)) return ownerOnly(res, ctx.session);
-  const invoice = db().invoices.find((i) => i.id === ctx.params.id);
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  // Cross-tenant ids answer exactly like missing ones: no existence oracle.
+  const invoice = db().invoices.find((i) => i.id === ctx.params.id && i.tenantId === tenant.id);
   if (!invoice) return json(res, 404, { error: 'invoice not found' });
   // Money already moved against this price: retiring it keeps the history intact.
   invoice.active = false;
   invoice.retiredAt = new Date().toISOString();
   invoice.retiredBy = ctx.session.uid;
   save();
-  event('invoice.retired', { invoiceId: invoice.id });
+  event('invoice.retired', { invoiceId: invoice.id, tenantId: tenant.id, actor: ctx.session.username });
   json(res, 200, { ok: true, invoice });
 });
 
 route('POST', '/api/intents', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required — sign in first' });
-  const invoice = openInvoices().find((i) => i.id === (ctx.body || {}).invoiceId);
+  const tenant = requestedTenant(req, ctx);
+  const invoice = openInvoices().find(
+    (i) => i.id === (ctx.body || {}).invoiceId && (!tenant || i.tenantId === tenant.id)
+  );
   if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
   const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
   json(res, 201, { intent });
@@ -1639,7 +1749,7 @@ route('POST', '/api/payments/a2u', async (req, res, ctx) => {
   json(res, 200, { ok: true, verdict: VERDICT.ALLOW, payout: record, receipt });
 });
 
-route('GET', '/api/receipts', async (req, res) => {
+route('GET', '/api/receipts', async (req, res, ctx) => {
   const url = new URL(req.url, 'http://localhost');
   const rawLimit = url.searchParams.get('limit');
   const parsed = rawLimit === null ? NaN : Number(rawLimit);
@@ -1648,6 +1758,8 @@ route('GET', '/api/receipts', async (req, res) => {
   const kind = url.searchParams.get('kind');
 
   let list = allReceipts();
+  const tenant = requestedTenant(req, ctx);
+  if (tenant) list = list.filter((r) => tenantOfReceipt(r)?.id === tenant.id);
   if (verdict) list = list.filter((r) => r.verdict === verdict);
   if (kind) list = list.filter((r) => (r.kind || 'flow') === kind);
 
@@ -1739,6 +1851,20 @@ route('GET', '/api/metrics', async (req, res) => {
     sharedRateLimit: RATE_SHARED,
     memory: { rss: mem.rss, heapUsed: mem.heapUsed },
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
+    tenants: {
+      total: db().tenants.length,
+      byTenant: Object.fromEntries(
+        db().tenants.map((t) => [
+          t.id,
+          {
+            payments: db().payments.filter((p) => p.tenantId === t.id).length,
+            paid: db().payments.filter((p) => p.tenantId === t.id && p.status === 'PAID').length,
+            invoices: db().invoices.filter((i) => i.tenantId === t.id && i.active !== false).length,
+          },
+        ])
+      ),
+    },
+    audit: { entries: readAudit({ limit: 500 }).length, bytes: auditBytes() },
   });
 });
 
@@ -1808,8 +1934,9 @@ route('POST', '/api/merchant/claim', async (req, res, ctx) => {
 });
 
 route('GET', '/api/merchant/summary', async (req, res, ctx) => {
-  if (!isStoreOwner(ctx.session)) return ownerOnly(res, ctx.session);
-  const payments = db().payments;
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const payments = db().payments.filter((p) => p.tenantId === tenant.id);
   const totals = { paidPi: 0, paid: 0, blocked: 0, unknown: 0, approved: 0 };
   for (const p of payments) {
     if (p.status === 'PAID') {
@@ -1820,9 +1947,10 @@ route('GET', '/api/merchant/summary', async (req, res, ctx) => {
     else if (p.status === 'APPROVED') totals.approved += 1;
   }
   json(res, 200, {
+    tenant: publicTenant(tenant),
     owner: { username: merchantOwner()?.username || null },
-    wallet: db().wallet,
-    invoices: db().invoices.filter((i) => i.active !== false).slice(0, 30),
+    wallet: tenant.wallet || db().wallet,
+    invoices: db().invoices.filter((i) => i.active !== false && i.tenantId === tenant.id).slice(0, 30),
     payments: payments.slice(0, 25).map((p) => ({
       id: p.id,
       invoiceId: p.invoiceId,
@@ -1835,7 +1963,71 @@ route('GET', '/api/merchant/summary', async (req, res, ctx) => {
     })),
     totals: { ...totals, paidPi: Math.round(totals.paidPi * 100) / 100 },
     // Raw request logs are noise in a merchant view; keep the business events.
-    events: db().events.filter((e) => e.type !== 'request').slice(0, 12),
+    events: db()
+      .events.filter((e) => e.type !== 'request' && (!e.tenantId || e.tenantId === tenant.id))
+      .slice(0, 12),
+  });
+});
+
+/* --------------------------------------------------------------- tenancy */
+
+route('GET', '/api/tenants', async (req, res, ctx) =>
+  json(res, 200, {
+    tenants: tenants().map((t) => ({ ...publicTenant(t), isOwner: tenantOwner(ctx.session, t) })),
+    defaultTenantId: defaultTenant()?.id || null,
+    rule: 'A tenant owns a price book, a receiving wallet and the payments against it. Evidence receipts stay public to verify; the ledger does not.',
+  })
+);
+
+// A merchant creates its own namespace. The wallet must be a real Pi address: the
+// authorization receipt binds it, so a placeholder here would be refused later at
+// the worst possible moment.
+route('POST', '/api/tenants', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required — a tenant has an owner' });
+  const body = ctx.body || {};
+  const name = String(body.name || '').trim();
+  const wallet = String(body.wallet || '').trim();
+  const slug = String(body.slug || name)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  if (!name || !slug) return json(res, 400, { error: 'name is required' });
+  if (!isPiAddress(wallet)) {
+    return json(res, 400, {
+      error: 'wallet must be a Pi address (G… 56 characters) — it is the payee every receipt binds',
+      code: 'PI_ADDRESS_INVALID',
+    });
+  }
+  if (tenantByAny(slug) || tenantByAny(name)) return json(res, 409, { error: 'that tenant slug is taken' });
+  const tenant = {
+    id: newId('tnt'),
+    slug,
+    name: name.slice(0, 80),
+    wallet,
+    ownerUid: ctx.session.uid,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+  };
+  db().tenants.push(tenant);
+  save();
+  event('tenant.created', { tenantId: tenant.id, slug: tenant.slug, actor: ctx.session.username });
+  json(res, 201, { tenant: publicTenant(tenant) });
+});
+
+// The merchant's own audit trail: append-only on disk, filtered by tenant, owner
+// only. Evidence receipts stay public; who did what does not.
+route('GET', '/api/audit', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const url = new URL(req.url, 'http://localhost');
+  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+  json(res, 200, {
+    tenant: publicTenant(tenant),
+    entries: readAudit({ tenantId: tenant.id, limit }),
+    bytes: auditBytes(),
+    format: 'ndjson/1',
   });
 });
 

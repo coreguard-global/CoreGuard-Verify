@@ -129,6 +129,7 @@ in `docs/OPERATIONS.md`.
 ```bash
 npm run verify                                   # 233 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
+npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -256,6 +257,28 @@ wallet, a Pi StrKey) — it never substitutes a derived or placeholder address. 
 `PIAR1_DESTINATION_INVALID`, the payment stays `UNKNOWN`, the wallet is never
 asked to approve, and the server warns at boot. `npm run verify:piar1-binding`
 checks both halves: the payee match and the refusal.
+
+### Merchants, keys and audit (P1)
+
+One deployment can host several merchants. A **tenant** owns a price book, a
+receiving wallet and the payments against it; ids are scoped so a second tenant
+cannot read, retire or pay the first one's invoices (cross-tenant ids answer
+`404`, never `403` with details). The legacy single-tenant ledger becomes the
+`tnt_default` tenant on load, and rows written before tenant ids existed are
+backfilled into it.
+
+- `GET /api/tenants`, `POST /api/tenants` — create a tenant; the wallet must be a
+  Pi address, because every receipt binds it as the payee.
+- `?tenant=<slug>` or `X-Tenant` selects the tenant on invoices, receipts,
+  summary and audit; merchant routes require the tenant's owner.
+- `/api/metrics` reports `tenants.byTenant` counts (payments, paid, invoices).
+- `/api/audit?tenant=` is the owner's structured trail: append-only NDJSON
+  (`audit.ndjson`), separate from evidence, written for every business event.
+- `/api/issuer-key` publishes a derived `kid` (first 16 hex of SHA-256 over the
+  raw key) and a `kid` per rotated key; each receipt's `seal.kid` names the key
+  that sealed it, so a verifier picks the right key during a rotation.
+- Storage: `PI_STORE=sqlite` imports an existing JSON ledger (state and evidence)
+  on first start and keeps the old files untouched.
 
 ## Operations
 

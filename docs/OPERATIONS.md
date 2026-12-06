@@ -13,6 +13,8 @@ row exists because the code reads it.
 | `PI_API_KEY` | *(unset)* | when set, transport switches from sandbox to the live Pi Platform API |
 | `PI_NETWORK` | `testnet` | `testnet` or `mainnet` for the transport; the product is testnet-only |
 | `PI_PLATFORM_BASE` | `https://api.minepi.com/v2` | Platform API base (a local unreachable base is used in CI) |
+| `PI_STORE` | `json` | `json`, `sqlite` (Node 22+, imports an existing JSON ledger on first start) or `postgres`. Evidence and state share the backend; old JSON files are never rewritten |
+| `PI_ISSUER_PUBLIC_KEYS` | unset | comma-separated previous issuer public keys kept for verification; `/api/issuer-key` lists them with their derived `kid`, and each receipt's `seal.kid` names its sealing key |
 | `PI_APP_WALLET` | demo address | the wallet that receives payments; must be a valid Pi address. With `PI_PIAR1=1` an invalid value makes every authorization fail closed (`PIAR1_DESTINATION_INVALID`, verdict `UNKNOWN`, no approval) and the server says so at boot |
 | `PI_MERCHANT_UID` | *(unset)* | pins the store owner |
 | `PI_MERCHANT_CLAIM` | on in sandbox | `off` disables the first-come demo claim |
@@ -54,6 +56,16 @@ row exists because the code reads it.
 
 A short `PI_SESSION_SECRET`/`PI_RECEIPT_SECRET` or an unreadable issuer key
 **stops the process at boot**. The server never starts with a weakened secret.
+
+## Audit trail
+
+Business events (tenant created, invoice created/retired, intent created, receipt
+issued, merchant claimed) are appended to `audit.ndjson` next to the evidence, one
+JSON object per line, fsynced before the response is sent. It is separate from
+evidence on purpose: receipts are public proof about payments, audit lines are a
+merchant's private "who changed what". `GET /api/audit?tenant=` returns the
+caller's own tenant trail (owner only); the file is append-only and safe to ship
+to a log pipeline. It never contains secrets, cookies or full uids.
 
 ## Evidence retention
 

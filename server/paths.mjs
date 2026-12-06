@@ -21,5 +21,9 @@ export const RECEIPTS_FILE = join(DATA_DIR, 'receipts.ndjson');
 // The shared SQLite database when PI_STORE=sqlite.
 export const DB_FILE = join(DATA_DIR, 'store.db');
 
+// Structured audit trail: who did what, per merchant tenant. Append-only NDJSON,
+// separate from evidence (evidence is about payments; audit is about operators).
+export const AUDIT_FILE = join(DATA_DIR, 'audit.ndjson');
+
 // Local single-writer lock for the JSON backend.
 export const LOCK_FILE = join(DATA_DIR, 'server.lock');

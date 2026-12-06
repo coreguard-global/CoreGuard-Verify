@@ -21,7 +21,7 @@
 // keys (raw 32-byte hex, SPKI base64 or PEM). Old receipts keep verifying while
 // the current key signs new ones.
 
-import { createPrivateKey, createPublicKey, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -201,6 +201,17 @@ export function externalIssuerSigner() {
   if (env) return selfCheck(env);
   if (String(process.env.PI_KMS_COMMAND || '').trim()) return selfCheck(commandSigner());
   return null;
+}
+
+/**
+ * Stable, short id for an issuer key: first 16 hex of SHA-256 over the raw key.
+ * `kid` is derived, never assigned, so the same key always gets the same id on
+ * every deployment — a receipt can name the key that sealed it without a lookup.
+ */
+export function keyId(hex) {
+  const raw = String(hex || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(raw)) return null;
+  return createHash('sha256').update(Buffer.from(raw, 'hex')).digest('hex').slice(0, 16);
 }
 
 /**

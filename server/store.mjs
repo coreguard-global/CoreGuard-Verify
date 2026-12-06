@@ -11,6 +11,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, si
 import { DATA_DIR } from './paths.mjs';
 import { loadState, saveState } from './storage.mjs';
 import { externalIssuerSigner } from './kms.mjs';
+import { audit } from './audit.mjs';
 
 export { DATA_DIR };
 
@@ -83,12 +84,66 @@ export function db() {
   if (state) return state;
   const loaded = loadState();
   if (loaded) {
-    state = loaded;
+    state = normalizeState(loaded);
   } else {
-    state = seed();
+    state = normalizeState(seed());
     save();
   }
   return state;
+}
+
+/* --------------------------------------------------------------- tenants */
+
+/** Every store has at least one merchant tenant; older ledgers are migrated into it. */
+export const DEFAULT_TENANT_ID = 'tnt_default';
+
+export function normalizeState(input) {
+  if (!input || typeof input !== 'object') return input;
+  if (!Array.isArray(input.tenants) || !input.tenants.length) {
+    input.tenants = [
+      {
+        id: DEFAULT_TENANT_ID,
+        slug: 'default',
+        name: 'CoreGuard demo store',
+        wallet: input.wallet || APP_WALLET,
+        ownerUid: null,
+        status: 'active',
+        createdAt: input.createdAt || new Date().toISOString(),
+        migratedFrom: 'single-tenant',
+      },
+    ];
+  }
+  const fallback = input.tenants.find((t) => t.id === DEFAULT_TENANT_ID) || input.tenants[0];
+  const tenantOfInvoice = new Map((input.invoices || []).map((i) => [i.id, i.tenantId]));
+  for (const invoice of input.invoices || []) if (!invoice.tenantId) invoice.tenantId = fallback.id;
+  // Intents and payments point at an invoice, so the tenant is inferred once and
+  // stored: a later price-book change must not move an old payment to a new tenant.
+  for (const intent of input.intents || []) {
+    if (!intent.tenantId) intent.tenantId = tenantOfInvoice.get(intent.invoiceId) || fallback.id;
+  }
+  for (const payment of input.payments || []) {
+    if (!payment.tenantId) payment.tenantId = tenantOfInvoice.get(payment.invoiceId) || fallback.id;
+  }
+  return input;
+}
+
+export const tenants = () => db().tenants;
+export const tenantById = (id) => db().tenants.find((t) => t.id === id) || null;
+export function tenantByAny(value) {
+  const key = String(value || '').trim().toLowerCase();
+  if (!key) return null;
+  return db().tenants.find((t) => t.id.toLowerCase() === key || t.slug.toLowerCase() === key) || null;
+}
+export const defaultTenant = () => db().tenants.find((t) => t.id === DEFAULT_TENANT_ID) || db().tenants[0];
+export const tenantOfInvoice = (invoiceId) => {
+  const invoice = db().invoices.find((i) => i.id === invoiceId);
+  return invoice ? tenantById(invoice.tenantId) : null;
+};
+/** The tenant a receipt belongs to: sealed into new subjects, inferred for old ones. */
+export function tenantOfReceipt(receipt) {
+  const explicit = receipt?.subject?.tenantId;
+  if (explicit) return tenantById(explicit);
+  return tenantOfInvoice(receipt?.subject?.invoiceId) || defaultTenant();
 }
 
 export function save() {
@@ -182,11 +237,15 @@ export function secret(name) {
   return s.secrets[name];
 }
 
-/** Append-only-ish audit trail (bounded). Never contains secrets. */
+/**
+ * Business event for the merchant view (bounded, in the store) plus the durable
+ * audit line (append-only NDJSON on disk). Never contains secrets.
+ */
 export function event(type, payload = {}) {
   const s = db();
   s.events.unshift({ at: new Date().toISOString(), type, ...payload });
   if (s.events.length > 400) s.events.length = 400;
+  audit({ type, ...payload });
 }
 
 export function newId(prefix) {
