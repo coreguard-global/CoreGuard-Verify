@@ -292,6 +292,15 @@ from RFC 8032); `npm run conformance:piar1` requires their results to be identic
 as canonical JSON — a decision, a message or a check detail nobody can reproduce
 is a failure, not a detail.
 
+Six more vectors cover the failure modes the frozen twenty do not reach: an XDR
+receipt checked against a different envelope (`BINDING_MISMATCH`), a signed policy
+that cannot hold (`amountMax` zero, `maxTtlSeconds` zero — both
+`MALFORMED_RECEIPT`), a memo over Stellar's 28-byte text limit in ASCII and in
+multi-byte UTF-8 (`MALFORMED_INPUT`), and one legal 28-byte memo that still passes.
+They live in `piar1/conformance/edge-vectors.json`, outside the freeze, because a
+test case is not a change to what v1 means; `npm run conformance:piar1` runs both
+files, so the two implementations are compared on all 26.
+
 ### Merchants, keys and audit (P1)
 
 One deployment can host several merchants. A **tenant** owns a price book, a

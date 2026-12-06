@@ -20,7 +20,8 @@
     "conformance": "node conformance/run-conformance.mjs",
     "freeze": "node conformance/freeze-v1.mjs --check",
     "vectors": "node conformance/gen-vectors.mjs",
-    "check": "node --test test/*.test.js && node scripts/check-claims.mjs && node scripts/demo.mjs && node conformance/freeze-v1.mjs --check && node conformance/run-conformance.mjs"
+    "check": "node --test test/*.test.js && node scripts/check-claims.mjs && node scripts/demo.mjs && node conformance/freeze-v1.mjs --check && node conformance/run-conformance.mjs",
+    "vectors:edge": "node conformance/gen-edge-vectors.mjs"
   },
   "bin": {
     "coreguard-verify": "./packages/cli/src/index.js"
