@@ -57,7 +57,7 @@ We do not build a robot OS, a marketplace or a payment rail.
   that the work it paid for was *done*.
 
 The integration surface is small and already demonstrated in this repository:
-an MCP stdio server (`robot/packages/mcp/server.mjs`) and an OM1 mode JSON5
+MCP servers over stdio and HTTP (`robot/packages/mcp/`) and an OM1 mode JSON5
 (`submissions/om1/coreguard_guard_modes.json5`).
 
 ## What exists today (v0.9.0)
@@ -67,7 +67,7 @@ All of it is public, tested and released:
 | evidence | result |
 | --- | --- |
 | end-to-end product checks | 213 passed, 0 failed |
-| Robot Payment Guard tests | 34 passed, 0 failed |
+| Robot Payment Guard tests | 40 passed, 0 failed |
 | x402 Pi scheme + facilitator + middleware + clients | 27 passed, 0 failed |
 | FABRIC conformance (official SDK cross-check) | 25 passed, 0 failed; vectors byte-identical with the official SDK |
 | PIAR/1 authorization layer | 71 passed, 0 failed |

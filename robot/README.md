@@ -69,9 +69,23 @@ the daily ceiling, so an operator can prove a fleet stayed in budget.
 ## Quick start
 
 ```bash
-npm --prefix robot test     # 34 tests (task, guard, replay, completion, OM1 adapter, MCP server)
+npm --prefix robot test     # 40 tests (task, guard, replay, completion, OM1 adapter, MCP stdio + HTTP)
 npm --prefix robot run demo # one task: authorize -> complete -> audit, offline
 ```
+
+## MCP server (stdio and HTTP)
+
+OM1 can mount the guard either way:
+
+```bash
+npm --prefix robot run mcp       # stdio
+npm --prefix robot run mcp:http  # stateless HTTP on POST /mcp
+```
+
+The HTTP transport takes `PI_MCP_HTTP_PORT`, `PI_MCP_HTTP_HOST` and an optional
+`PI_MCP_HTTP_KEY` (then every request needs `Authorization: Bearer <key>`).
+Both transports share the same fail-closed tools; an OM1 mode using
+`transport: "http"` is in `submissions/om1/coreguard_guard_modes.json5`.
 
 ## CLI
 

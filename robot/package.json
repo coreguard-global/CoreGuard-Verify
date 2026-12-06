@@ -10,7 +10,9 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "demo": "node scripts/demo.mjs",
-    "guard": "node scripts/guard.mjs"
+    "guard": "node scripts/guard.mjs",
+    "mcp": "node packages/mcp/server.mjs",
+    "mcp:http": "node packages/mcp/http-server.mjs"
   },
   "license": "MIT"
 }
