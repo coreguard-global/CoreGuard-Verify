@@ -19,6 +19,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 
 import { canonicalJson } from "../../../../piar1/packages/core/src/canonical.js";
 import {
@@ -182,7 +183,7 @@ function verifyRange({ commitment, range, bits, add }) {
  * @param {number} [args.bits=32]
  * @param {string} [args.context]       e.g. the authorization envelope digest
  */
-export function proveAmountWithinCeiling({ amount, ceiling, bits = DEFAULT_BITS, context = "" } = {}) {
+export function proveAmountWithinCeiling({ amount, ceiling, bits = DEFAULT_BITS, context = "", blindingHex } = {}) {
   const fail = (code, error) => ({ ok: false, code, error, proof: null });
   let value;
   let max;
@@ -198,7 +199,7 @@ export function proveAmountWithinCeiling({ amount, ceiling, bits = DEFAULT_BITS,
   if (value > max) return fail("OUT_OF_RANGE", "the amount is not within the ceiling, so no proof exists");
   if (max >= 1n << BigInt(bits)) return fail("OUT_OF_RANGE", `ceiling must be < 2^${bits}`);
 
-  const blinding = randomScalar();
+  const blinding = blindingHex ? decodeScalar(blindingHex) : randomScalar();
   const commitment = pedersenCommit(value, blinding);
   const complement = pedersenCommit(max - value, modL(-blinding));
 
@@ -278,6 +279,198 @@ function decodePointOrNull(hex) {
 /** The public commitment for an amount, for tests and external anchoring. */
 export function commitmentHex(value, blindingHex) {
   return encodePoint(pedersenCommit(BigInt(value), decodeScalar(blindingHex)));
+}
+
+/* ------------------------------------------------ issuer-attested amount proof
+ *
+ * Closes the "attested by the holder" gap without a SNARK: the GUARD (the
+ * issuer that knows the receipt's amount) verifies the Pedersen opening and
+ * signs an attestation over the commitment and the receipt digest. A verifier
+ * then checks:
+ *
+ *   issuer signature over { receiptDigest, commitment, window }
+ *   + range proof on that same commitment
+ *   = the receipt's amount is within the ceiling, in zero knowledge,
+ *     without trusting the holder's word for which amount was committed.
+ *
+ * The guard never reveals the amount or the blinding; the attestation carries
+ * only the commitment and the receipt digest.
+ */
+
+export const ATTESTATION_KIND = "AMOUNT_ATTESTATION";
+export const ATTESTATION_FIELDS = Object.freeze([
+  "v",
+  "kind",
+  "receiptDigest",
+  "commitment",
+  "issuedAt",
+  "expiresAt",
+  "digest",
+  "signature",
+]);
+
+function attestationCore(input) {
+  return {
+    v: ZKP_VERSION,
+    kind: ATTESTATION_KIND,
+    receiptDigest: input.receiptDigest,
+    commitment: input.commitment,
+    issuedAt: input.issuedAt,
+    expiresAt: input.expiresAt,
+  };
+}
+
+/**
+ * Issuer side: check the opening against the authorization amount, then sign.
+ *
+ * @param {object} args
+ * @param {object} args.authorization  guard envelope (amount + receipt digest)
+ * @param {string} args.commitment     the Pedersen commitment (hex point)
+ * @param {string} args.blinding       the opening's blinding scalar (hex)
+ * @param {{publicKeyHex:string, sign:(bytes:Uint8Array)=>string}} args.issuer
+ * @param {number} args.nowSeconds
+ * @param {number} [args.ttlSeconds=600]
+ */
+export function attestAmountCommitment({ authorization, commitment, blinding, issuer, nowSeconds, ttlSeconds = 600 } = {}) {
+  const fail = (code, error) => ({ ok: false, code, error, attestation: null });
+
+  if (!authorization || authorization.kind !== "AUTHORIZATION" || typeof authorization.amount !== "string") {
+    return fail("MALFORMED_INPUT", "a guard authorization envelope is required");
+  }
+  let amountStroops;
+  try {
+    const [whole, fraction = ""] = authorization.amount.split(".");
+    if (!/^(0|[1-9]\d*)$/.test(whole) || (fraction && !/^\d{1,7}$/.test(fraction))) throw new Error("bad amount");
+    amountStroops = BigInt(whole) * 10_000_000n + BigInt((fraction + "0000000").slice(0, 7) || "0");
+  } catch {
+    return fail("MALFORMED_INPUT", "authorization.amount is not a valid PI amount");
+  }
+  const receiptDigest = authorization.receipt?.digest;
+  if (typeof receiptDigest !== "string" || !/^[0-9a-f]{64}$/.test(receiptDigest)) {
+    return fail("MALFORMED_INPUT", "authorization has no receipt digest");
+  }
+  let blindingScalar;
+  let expected;
+  try {
+    blindingScalar = decodeScalar(blinding);
+    expected = encodePoint(pedersenCommit(amountStroops, blindingScalar));
+  } catch (e) {
+    return fail("MALFORMED_INPUT", `opening: ${e.message}`);
+  }
+  if (expected !== commitment) {
+    return fail("OPENING_MISMATCH", "the commitment does not open to the authorized amount");
+  }
+  if (!issuer || typeof issuer.sign !== "function" || typeof issuer.publicKeyHex !== "string" || !/^[0-9a-f]{64}$/.test(issuer.publicKeyHex)) {
+    return fail("MALFORMED_INPUT", "issuer must be { publicKeyHex, sign(bytes) }");
+  }
+  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0 || !Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
+    return fail("MALFORMED_INPUT", "nowSeconds/ttlSeconds are invalid");
+  }
+
+  const core = attestationCore({ receiptDigest, commitment, issuedAt: nowSeconds, expiresAt: nowSeconds + ttlSeconds });
+  const bytes = new TextEncoder().encode(canonicalJson(core));
+  const digest = sha256HexOf(core);
+  let signature;
+  try {
+    signature = issuer.sign(bytes);
+  } catch (e) {
+    return fail("MALFORMED_INPUT", `issuer.sign failed: ${e.message}`);
+  }
+  if (typeof signature !== "string" || !/^[0-9a-f]{128}$/.test(signature)) {
+    return fail("MALFORMED_INPUT", "issuer.sign must return 64 bytes of lowercase hex");
+  }
+  return { ok: true, code: null, error: null, attestation: { ...core, digest, signature } };
+}
+
+function sha256HexOf(value) {
+  return createHash("sha256").update(canonicalJson(value)).digest("hex");
+}
+
+/**
+ * Verifier side: attestation signature, window, commitment match and range.
+ *
+ * @param {object} args
+ * @param {object} args.attestation
+ * @param {object} args.rangeProof     from proveAmountWithinCeiling()
+ * @param {string[]|string} args.issuerPublicKeys
+ * @param {number} args.nowSeconds
+ * @param {(publicKeyHex:string, message:Uint8Array, signatureHex:string)=>boolean} [args.signatureVerifier]
+ */
+export function verifyAmountAttestation({ attestation, rangeProof, issuerPublicKeys, nowSeconds, signatureVerifier } = {}) {
+  const reasons = [];
+  const checks = [];
+  const add = (id, valid, detail = "") => {
+    checks.push({ id, ok: Boolean(valid), detail });
+    if (!valid) reasons.push({ code: id, message: detail || id });
+  };
+  const finish = () => ({ decision: reasons.length ? "BLOCK" : "PASS", code: reasons.length ? reasons[0].code : null, reasons, checks });
+
+  if (!attestation || typeof attestation !== "object") {
+    add("MALFORMED_INPUT", false, "attestation is required");
+    return finish();
+  }
+  const keys = Object.keys(attestation).sort();
+  const expected = [...ATTESTATION_FIELDS].sort();
+  if (keys.length !== expected.length || expected.some((field) => !keys.includes(field))) {
+    add("MALFORMED_INPUT", false, `attestation must contain exactly: ${ATTESTATION_FIELDS.join(", ")}`);
+    return finish();
+  }
+  if (attestation.v !== ZKP_VERSION || attestation.kind !== ATTESTATION_KIND) {
+    add("MALFORMED_INPUT", false, "wrong attestation version or kind");
+    return finish();
+  }
+  const core = attestationCore(attestation);
+  let bytes;
+  try {
+    bytes = new TextEncoder().encode(canonicalJson(core));
+  } catch {
+    add("MALFORMED_INPUT", false, "attestation core is not canonical");
+    return finish();
+  }
+  add("DIGEST_MATCH", sha256HexOf(core) === attestation.digest, "attestation digest");
+
+  const pinned = (Array.isArray(issuerPublicKeys) ? issuerPublicKeys : issuerPublicKeys ? [issuerPublicKeys] : [])
+    .map((entry) => (typeof entry === "string" ? entry : entry?.publicKeyHex))
+    .filter((key) => typeof key === "string" && /^[0-9a-f]{64}$/.test(key.toLowerCase()))
+    .map((key) => key.toLowerCase());
+  if (!pinned.length) {
+    add("ISSUER_KEY_NOT_PINNED", false, "no pinned issuer key was supplied");
+    return finish();
+  }
+  const verifyFn = signatureVerifier || ((publicKeyHex, message, signatureHex) => {
+    try {
+      const key = createPublicKey({
+        key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(publicKeyHex, "hex")]),
+        format: "der",
+        type: "spki",
+      });
+      return cryptoVerify(null, Buffer.from(message), key, Buffer.from(signatureHex, "hex"));
+    } catch {
+      return false;
+    }
+  });
+  let signatureOk = false;
+  if (typeof attestation.signature === "string" && /^[0-9a-f]{128}$/.test(attestation.signature)) {
+    signatureOk = pinned.some((key) => verifyFn(key, bytes, attestation.signature));
+  }
+  add("SIGNATURE_VALID", signatureOk, "attestation signed by a pinned issuer key");
+
+  add("NOT_EXPIRED", Number.isSafeInteger(nowSeconds) && nowSeconds <= attestation.expiresAt && nowSeconds >= attestation.issuedAt, "attestation window");
+
+  add(
+    "COMMITMENT_MATCH",
+    rangeProof && typeof rangeProof === "object" && rangeProof.amountCommitment === attestation.commitment,
+    "the range proof is about the attested commitment"
+  );
+
+  if (rangeProof && typeof rangeProof === "object") {
+    const range = verifyAmountWithinCeiling({ proof: rangeProof });
+    for (const check of range.checks) add(`RANGE_${check.id}`, check.ok, check.detail);
+  } else {
+    add("RANGE_MISSING", false, "a range proof is required");
+  }
+
+  return finish();
 }
 
 export { H as PEDERSEN_H, BASE as ED25519_BASE, L as GROUP_ORDER };

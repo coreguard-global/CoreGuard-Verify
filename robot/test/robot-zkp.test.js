@@ -101,3 +101,76 @@ test("a commitment is hiding and binding in practice", () => {
   assert.notEqual(c1, c3, "different value, same blinding -> different commitment");
   assert.equal(c1, commitmentHex(100, blindA), "deterministic for the same opening");
 });
+
+test("issuer-attested ZK amount proof: the guard signs the commitment", async () => {
+  const { attestAmountCommitment, verifyAmountAttestation, proveAmountWithinCeiling } = await import("../packages/core/src/robot-zkp.js");
+  const { issueCapabilityToken } = await import("../packages/core/src/robot-task.js");
+  const { authorizeOperation } = await import("../packages/core/src/robot-guard.js");
+  const { NOW, makeRobotKeys, makeTask, signMeasurement } = await import("./fixtures.js");
+
+  const keys = makeRobotKeys();
+  const task = makeTask(keys);
+  const token = issueCapabilityToken({ task, issuer: keys.operator }).token;
+  const measurement = { value: "42", unit: "cm", timestamp: NOW + 10 };
+  const authorized = authorizeOperation({
+    token,
+    issuerPublicKeys: keys.operatorPublicKeys,
+    request: { operation: "deliver.parcel", amount: "1.5", destination: keys.destination, measurement, sensorSignature: signMeasurement(keys.sensor, task, measurement) },
+    issuer: keys.guard,
+    nowSeconds: NOW + 20,
+  });
+  assert.equal(authorized.ok, true, authorized.error);
+  const authorization = authorized.authorization;
+
+  // Holder: opening for the real amount (1.5 PI = 15000000 stroops).
+  const blinding = "0a".repeat(32);
+  const commitment = commitmentHex(15_000_000, blinding);
+
+  const attested = attestAmountCommitment({ authorization, commitment, blinding, issuer: keys.guard, nowSeconds: NOW + 30 });
+  assert.equal(attested.ok, true, attested.error);
+
+  const proved = proveAmountWithinCeiling({ amount: "15000000", ceiling: "500000000", bits: 32, context: authorization.receipt.digest, blindingHex: blinding });
+  assert.equal(proved.ok, true, proved.error);
+
+  const verified = verifyAmountAttestation({
+    attestation: attested.attestation,
+    rangeProof: proved.proof,
+    issuerPublicKeys: keys.guardPublicKeys,
+    nowSeconds: NOW + 40,
+  });
+  assert.equal(verified.decision, "PASS", JSON.stringify(verified.reasons.filter((r) => !["RANGE_CONTEXT_PRESENT"].includes(r.code)).slice(0, 6)));
+
+  // The issuer refuses a commitment that does not open to the authorized amount.
+  const wrong = attestAmountCommitment({ authorization, commitment: commitmentHex(14_999_999, blinding), blinding, issuer: keys.guard, nowSeconds: NOW + 30 });
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.code, "OPENING_MISMATCH");
+
+  // A proof about another commitment is refused.
+  const other = proveAmountWithinCeiling({ amount: "42", ceiling: "500000000", bits: 32, context: authorization.receipt.digest });
+  const mismatched = verifyAmountAttestation({
+    attestation: attested.attestation,
+    rangeProof: other.proof,
+    issuerPublicKeys: keys.guardPublicKeys,
+    nowSeconds: NOW + 40,
+  });
+  assert.equal(mismatched.decision, "BLOCK");
+
+  // An expired attestation is refused.
+  const expired = verifyAmountAttestation({
+    attestation: attested.attestation,
+    rangeProof: proved.proof,
+    issuerPublicKeys: keys.guardPublicKeys,
+    nowSeconds: attested.attestation.expiresAt + 1,
+  });
+  assert.equal(expired.decision, "BLOCK");
+
+  // A forged issuer signature is refused.
+  const forged = { ...attested.attestation, signature: "0".repeat(128) };
+  const forgedResult = verifyAmountAttestation({
+    attestation: forged,
+    rangeProof: proved.proof,
+    issuerPublicKeys: keys.guardPublicKeys,
+    nowSeconds: NOW + 40,
+  });
+  assert.equal(forgedResult.decision, "BLOCK");
+});
