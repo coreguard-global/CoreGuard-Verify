@@ -48,6 +48,7 @@ import {
 import { acquireDataLock } from './lock.mjs';
 import {
   STORE_BACKEND,
+  MULTIINSTANCE_ACTIVE_ACTIVE,
   acquireLease,
   databaseBytes,
   flushStorage,
@@ -1249,6 +1250,16 @@ function json(res, status, body, headers = {}) {
   if (res._cgQueued) return;
   res._cgQueued = true;
   flushStorage().then(send, (err) => {
+    if (err?.code === 'STATE_CONFLICT') {
+      // Active-active optimistic concurrency: another instance wrote first.
+      // Fail this one request loudly; the in-memory state was already reloaded.
+      log('warn', 'storage.conflict', { message: String(err?.message || err) });
+      if (!res.writableEnded) {
+        res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ error: 'state conflict — retry the request', code: 'STATE_CONFLICT' }));
+      }
+      return;
+    }
     log('error', 'storage.flush_failed', { message: String(err?.message || err) });
     if (!res.writableEnded) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1353,8 +1364,8 @@ const publicConfig = () => ({
   storage: {
     backend: STORE_BACKEND,
     evidenceFormat: EVIDENCE_FORMAT,
-    lease: STORE_BACKEND === 'json' ? 'pid-lock' : 'leadership-lease',
-    multiInstance: STORE_BACKEND === 'json' ? 'SINGLE_PROCESS' : 'ACTIVE_PASSIVE',
+    lease: STORE_BACKEND === 'json' ? 'pid-lock' : MULTIINSTANCE_ACTIVE_ACTIVE ? 'optimistic-concurrency' : 'leadership-lease',
+    multiInstance: STORE_BACKEND === 'json' ? 'SINGLE_PROCESS' : MULTIINSTANCE_ACTIVE_ACTIVE ? 'ACTIVE_ACTIVE_OPTIMISTIC' : 'ACTIVE_PASSIVE',
   },
   pinet: {
     subdomain: PINET.subdomain || null,
@@ -1542,6 +1553,31 @@ route('POST', '/api/x402/settle', async (req, res, ctx) => {
   }
   json(res, settlement.success ? 200 : 402, settlement, {
     'PAYMENT-RESPONSE': encodePaymentResponse(settlement),
+  });
+});
+
+// Batch settlement: validate everything first (one invalid item refuses the
+// batch and settles nothing), then settle sequentially. Sandbox-only here,
+// same honesty rule as the single settle route.
+route('POST', '/api/x402/settle-batch', async (req, res, ctx) => {
+  if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED' });
+  if (pi.mode !== 'sandbox') {
+    return json(res, 501, {
+      error: 'live x402 settlement is not configured in this server',
+      code: 'X402_LIVE_SETTLEMENT_NOT_CONFIGURED',
+      rule: 'no transfer path is claimed; the existing Pi approve/complete flow is unchanged',
+    });
+  }
+  const items = ctx.body?.items;
+  if (!Array.isArray(items) || items.length === 0) {
+    return json(res, 400, { error: 'items must be a non-empty array', code: 'MALFORMED_INPUT' });
+  }
+  const batch = await x402Facilitator.settleBatch({ items });
+  if (batch.success) {
+    event('x402.batch_settled', { count: batch.settledCount });
+  }
+  json(res, batch.success ? 200 : 402, batch, {
+    'PAYMENT-RESPONSE': encodePaymentResponse(batch),
   });
 });
 
@@ -2744,7 +2780,16 @@ await initStorage();
 
 let releaseDataLock = () => {};
 let leaseTimer = null;
-if (STORE_BACKEND !== 'json') {
+if (String(process.env.PI_MULTIINSTANCE || '').trim() === '1' && !MULTIINSTANCE_ACTIVE_ACTIVE) {
+  console.warn(`MULTI-INSTANCE: PI_MULTIINSTANCE=1 needs PI_STORE=postgres (backend is ${STORE_BACKEND}) — using the single-writer guard`);
+}
+if (MULTIINSTANCE_ACTIVE_ACTIVE) {
+  // Active-active: no leadership lease. Writes go through optimistic
+  // concurrency (revision CAS in storage); a conflicting write fails that
+  // one request with 409 STATE_CONFLICT instead of clobbering the winner.
+  log('info', 'storage.active_active', { instance: INSTANCE, backend: STORE_BACKEND });
+  console.log(`MULTI-INSTANCE: active-active optimistic concurrency (${INSTANCE}) — conflicting writes fail with 409`);
+} else if (STORE_BACKEND !== 'json') {
   const lease = await acquireLease({ owner: INSTANCE, ttlMs: LEASE_TTL_MS, waitMs: LEASE_WAIT_MS });
   if (!lease.acquired) {
     const remaining = Math.max(0, (lease.expiresAt || 0) - Date.now());

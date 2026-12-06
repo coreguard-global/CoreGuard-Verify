@@ -311,3 +311,289 @@ export function verifyFullReveal({ authorization, redacted, manifest, salts = {}
   }
   return finish();
 }
+
+/* ------------------------------------------------- Merkle selective disclosure
+ *
+ * Stronger than the attested redaction above: every top-level field is a
+ * Merkle leaf (salted for hidden fields), and the holder signs the root.
+ * A verifier checks disclosed leaves against inclusion proofs to that root —
+ * a tampered disclosed value cannot fit. Undisclosed leaves stay hidden
+ * behind their salts (kept by the holder), so dictionary attacks need the
+ * salt. This is still not zero-knowledge: the holder attests the root, and
+ * full reveal is what proves the hidden leaves. It is tamper-evident
+ * selective disclosure with cryptographic binding, which is the honest claim.
+ */
+
+export const MERKLE_DISCLOSURE_VERSION = "RPG/1";
+export const MERKLE_DISCLOSURE_FIELDS = Object.freeze([
+  "v",
+  "kind",
+  "envelopeDigest",
+  "root",
+  "disclosedFields",
+  "disclosed",
+  "holderPublicKeyHex",
+  "issuedAt",
+  "digest",
+  "signature",
+]);
+
+export function disclosureLeafHash(field, value, salt = "") {
+  return digestHex("RPG/1:DISCLOSURE:LEAF", { field, value, salt });
+}
+
+function disclosureNodeHash(left, right) {
+  return digestHex("RPG/1:DISCLOSURE:NODE", { left, right });
+}
+
+function disclosureLevels(leaves) {
+  const levels = [leaves];
+  while (levels[levels.length - 1].length > 1) {
+    const level = levels[levels.length - 1];
+    const next = [];
+    for (let i = 0; i < level.length; i += 2) {
+      const left = level[i];
+      const right = i + 1 < level.length ? level[i + 1] : left;
+      next.push(disclosureNodeHash(left, right));
+    }
+    levels.push(next);
+  }
+  return levels;
+}
+
+function proofForIndex(levels, index) {
+  const proof = [];
+  let position = index;
+  for (let depth = 0; depth < levels.length - 1; depth += 1) {
+    const level = levels[depth];
+    if (position % 2 === 1) proof.push({ side: "left", hash: level[position - 1] });
+    else {
+      const sibling = position + 1 < level.length ? level[position + 1] : level[position];
+      proof.push({ side: "right", hash: sibling });
+    }
+    position = Math.floor(position / 2);
+  }
+  return proof;
+}
+
+function foldProof(leaf, proof) {
+  let current = leaf;
+  for (const step of proof) {
+    current = step.side === "right" ? disclosureNodeHash(current, step.hash) : disclosureNodeHash(step.hash, current);
+  }
+  return current;
+}
+
+function merkleCore(input) {
+  return {
+    v: MERKLE_DISCLOSURE_VERSION,
+    kind: "MERKLE_DISCLOSURE",
+    envelopeDigest: input.envelopeDigest,
+    root: input.root,
+    disclosedFields: input.disclosedFields,
+    disclosed: input.disclosed,
+    holderPublicKeyHex: input.holderPublicKeyHex,
+    issuedAt: input.issuedAt,
+  };
+}
+
+/**
+ * Create a Merkle selective disclosure.
+ *
+ * @param {object} args
+ * @param {object} args.authorization  guard authorization envelope
+ * @param {string[]} [args.discloseFields]
+ * @param {{publicKeyHex:string, sign:(bytes:Uint8Array)=>string}} args.holder
+ * @param {number} args.issuedAt
+ * @param {(field:string)=>string} [args.saltFor]  required when any field is hidden
+ * @param {Function} [args.signatureVerifier] optional native verifier for the self-check
+ */
+export function createMerkleDisclosure({ authorization, discloseFields = ["robotId", "operation", "amount", "issuedAt"], holder, issuedAt, saltFor, signatureVerifier } = {}) {
+  const fail = (code, error) => ({ ok: false, code, error, disclosure: null, reveal: null });
+
+  if (!isPlainObject(authorization) || authorization.v !== "RPG/1" || authorization.kind !== "AUTHORIZATION") {
+    return fail("MALFORMED_INPUT", "a guard authorization envelope is required");
+  }
+  if (!Array.isArray(discloseFields)) return fail("MALFORMED_INPUT", "discloseFields must be an array");
+  if (!holder || typeof holder.sign !== "function" || typeof holder.publicKeyHex !== "string" || !HEX64_RE.test(holder.publicKeyHex)) {
+    return fail("MALFORMED_INPUT", "holder must be { publicKeyHex, sign(bytes) }");
+  }
+  if (!Number.isSafeInteger(issuedAt) || issuedAt < 0) return fail("MALFORMED_INPUT", "issuedAt must be a non-negative safe integer");
+
+  const fields = Object.keys(authorization).sort();
+  const disclosedFields = [...new Set(discloseFields)].filter((field) => fields.includes(field)).sort();
+  const hidden = fields.filter((field) => !disclosedFields.includes(field));
+  if (hidden.length && typeof saltFor !== "function") {
+    return fail("SALT_SOURCE_REQUIRED", "saltFor(field) is required when fields are hidden");
+  }
+
+  let envelopeDigest;
+  const salts = {};
+  const leaves = [];
+  try {
+    envelopeDigest = envelopeDigestOf(authorization);
+    for (const field of fields) {
+      const disclosed = disclosedFields.includes(field);
+      let salt = "";
+      if (!disclosed) {
+        salt = String(saltFor(field) || "").toLowerCase();
+        if (!/^[0-9a-f]{16,}$/.test(salt)) return fail("MALFORMED_INPUT", `saltFor("${field}") must return at least 8 bytes of hex`);
+        salts[field] = salt;
+      }
+      leaves.push(disclosureLeafHash(field, authorization[field], salt));
+    }
+  } catch (e) {
+    return fail("MALFORMED_INPUT", `authorization is not canonical: ${e.message}`);
+  }
+
+  const levels = disclosureLevels(leaves);
+  const root = levels[levels.length - 1][0];
+  const disclosed = {};
+  for (const field of disclosedFields) {
+    const index = fields.indexOf(field);
+    disclosed[field] = { value: authorization[field], salt: "", proof: proofForIndex(levels, index) };
+  }
+
+  const core = merkleCore({
+    envelopeDigest,
+    root,
+    disclosedFields,
+    disclosed,
+    holderPublicKeyHex: holder.publicKeyHex,
+    issuedAt,
+  });
+  const bytes = utf8Bytes(canonicalJson(core));
+  const digest = sha256Hex(canonicalJson(core));
+  let signature;
+  try {
+    signature = holder.sign(bytes);
+  } catch (e) {
+    return fail("MALFORMED_INPUT", `holder.sign failed: ${e.message}`);
+  }
+  const verifyFn = signatureVerifier || verifySignatureHex;
+  if (typeof signature !== "string" || !HEX128_RE.test(signature) || !verifyFn(holder.publicKeyHex, bytes, signature)) {
+    return fail("BAD_SIGNATURE", "holder.sign does not sign with holder.publicKeyHex");
+  }
+
+  return {
+    ok: true,
+    code: null,
+    error: null,
+    disclosure: { ...core, digest, signature },
+    reveal: { salts },
+  };
+}
+
+/**
+ * Verify a Merkle disclosure: manifest signature, then every disclosed leaf
+ * folded through its proof to the signed root.
+ */
+export function verifyMerkleDisclosure({ disclosure, holderPublicKeys, signatureVerifier } = {}) {
+  const { add, finish } = newResult();
+  const verifyFn = signatureVerifier || verifySignatureHex;
+
+  if (!isPlainObject(disclosure)) {
+    add("MALFORMED_INPUT", false, "disclosure must be a plain object");
+    return finish();
+  }
+  const keys = Object.keys(disclosure).sort();
+  const expected = [...MERKLE_DISCLOSURE_FIELDS].sort();
+  if (keys.length !== expected.length || expected.some((field) => !keys.includes(field))) {
+    add("MALFORMED_INPUT", false, `disclosure must contain exactly: ${MERKLE_DISCLOSURE_FIELDS.join(", ")}`);
+    return finish();
+  }
+  if (disclosure.v !== MERKLE_DISCLOSURE_VERSION || disclosure.kind !== "MERKLE_DISCLOSURE") {
+    add("MALFORMED_INPUT", false, "wrong disclosure version or kind");
+    return finish();
+  }
+  if (!Array.isArray(disclosure.disclosedFields) || !isPlainObject(disclosure.disclosed)) {
+    add("MALFORMED_INPUT", false, "disclosure fields are malformed");
+    return finish();
+  }
+
+  const core = merkleCore(disclosure);
+  let bytes;
+  try {
+    bytes = utf8Bytes(canonicalJson(core));
+  } catch {
+    add("MALFORMED_INPUT", false, "disclosure core is not canonical");
+    return finish();
+  }
+  add("DIGEST_MATCH", typeof disclosure.digest === "string" && sha256Hex(canonicalJson(core)) === disclosure.digest, "disclosure digest");
+
+  const pinned = pinnedKeys(holderPublicKeys);
+  if (!pinned.length) {
+    add("ISSUER_KEY_NOT_PINNED", false, "no pinned holder key was supplied");
+    return finish();
+  }
+  add("HOLDER_PINNED", pinned.includes(disclosure.holderPublicKeyHex), "holder is a pinned key");
+  add("SIGNATURE_VALID",
+    typeof disclosure.signature === "string" && HEX128_RE.test(disclosure.signature) &&
+      verifyFn(disclosure.holderPublicKeyHex, bytes, disclosure.signature),
+    "disclosure signed by its holder");
+
+  const listed = [...disclosure.disclosedFields].sort();
+  const present = Object.keys(disclosure.disclosed).sort();
+  add("DISCLOSED_FIELDS_MATCH", JSON.stringify(listed) === JSON.stringify(present), "listed fields match disclosed entries");
+
+  for (const [field, entry] of Object.entries(disclosure.disclosed)) {
+    if (!isPlainObject(entry) || !Array.isArray(entry.proof)) {
+      add("PROOF_MATCH", false, `${field}: malformed disclosed entry`);
+      continue;
+    }
+    let leaf;
+    let folded;
+    try {
+      leaf = disclosureLeafHash(field, entry.value, entry.salt || "");
+      folded = foldProof(leaf, entry.proof);
+    } catch {
+      add("PROOF_MATCH", false, `${field}: leaf is not canonical`);
+      continue;
+    }
+    add("PROOF_MATCH", folded === disclosure.root, `${field} folds to the signed root`);
+  }
+  return finish();
+}
+
+/**
+ * Audit path for Merkle disclosures: reveal the full envelope + salts and
+ * prove every leaf, disclosed or not, lands on the signed root.
+ */
+export function verifyMerkleReveal({ authorization, disclosure, salts = {} } = {}) {
+  const { add, finish } = newResult();
+
+  if (!isPlainObject(authorization) || !isPlainObject(disclosure)) {
+    add("MALFORMED_INPUT", false, "authorization and disclosure are required");
+    return finish();
+  }
+  let envelopeDigest;
+  try {
+    envelopeDigest = envelopeDigestOf(authorization);
+  } catch {
+    add("MALFORMED_INPUT", false, "authorization is not canonical");
+    return finish();
+  }
+  add("ENVELOPE_DIGEST_MATCH", envelopeDigest === disclosure.envelopeDigest, "full envelope hashes to the disclosed digest");
+
+  const disclosed = new Set(Array.isArray(disclosure.disclosedFields) ? disclosure.disclosedFields : []);
+  const leaves = [];
+  for (const field of Object.keys(authorization).sort()) {
+    if (disclosed.has(field)) {
+      const entry = disclosure.disclosed?.[field];
+      const matches = isPlainObject(entry) && canonicalJson(entry.value) === canonicalJson(authorization[field]);
+      add("DISCLOSED_VALUE_MATCH", matches, `${field} disclosed value matches the envelope`);
+      leaves.push(disclosureLeafHash(field, authorization[field], entry?.salt || ""));
+    } else {
+      const salt = salts?.[field];
+      if (typeof salt !== "string" || !salt) {
+        add("SALT_MISSING", false, `${field}: reveal salt is missing`);
+        leaves.push("0".repeat(64));
+        continue;
+      }
+      leaves.push(disclosureLeafHash(field, authorization[field], salt.toLowerCase()));
+    }
+  }
+  const levels = disclosureLevels(leaves);
+  add("ROOT_MATCH", levels[levels.length - 1][0] === disclosure.root, "revealed leaves fold to the signed root");
+  return finish();
+}

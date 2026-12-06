@@ -849,3 +849,116 @@ def verify_bundle(bundle, guard_public_keys_hex, now_seconds) -> dict:
             "completions": len(bundle["completions"]),
         },
     }
+
+
+# --------------------------------------------------------------------------
+# Issuance (signing side, mirrors robot-task.js / robot-guard.js /
+# robot-completion.js issuance). Verification above stays the trust anchor;
+# these helpers exist so a Python robot can produce the same objects the JS
+# guard issues — byte for byte, checked against JS-generated vectors.
+# --------------------------------------------------------------------------
+
+def _clamp_scalar(digest32: bytes) -> int:
+    a = bytearray(digest32)
+    a[0] &= 248
+    a[31] &= 63
+    a[31] |= 64
+    return int.from_bytes(a, "little")
+
+
+def _encode_point(point) -> bytes:
+    x, y = point
+    data = bytearray(y.to_bytes(32, "little"))
+    if x & 1:
+        data[31] |= 0x80
+    return bytes(data)
+
+
+def _encode_int(value: int) -> bytes:
+    return value.to_bytes(32, "little")
+
+
+def ed25519_sign(seed_hex: str, message: bytes):
+    """Sign with a 32-byte Ed25519 seed (hex). Returns (public_key_hex, signature_hex)."""
+    if not _is_hex(seed_hex or "", 64):
+        raise ValueError("seed must be 32 bytes of hex")
+    seed = bytes.fromhex(seed_hex)
+    digest = hashlib.sha512(seed).digest()
+    scalar = _clamp_scalar(digest[:32])
+    prefix = digest[32:]
+    public_key = _encode_point(_scalarmult(_B, scalar))
+    r_value = int.from_bytes(hashlib.sha512(prefix + message).digest(), "little") % _L
+    r_encoded = _encode_point(_scalarmult(_B, r_value))
+    h_value = int.from_bytes(hashlib.sha512(r_encoded + public_key + message).digest(), "little")
+    s_value = (r_value + h_value * scalar) % _L
+    return public_key.hex(), (r_encoded + _encode_int(s_value)).hex()
+
+
+def _public_key_from_seed(seed_hex: str) -> str:
+    if not _is_hex(seed_hex or "", 64):
+        raise ValueError("seed must be 32 bytes of hex")
+    digest = hashlib.sha512(bytes.fromhex(seed_hex)).digest()
+    return _encode_point(_scalarmult(_B, _clamp_scalar(digest[:32]))).hex()
+
+
+def issue_capability_token(task, seed_hex: str) -> dict:
+    """Issue a capability token for a task dict. Raises ValueError if invalid."""
+    normalized = _normalize_task(task)
+    payload = canonical_json(normalized).encode("utf-8")
+    digest = sha256_hex(normalized)
+    public_key, signature = ed25519_sign(seed_hex, payload)
+    return {**normalized, "digest": digest, "signature": signature, "_publicKeyHex": public_key}
+
+
+def sign_measurement(task, measurement, seed_hex: str) -> str:
+    """Sign a sensor measurement core. Returns the hex signature."""
+    core = {
+        "v": "RPG/1",
+        "robotId": task["robotId"],
+        "operation": task["operation"],
+        "value": measurement["value"],
+        "unit": measurement["unit"],
+        "timestamp": measurement["timestamp"],
+    }
+    _public, signature = ed25519_sign(seed_hex, canonical_json(core).encode("utf-8"))
+    return signature
+
+
+def issue_completion(authorization, outcome, sensor_seed_hex: str, issuer_seed_hex: str,
+                     started_at: int, finished_at: int) -> dict:
+    """Issue a completion receipt. Raises ValueError if the window or keys are wrong."""
+    if not isinstance(authorization, dict) or authorization.get("kind") != "AUTHORIZATION":
+        raise ValueError("an authorization envelope is required")
+    task = _normalize_task(authorization["task"])
+    sensor_public = _public_key_from_seed(sensor_seed_hex)
+    if sensor_public != task["sensorPublicKeyHex"]:
+        raise ValueError("sensor seed does not match the sensor bound to the task")
+    if not isinstance(started_at, int) or not isinstance(finished_at, int) or finished_at < started_at:
+        raise ValueError("completion window is invalid")
+    if started_at < authorization["issuedAt"] or finished_at > authorization["expiresAt"]:
+        raise ValueError("completion is outside the authorization window")
+
+    core = {
+        "v": "RPG/1",
+        "kind": "COMPLETION",
+        "robotId": authorization["robotId"],
+        "operation": authorization["operation"],
+        "authorizationDigest": authorization["receipt"]["digest"],
+        "authorizationReceiptId": authorization["receiptId"],
+        "outcome": outcome,
+        "outcomeDigest": sha256_hex(outcome),
+        "startedAt": started_at,
+        "finishedAt": finished_at,
+        "sensorPublicKeyHex": sensor_public,
+    }
+    payload = canonical_json(core).encode("utf-8")
+    digest = sha256_hex(core)
+    _sensor_pub, sensor_signature = ed25519_sign(sensor_seed_hex, payload)
+    issuer_public, issuer_signature = ed25519_sign(issuer_seed_hex, payload)
+    return {
+        **core,
+        "digest": digest,
+        "signature": issuer_signature,
+        "sensorSignature": sensor_signature,
+        "_issuerPublicKeyHex": issuer_public,
+    }

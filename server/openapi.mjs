@@ -227,6 +227,13 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 400: err('Payload and requirements required'), 402: err('Settlement refused'), 501: err('Live settlement not configured'), 503: err('x402 disabled') },
       },
     },
+    '/api/x402/settle-batch': {
+      post: {
+        summary: 'Settle a batch of x402 Pi payments: validate all first (one invalid item refuses the batch), then settle sequentially (sandbox-only here)',
+        requestBody: body({ type: 'object', required: ['items'], properties: { items: { type: 'array', items: free, maxItems: 100 } } }),
+        responses: { 200: json(free), 400: err('Items required'), 402: err('Batch refused'), 501: err('Live settlement not configured'), 503: err('x402 disabled') },
+      },
+    },
     '/api/merchant': {
       get: { summary: 'Store identity (owner username only) and claim policy', responses: { 200: json(free) } },
     },

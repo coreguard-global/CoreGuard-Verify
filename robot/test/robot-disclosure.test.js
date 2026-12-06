@@ -4,7 +4,7 @@ import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 
 import { issueCapabilityToken } from "../packages/core/src/robot-task.js";
 import { authorizeOperation } from "../packages/core/src/robot-guard.js";
-import { createRedactedAuthorization, verifyRedactedAuthorization, verifyFullReveal } from "../packages/core/src/robot-disclosure.js";
+import { createRedactedAuthorization, verifyRedactedAuthorization, verifyFullReveal, createMerkleDisclosure, verifyMerkleDisclosure, verifyMerkleReveal } from "../packages/core/src/robot-disclosure.js";
 import { NOW, makeRobotKeys, makeTask, signMeasurement } from "./fixtures.js";
 
 function setup() {
@@ -155,4 +155,75 @@ test("a native verifier makes the same decision", () => {
     signatureVerifier: nativeVerify,
   });
   assert.equal(result.decision, "PASS", JSON.stringify(result.reasons));
+});
+
+test("merkle disclosure verifies and hides sensitive fields", () => {
+  const { keys, authorization } = setup();
+  const created = createMerkleDisclosure({
+    authorization,
+    holder: keys.guard,
+    issuedAt: NOW + 300,
+    saltFor,
+  });
+  assert.equal(created.ok, true, created.error);
+  const serialized = JSON.stringify(created.disclosure);
+  assert.ok(!serialized.includes(keys.destination), "destination must be hidden");
+  assert.ok(!serialized.includes('"42"'), "measurement value must be hidden");
+
+  const verified = verifyMerkleDisclosure({
+    disclosure: created.disclosure,
+    holderPublicKeys: [keys.guard.publicKeyHex],
+  });
+  assert.equal(verified.decision, "PASS", JSON.stringify(verified.reasons));
+});
+
+test("merkle disclosure: tampering a disclosed value breaks its proof", () => {
+  const { keys, authorization } = setup();
+  const created = createMerkleDisclosure({ authorization, holder: keys.guard, issuedAt: NOW + 300, saltFor });
+  const tampered = structuredClone(created.disclosure);
+  tampered.disclosed.amount.value = "0.1";
+  const result = verifyMerkleDisclosure({
+    disclosure: tampered,
+    holderPublicKeys: [keys.guard.publicKeyHex],
+  });
+  assert.equal(result.decision, "BLOCK");
+  assert.ok(result.checks.some((check) => !check.ok && check.id === "PROOF_MATCH"));
+});
+
+test("merkle disclosure: a forged signature BLOCKs", () => {
+  const { keys, authorization } = setup();
+  const created = createMerkleDisclosure({ authorization, holder: keys.guard, issuedAt: NOW + 300, saltFor });
+  const forged = structuredClone(created.disclosure);
+  forged.signature = "0".repeat(128);
+  const result = verifyMerkleDisclosure({
+    disclosure: forged,
+    holderPublicKeys: [keys.guard.publicKeyHex],
+  });
+  assert.equal(result.decision, "BLOCK");
+  assert.ok(result.checks.some((check) => !check.ok && check.id === "SIGNATURE_VALID"));
+});
+
+test("merkle reveal proves hidden fields; a wrong salt BLOCKs", () => {
+  const { keys, authorization } = setup();
+  const created = createMerkleDisclosure({ authorization, holder: keys.guard, issuedAt: NOW + 300, saltFor });
+  const revealed = verifyMerkleReveal({
+    authorization,
+    disclosure: created.disclosure,
+    salts: created.reveal.salts,
+  });
+  assert.equal(revealed.decision, "PASS", JSON.stringify(revealed.reasons));
+
+  const wrong = verifyMerkleReveal({
+    authorization,
+    disclosure: created.disclosure,
+    salts: { ...created.reveal.salts, destination: "f".repeat(32) },
+  });
+  assert.equal(wrong.decision, "BLOCK");
+});
+
+test("merkle disclosure without a salt source is refused", () => {
+  const { keys, authorization } = setup();
+  const refused = createMerkleDisclosure({ authorization, holder: keys.guard, issuedAt: NOW + 300 });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, "SALT_SOURCE_REQUIRED");
 });

@@ -57,7 +57,7 @@ Status legend:
 | Server routes | this product | **BUILT** behind `PI_X402=1` — challenge priced from the book, verify, sandbox-only settle | `server/index.mjs` |
 | Live Pi settlement | Pi Platform | **NOT_IMPLEMENTED** — a live server answers `501 X402_LIVE_SETTLEMENT_NOT_CONFIGURED`; no transfer path is claimed | `server/index.mjs` |
 | EVM/SVM schemes | x402 ecosystem | **NOT_IMPLEMENTED** — this is the Pi scheme; other networks are not claimed | `x402/README.md` |
-| `batch-settlement` scheme | x402 v2 spec | **NOT_IMPLEMENTED** — needs a settlement batching model the Pi flow does not define yet | `x402/README.md` |
+| `batch-settlement` scheme | x402 v2 spec | **BUILT (facilitator-level)** — `settleBatch` validates every item first (one invalid or duplicate refuses the whole batch), then settles sequentially; no on-chain batch transfer is claimed, because Pi defines none | `x402/packages/core/src/facilitator.js`, `POST /api/x402/settle-batch` |
 
 ## What "everything official" would still require
 

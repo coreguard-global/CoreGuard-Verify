@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>API Docs — CoreGuard Verify</title>
+<meta name="description" content="Interactive OpenAPI documentation for the CoreGuard Verify server.">
+<meta name="theme-color" content="#0B0F14">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/coreguard.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+  .docs-wrap { max-width: 960px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  .docs-search { width: 100%; padding: .7rem .9rem; border-radius: 10px; border: 1px solid var(--border, #2a2f3a); background: transparent; color: inherit; font: inherit; }
+  .docs-group { margin-top: 2.2rem; }
+  .docs-group h2 { text-transform: capitalize; }
+  .doc-op { border: 1px solid var(--border, #2a2f3a); border-radius: 12px; padding: 1rem 1.1rem; margin: .7rem 0; }
+  .doc-op-head { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+  .doc-method { font-weight: 700; font-size: .8rem; padding: .15rem .5rem; border-radius: 6px; letter-spacing: .04em; }
+  .doc-method.get { background: #14351f; color: #7ee2a0; }
+  .doc-method.post { background: #33240f; color: #ffcf87; }
+  .doc-method.delete { background: #3a1620; color: #ff9db0; }
+  .doc-path { font-family: ui-monospace, monospace; word-break: break-all; }
+  .doc-summary { display: block; margin-top: .35rem; opacity: .85; }
+  .doc-meta { font-size: .85rem; opacity: .7; margin-top: .4rem; }
+  .doc-codes { font-family: ui-monospace, monospace; font-size: .85rem; }
+  .doc-empty { opacity: .7; padding: 1.5rem 0; }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="/"><img src="/assets/mark.svg" alt="">Core<span class="em">Guard</span></a>
+    <nav class="nav-links">
+      <a href="/">Home</a>
+      <a href="/app.html">Pay &amp; Verify</a>
+      <a href="/merchant.html">Merchants</a>
+      <a href="/attack.html">Attack Lab</a>
+      <a href="/verify.html">Verify</a>
+      <a href="/developers.html">Developers</a>
+      <a href="/docs.html" aria-current="page">API Docs</a>
+    </nav>
+  </div>
+</header>
+
+<main class="docs-wrap">
+  <h1>API documentation</h1>
+  <p class="lede">Every endpoint the server exposes, generated from
+    <a href="/api/openapi.json"><code>/api/openapi.json</code></a>.
+    The spec is checked against the routes in CI, so what you read here is what runs.</p>
+  <p><input class="docs-search" id="docs-filter" type="search" placeholder="Filter by path or summary…" aria-label="Filter endpoints"></p>
+  <div id="docs-root"><p class="doc-empty">Loading the OpenAPI document…</p></div>
+  <noscript><p>This page needs JavaScript to render the spec. The raw document is at <a href="/api/openapi.json">/api/openapi.json</a>.</p></noscript>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span>© 2026 CoreGuard Global · MIT code · Protected brand</span>
+    <span>VERIFIED ≠ SAFE · UNKNOWN ≠ success</span>
+  </div>
+</footer>
+
+<script type="module">
+  const root = document.getElementById('docs-root');
+  const filter = document.getElementById('docs-filter');
+  let spec = null;
+
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function tagOf(path) {
+    const parts = path.split('/').filter(Boolean);
+    return parts[1] || 'core';
+  }
+
+  function render() {
+    const needle = filter.value.trim().toLowerCase();
+    const groups = new Map();
+    for (const [path, item] of Object.entries(spec.paths || {})) {
+      for (const [method, op] of Object.entries(item)) {
+        const haystack = `${method} ${path} ${op.summary || ''}`.toLowerCase();
+        if (needle && !haystack.includes(needle)) continue;
+        const tag = tagOf(path);
+        if (!groups.has(tag)) groups.set(tag, []);
+        groups.get(tag).push({ method, path, op });
+      }
+    }
+    if (!groups.size) {
+      root.innerHTML = '<p class="doc-empty">No endpoints match.</p>';
+      return;
+    }
+    root.innerHTML = [...groups.entries()].map(([tag, ops]) => `
+      <section class="docs-group">
+        <h2>${esc(tag)}</h2>
+        ${ops.map(({ method, path, op }) => `
+          <article class="doc-op">
+            <div class="doc-op-head">
+              <span class="doc-method ${esc(method)}">${esc(method.toUpperCase())}</span>
+              <code class="doc-path">${esc(path)}</code>
+            </div>
+            <span class="doc-summary">${esc(op.summary || '')}</span>
+            ${op.parameters?.length ? `<div class="doc-meta">Parameters: ${op.parameters.map((p) => esc(p.name)).join(', ')}</div>` : ''}
+            <div class="doc-meta doc-codes">Responses: ${Object.keys(op.responses || {}).join(' · ') || '—'}</div>
+          </article>`).join('')}
+      </section>`).join('');
+  }
+
+  filter.addEventListener('input', () => { if (spec) render(); });
+
+  fetch('/api/openapi.json')
+    .then((res) => res.json())
+    .then((doc) => { spec = doc; render(); })
+    .catch(() => { root.innerHTML = '<p class="doc-empty">Could not load /api/openapi.json. The server may be down.</p>'; });
+</script>
+</body>
+</html>

@@ -9,7 +9,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 
 import { DATA_DIR } from './paths.mjs';
-import { loadState, saveState } from './storage.mjs';
+import { loadState, onStateReload, saveState } from './storage.mjs';
 import { externalIssuerSigner } from './kms.mjs';
 import { audit } from './audit.mjs';
 
@@ -28,6 +28,11 @@ export const APP_WALLET =
   'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD';
 
 let state = null;
+
+// Active-active Postgres: a conflict reload swaps in the freshest document.
+onStateReload((fresh) => {
+  state = fresh;
+});
 
 function seed() {
   return {

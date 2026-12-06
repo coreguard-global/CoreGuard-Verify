@@ -151,3 +151,59 @@ test("the replay store is shared across facilitators, not per call", async () =>
   assert.equal(second.success, false);
   assert.equal(second.errorReason, "duplicate_settlement");
 });
+
+test("settleBatch settles every valid item exactly once", async () => {
+  const first = setup({ amount: "1.5", price: "1.5" });
+  const second = setup({ amount: "2", price: "2" });
+  const f = facilitator(first);
+  const batch = await f.settleBatch({
+    items: [
+      { paymentPayload: first.paymentPayload, paymentRequirements: first.requirements },
+      { paymentPayload: second.paymentPayload, paymentRequirements: second.requirements },
+    ],
+  });
+  assert.equal(batch.success, true, batch.errorReason);
+  assert.equal(batch.settledCount, 2);
+  assert.ok(batch.results.every((result) => result.success && /^sandbox:/.test(result.transaction)));
+  const replay = await f.settleBatch({
+    items: [
+      { paymentPayload: first.paymentPayload, paymentRequirements: first.requirements },
+      { paymentPayload: second.paymentPayload, paymentRequirements: second.requirements },
+    ],
+  });
+  assert.equal(replay.success, false);
+  assert.equal(replay.settledCount, 0);
+});
+
+test("settleBatch refuses the whole batch when one item is invalid", async () => {
+  const first = setup({ amount: "1.5", price: "1.5" });
+  const broken = setup({ amount: "1.5", price: "2" });
+  let settleCalls = 0;
+  const settler = {
+    async settle() {
+      settleCalls += 1;
+      return { transaction: "pi_tx_batch", payer: null };
+    },
+  };
+  const f = facilitator(first, { settler });
+  const batch = await f.settleBatch({
+    items: [
+      { paymentPayload: first.paymentPayload, paymentRequirements: first.requirements },
+      { paymentPayload: broken.paymentPayload, paymentRequirements: broken.requirements },
+    ],
+  });
+  assert.equal(batch.success, false);
+  assert.equal(batch.errorReason, "batch_invalid");
+  assert.equal(batch.settledCount, 0);
+  assert.equal(settleCalls, 0);
+});
+
+test("settleBatch refuses a duplicate inside the batch", async () => {
+  const first = setup({ amount: "1.5", price: "1.5" });
+  const f = facilitator(first);
+  const item = { paymentPayload: first.paymentPayload, paymentRequirements: first.requirements };
+  const batch = await f.settleBatch({ items: [item, item] });
+  assert.equal(batch.success, false);
+  assert.equal(batch.errorReason, "batch_invalid");
+  assert.equal(batch.settledCount, 0);
+});

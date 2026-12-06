@@ -138,20 +138,23 @@ function generate() {
   const timestamp = flag("--timestamp", new Date().toISOString());
   const root = flag("--root", ROOT);
   const seedFile = flag("--seed-file");
-  const signer = seedFile ? signerFromSeedFile(seedFile) : signerFromEnv();
-  if (!signer) throw new Error("a signer is required: --seed-file <hex seed file> or PI_ISSUER_KEY");
+  const unsigned = process.argv.includes("--unsigned");
+  const signer = unsigned ? null : seedFile ? signerFromSeedFile(seedFile) : signerFromEnv();
+  if (!signer && !unsigned) throw new Error("a signer is required: --seed-file <hex seed file>, PI_ISSUER_KEY, or --unsigned");
 
   const files = DEFAULT_FILES.filter((relative) => existsSync(join(root, relative))).sort();
   if (files.length < 3) throw new Error(`only ${files.length} default release files found under ${root}`);
   const sums = files.map((relative) => `${sha256File(join(root, relative))}  ${relative}`).join("\n") + "\n";
 
   const sbom = buildSbom({ tag, timestamp, root });
-  const signature = signer.sign(Buffer.from(sums, "utf8")).toString("hex");
 
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "SHA256SUMS"), sums);
-  writeFileSync(join(out, "SHA256SUMS.sig"), signature + "\n");
-  writeFileSync(join(out, "public-key.txt"), signer.publicKeyHex + "\n");
+  if (signer) {
+    const signature = signer.sign(Buffer.from(sums, "utf8")).toString("hex");
+    writeFileSync(join(out, "SHA256SUMS.sig"), signature + "\n");
+    writeFileSync(join(out, "public-key.txt"), signer.publicKeyHex + "\n");
+  }
   writeFileSync(join(out, "sbom.json"), JSON.stringify(sbom, null, 2) + "\n");
 
   return {
@@ -161,7 +164,8 @@ function generate() {
     tag,
     files,
     components: sbom.components.length,
-    publicKeyHex: signer.publicKeyHex,
+    unsigned: !signer,
+    publicKeyHex: signer ? signer.publicKeyHex : null,
   };
 }
 
@@ -170,7 +174,6 @@ function verify() {
   if (!dir) throw new Error("--verify <dir> is required");
   const root = flag("--root", ROOT);
   const publicKeyHex = flag("--public-key-hex", "").trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(publicKeyHex)) throw new Error("--public-key-hex must be 32 bytes of hex");
 
   const sumsPath = join(dir, "SHA256SUMS");
   const sums = readFileSync(sumsPath, "utf8");
@@ -192,6 +195,14 @@ function verify() {
     return { ok: false, mode: "verify", error: `checksum mismatch: ${mismatches.join(", ")}`, filesChecked: lines.length };
   }
 
+  if (!existsSync(join(dir, "SHA256SUMS.sig"))) {
+    const sbom = JSON.parse(readFileSync(join(dir, "sbom.json"), "utf8"));
+    if (sbom.bomFormat !== "CycloneDX" || !Array.isArray(sbom.components)) {
+      return { ok: false, mode: "verify", error: "sbom.json is not a CycloneDX document" };
+    }
+    return { ok: true, mode: "verify", filesChecked: lines.length, components: sbom.components.length, signatureValid: null, unsigned: true };
+  }
+  if (!/^[0-9a-f]{64}$/.test(publicKeyHex)) throw new Error("--public-key-hex must be 32 bytes of hex");
   const signatureHex = readFileSync(join(dir, "SHA256SUMS.sig"), "utf8").trim();
   if (!/^[0-9a-f]{128}$/.test(signatureHex)) return { ok: false, mode: "verify", error: "signature is not 64 bytes of hex" };
   const key = createPublicKey({

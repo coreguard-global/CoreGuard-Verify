@@ -1187,6 +1187,41 @@ const main = async () => {
     const replayed = await req('/api/x402/settle', { method: 'POST', base: xBase, body: { paymentPayload, paymentRequirements: requirements } });
     ok('settling the same payload twice is refused', replayed.status === 402 && replayed.json?.errorReason === 'duplicate_settlement', JSON.stringify(replayed.json?.errorReason));
 
+    const batchIntent2 = createPaymentIntent({
+      network: 'testnet',
+      paymentId: `pi_x402_verify_b_${Date.now()}`,
+      amount,
+      destination: requirements.payTo,
+      memo: 'x402-check-2',
+    });
+    const batchPolicy2 = createPaymentPolicy({ amountMax: amount, destination: requirements.payTo, maxTtlSeconds: '300' });
+    const batchIssued2 = issueReceipt({ network: 'testnet', intent: batchIntent2, policy: batchPolicy2, issuer, nowSeconds, ttlSeconds: 300 });
+    const batchPayload2 = { x402Version: 2, resource: decoded.value.resource, accepted: requirements, payload: { receipt: batchIssued2.receipt, intent: batchIntent2 } };
+    const batchIntent3 = createPaymentIntent({
+      network: 'testnet',
+      paymentId: `pi_x402_verify_c_${Date.now()}`,
+      amount,
+      destination: requirements.payTo,
+      memo: 'x402-check-3',
+    });
+    const batchIssued3 = issueReceipt({ network: 'testnet', intent: batchIntent3, policy: batchPolicy2, issuer, nowSeconds, ttlSeconds: 300 });
+    const batchPayload3 = { x402Version: 2, resource: decoded.value.resource, accepted: requirements, payload: { receipt: batchIssued3.receipt, intent: batchIntent3 } };
+    const batchSettled = await req('/api/x402/settle-batch', {
+      method: 'POST',
+      base: xBase,
+      body: {
+        items: [
+          { paymentPayload: batchPayload2, paymentRequirements: requirements },
+          { paymentPayload: batchPayload3, paymentRequirements: requirements },
+        ],
+      },
+    });
+    ok(
+      'a batch of two fresh payloads settles together',
+      batchSettled.status === 200 && batchSettled.json?.success === true && batchSettled.json?.settledCount === 2,
+      `got ${batchSettled.status} ${JSON.stringify(batchSettled.json?.errorReason || '')}`
+    );
+
     const tamperedIntent = { ...intent, amount: '0.1' };
     const tamperedPayload = { ...paymentPayload, payload: { receipt: issued.receipt, intent: tamperedIntent } };
     const tampered = await req('/api/x402/verify', { method: 'POST', base: xBase, body: { paymentPayload: tamperedPayload, paymentRequirements: requirements } });
@@ -1531,6 +1566,13 @@ const main = async () => {
   ok('every server route is documented in the spec', undocumented.length === 0, undocumented.join(', '));
   ok('the spec documents the x402 402 response', !!openapiRes.json?.paths?.['/api/x402/requirements/{invoiceId}']?.get?.responses?.['402']);
 
+  const docsPage = await req('/docs.html');
+  ok(
+    'the interactive docs page is served and reads the spec',
+    docsPage.status === 200 && docsPage.text.includes('/api/openapi.json') && docsPage.text.includes('docs-filter'),
+    `status ${docsPage.status}`
+  );
+
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
   const relSeed = join(relOut, 'issuer.seed');
@@ -1569,6 +1611,27 @@ const main = async () => {
   );
   ok('a tampered SHA256SUMS is rejected', relTampered.status !== 0);
   rmSync(relOut, { recursive: true, force: true });
+
+  const relUnsignedOut = join(tmpdir(), `cg-release-unsigned-${process.pid}`);
+  const relUnsigned = spawnSync(
+    process.execPath,
+    [join(ROOT, 'scripts/release-assets.mjs'), '--out', relUnsignedOut, '--tag', 'v-test', '--unsigned', '--timestamp', '2026-12-06T00:00:00.000Z'],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  let relUnsignedSummary = null;
+  try {
+    relUnsignedSummary = JSON.parse(relUnsigned.stdout);
+  } catch {
+    relUnsignedSummary = null;
+  }
+  ok('unsigned release assets generate for CI without a secret', relUnsigned.status === 0 && relUnsignedSummary?.unsigned === true, (relUnsigned.stderr || '').trim().slice(0, 160));
+  const relUnsignedVerify = spawnSync(
+    process.execPath,
+    [join(ROOT, 'scripts/release-assets.mjs'), '--verify', relUnsignedOut],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  ok('unsigned assets verify with signatureValid null', relUnsignedVerify.status === 0 && relUnsignedVerify.stdout.includes('"signatureValid": null'), (relUnsignedVerify.stdout || '').trim().slice(0, 160));
+  rmSync(relUnsignedOut, { recursive: true, force: true });
 
   section('Anchor witness publish');
   const wPort = 4700 + (process.pid % 400);

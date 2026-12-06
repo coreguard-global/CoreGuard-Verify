@@ -613,6 +613,158 @@
       }
     }
   ],
+  "issuanceCases": [
+    {
+      "name": "issue-token",
+      "task": {
+        "v": "RPG/1",
+        "network": "testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "10",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000
+      },
+      "operatorSeedHex": "54775f7c575f7442bbd22888cd3b0431b5d5c06c3dc732b95af7f4b21a2301ca",
+      "expectedToken": {
+        "v": "RPG/1",
+        "network": "pinet:testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "10",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000,
+        "digest": "71eb7dfeaa6fa1a834e2f6237ecf5a089d2692736f35d82cee1ce3610eddc1e7",
+        "signature": "14d83c50a45910f7a60b0535cb6e85c26091ed1a0e8060ca36d52f0046f386ae1acc4f09e18b98c4c0908708ba6bd333e6edbdb269a2029851322a9a3016170d"
+      }
+    },
+    {
+      "name": "sign-measurement",
+      "task": {
+        "v": "RPG/1",
+        "network": "testnet",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "amountMaxPerOperation": "2",
+        "amountMaxPerDay": "10",
+        "maxTtlSeconds": "2592000",
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "issuedAt": 1800000000,
+        "expiresAt": 1802592000
+      },
+      "measurement": {
+        "value": "42",
+        "unit": "cm",
+        "timestamp": 1800000010
+      },
+      "sensorSeedHex": "0a640598f0442adf152cabafc845354ee29bbe54c9099838e3f94674010ba06c",
+      "expectedSignature": "c300049b37a7d3fd0de5128fac989ffe0e8c6358eb942e2b53bfbb582fb984c0702f3da9206f7804f74aa3e78981683c1fc13d6cbe309d383897ce6bfbcc3103"
+    },
+    {
+      "name": "issue-completion",
+      "authorization": {
+        "v": "RPG/1",
+        "kind": "AUTHORIZATION",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "amount": "1.5",
+        "amountStroops": 15000000,
+        "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+        "task": {
+          "v": "RPG/1",
+          "network": "pinet:testnet",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "amountMaxPerOperation": "2",
+          "amountMaxPerDay": "10",
+          "maxTtlSeconds": "2592000",
+          "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+          "issuedAt": 1800000000,
+          "expiresAt": 1802592000
+        },
+        "measurement": {
+          "value": "42",
+          "unit": "cm",
+          "timestamp": 1800000010
+        },
+        "measurementDigest": "c3f284ff2269a243c1a2e7fdf8023305d0ad5f1ad331ca01bb4bab4f1098e4ba",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "rpg_128c3113415940ca4b4a4097ac33db05",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "memo": "rpg:robot-7:deliver.parcel"
+        },
+        "receipt": {
+          "v": "PIAR/1",
+          "scope": "PI_PAYMENT_AUTHORIZATION",
+          "network": "pinet:testnet",
+          "binding": {
+            "kind": "PAYMENT",
+            "paymentId": "rpg_128c3113415940ca4b4a4097ac33db05",
+            "intentHash": "2201cc7acfe032fe8546c3ef4317ada360db154148001495ef3bcdbd77f2bb5a"
+          },
+          "policy": {
+            "v": "PIAR/1",
+            "purpose": "PAYMENT",
+            "asset": "PI",
+            "amountMax": "1.5",
+            "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+            "maxTtlSeconds": "600"
+          },
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "issuer": "f5349490440dc2e6f3a7a9f338d7935fbc589bfd62e9ede0b9c663010d9f4409",
+          "digest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "signature": "95640832c3895b3e5f04c7f97b31ebccf8a6acb5146b80f704715ae1b406e57732eafb3d25f26750cf32c2fd130818549029a485e9deb7b1fcc9391fa8743f0c"
+        },
+        "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+        "issuedAt": 1800000020,
+        "expiresAt": 1800000620
+      },
+      "outcome": {
+        "value": "42",
+        "unit": "cm",
+        "timestamp": 1800000100
+      },
+      "sensorSeedHex": "0a640598f0442adf152cabafc845354ee29bbe54c9099838e3f94674010ba06c",
+      "guardSeedHex": "1113cbbcce996d76b41ef33a1e92c9eb218f5fcb71fed324831b5e588e121f91",
+      "startedAt": 1800000030,
+      "finishedAt": 1800000100,
+      "expectedCompletion": {
+        "v": "RPG/1",
+        "kind": "COMPLETION",
+        "robotId": "robot-7",
+        "operation": "deliver.parcel",
+        "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+        "authorizationReceiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+        "outcome": {
+          "value": "42",
+          "unit": "cm",
+          "timestamp": 1800000100
+        },
+        "outcomeDigest": "636c40f699db01df84736b4878a51587eca9eff6ca61b77f51f097a5c475a78a",
+        "startedAt": 1800000030,
+        "finishedAt": 1800000100,
+        "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+        "digest": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444",
+        "signature": "a12bd2ea27f424188717986d95ffa989a8aa8b6ec5267bf2f125ebb53add13756653e19c0881fa22da713139d3d7598d760d2f74837831e7acbeb8ce4edddd08",
+        "sensorSignature": "0ed664a8702370089a978c680256588fdf8561ff77d2f326b8c7ed44a55124b29f1bcfd95047269e580f78def0563b9f54d6d0b4103dfd8aac2ab9cebbeeb303"
+      }
+    }
+  ],
   "bundleCases": [
     {
       "name": "valid",
