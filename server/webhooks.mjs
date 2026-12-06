@@ -141,6 +141,11 @@ export function emit({ tenant, type, data = {}, nowMs = Date.now(), endpointId =
   return queued;
 }
 
+// A delivery is a state machine with one owner: a second attempt while the first
+// is still waiting on a socket would double-post to the receiver. The background
+// dispatcher and the immediate post-payment attempt therefore share this set.
+const inFlight = new Set();
+
 /**
  * Attempt every due delivery once. `fetchImpl` is injectable so tests never touch
  * the network. Returns the attempts made.
@@ -150,10 +155,12 @@ export async function dispatchDue({ nowMs = Date.now(), fetchImpl = fetch, timeo
     (delivery) =>
       delivery.status === 'PENDING' &&
       delivery.nextAttemptAt <= nowMs &&
+      !inFlight.has(delivery.id) &&
       (!tenantId || delivery.tenantId === tenantId)
   );
   const attempted = [];
   for (const delivery of due) {
+    inFlight.add(delivery.id);
     delivery.attempts += 1;
     delivery.lastAttemptAt = new Date(nowMs).toISOString();
     const controller = new AbortController();
@@ -183,6 +190,7 @@ export async function dispatchDue({ nowMs = Date.now(), fetchImpl = fetch, timeo
       delivery.lastError = String(err?.message || err).slice(0, 200);
     } finally {
       clearTimeout(timer);
+      inFlight.delete(delivery.id);
     }
     if (delivery.status !== 'DELIVERED') {
       if (delivery.attempts >= MAX_ATTEMPTS) {
@@ -202,6 +210,57 @@ export async function dispatchDue({ nowMs = Date.now(), fetchImpl = fetch, timeo
   }
   if (attempted.length) save();
   return attempted;
+}
+
+/**
+ * Run the retry loop in the background.
+ *
+ * Nothing has to call /test for a delivery to move: every due PENDING delivery is
+ * attempted once per tick, and `dispatchDue` owns the backoff (2s, 10s, 60s, 300s)
+ * and the attempt cap. One tick at a time — a slow receiver delays the next tick
+ * rather than stacking attempts on the same delivery. The timer is unref'd so it
+ * never keeps a stopped process alive on its own, and `stop()` clears it for a
+ * clean shutdown.
+ */
+export function startDispatcher({ intervalMs = 1_500, fetchImpl = fetch, timeoutMs = 3_000, onAttempt = null } = {}) {
+  const period = Number(intervalMs);
+  if (!Number.isFinite(period) || period <= 0) {
+    return { stop() {}, tick: async () => [], running: () => false };
+  }
+  let running = false;
+  let stopped = false;
+  let lastRunAt = null;
+  const tick = async () => {
+    if (running || stopped) return [];
+    running = true;
+    try {
+      const attempted = await dispatchDue({ fetchImpl, timeoutMs });
+      lastRunAt = new Date().toISOString();
+      if (attempted.length && onAttempt) onAttempt(attempted);
+      return attempted;
+    } catch (err) {
+      // A receiver being unreachable is a delivery outcome, not a server fault;
+      // dispatchDue already records it. Anything unexpected is logged, not fatal.
+      if (onAttempt) onAttempt([], err);
+      return [];
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(tick, period);
+  timer.unref?.();
+  // A delivery queued at boot should not wait a whole interval; the later ticks
+  // are what make the backoff schedule run without an external call.
+  void tick();
+  return {
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+    },
+    tick,
+    running: () => running,
+    lastRunAt: () => lastRunAt,
+  };
 }
 
 /** Public view: the secret is never included, only its presence. */

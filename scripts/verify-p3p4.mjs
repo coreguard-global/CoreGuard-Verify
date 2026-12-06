@@ -130,9 +130,9 @@ async function pay(base, cookie, tenant, invoiceId, paymentId) {
 }
 
 /** A local receiver: captures deliveries and their raw bodies for signature checks. */
-async function startListener() {
+async function startListener(port = null) {
   const received = [];
-  const port = await freePort();
+  port = port ?? (await freePort());
   const server = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk) => (body += chunk));
@@ -358,6 +358,44 @@ try {
   const failedDelivery = attempted.json?.deliveries?.[0];
   ok('a failing endpoint is retried, not forgotten', attempted.status === 200 && failedDelivery?.attempts === 1 && failedDelivery?.status === 'PENDING', JSON.stringify(attempted.json));
   ok('the failure is recorded with the reason', !!failedDelivery?.lastError);
+
+  /* The backoff has to tick on its own: nobody calls /test a second time here. A
+     receiver that was down comes up on the same port, and the server must retry
+     the pending delivery when its nextAttemptAt falls due. */
+  const revivedPort = await freePort();
+  const revived = await req(server.base, '/api/webhooks', {
+    method: 'POST',
+    cookie: alice.cookie,
+    body: { tenant: 'alpha', url: `http://127.0.0.1:${revivedPort}/hook`, events: ['dispute.opened'] },
+  });
+  const revivedId = revived.json?.endpoint?.id;
+  const firstTry = await req(server.base, `/api/webhooks/${revivedId}/test`, { method: 'POST', cookie: alice.cookie, body: { tenant: 'alpha' } });
+  const pending = firstTry.json?.deliveries?.[0];
+  ok(
+    'a delivery to a dead endpoint stays PENDING after one attempt',
+    pending?.attempts === 1 && pending?.status === 'PENDING',
+    JSON.stringify(pending)
+  );
+
+  const revivedListener = await startListener(revivedPort);
+  let recovered = pending;
+  for (let i = 0; i < 80 && recovered?.status !== 'DELIVERED'; i += 1) {
+    await sleep(150);
+    const listed = await req(server.base, '/api/webhooks?tenant=alpha', { cookie: alice.cookie });
+    recovered = listed.json?.deliveries?.find((delivery) => delivery.id === pending.id) || recovered;
+  }
+  ok(
+    'the background dispatcher retries a pending delivery without /test',
+    recovered?.status === 'DELIVERED' && recovered?.attempts >= 2,
+    JSON.stringify(recovered)
+  );
+  ok('the retry reached the receiver that came back', revivedListener.received.length === 1, `received ${revivedListener.received.length}`);
+  ok(
+    'both attempts are in the delivery history',
+    (recovered?.history || []).length >= 2,
+    JSON.stringify(recovered?.history)
+  );
+  await revivedListener.close();
 
   section('CSV and KPIs');
   const csv = await req(server.base, '/api/exports/payments.csv?tenant=alpha', { cookie: alice.cookie, raw: true });

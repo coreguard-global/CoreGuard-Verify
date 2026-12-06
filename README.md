@@ -118,6 +118,7 @@ the same sealed receipt** instead of approving twice or judging twice.
 | `PI_ALLOWED_ORIGINS` | extra comma-separated origins trusted for mutating browser requests |
 | `PI_PIAR1` | `1` enables the PIAR/1 pre-payment authorization bridge |
 | `PI_LOCK` | `0` disables the single-writer data-directory lock (not recommended) |
+| `PI_WEBHOOK_DISPATCH_MS` | how often the server retries due webhook deliveries (`1500`); `0` disables the loop |
 | `PI_LOG_LEVEL` / `PI_LOG_REQUESTS` | structured log level (`info`) and per-request lines (`1`) |
 
 No secret is committed. `.data/` (the local ledger, evidence file and Ed25519 issuer key) is

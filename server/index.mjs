@@ -86,6 +86,7 @@ import {
   webhookSecret,
   emit,
   dispatchDue,
+  startDispatcher,
   publicEndpoint,
   publicDelivery,
   endpointsFor,
@@ -1096,6 +1097,17 @@ const RATE_WINDOW_MS = 60_000;
 // X-Forwarded-For is only trustworthy when a proxy in front of this process sets
 // it; otherwise anyone can mint a fresh IP per request.
 const TRUST_PROXY = String(process.env.PI_TRUST_PROXY || '').trim() === '1';
+
+// Webhook retry clock. A delivery that failed is retried by the server itself, on
+// the backoff recorded in webhooks.mjs, without anyone calling /test. 0 disables
+// the loop (useful for a single-shot worker or a test that wants the manual path).
+const WEBHOOK_DISPATCH_MS = (() => {
+  const raw = process.env.PI_WEBHOOK_DISPATCH_MS;
+  if (raw === undefined || raw === '') return 1_500;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : 1_500;
+})();
+let webhookDispatcher = null;
 
 const RATE_DEFAULTS = {
   attack: { ip: 40, session: 15 }, // POST /api/attack/:id — one receipt per call
@@ -2771,6 +2783,17 @@ try {
 await flushStorage();
 
 server.listen(PORT, HOST, () => {
+  if (WEBHOOK_DISPATCH_MS > 0) {
+    webhookDispatcher = startDispatcher({
+      intervalMs: WEBHOOK_DISPATCH_MS,
+      onAttempt: (attempted, err) => {
+        if (err) return; // dispatchDue records per-delivery failures; a tick never throws
+        const failed = attempted.filter((delivery) => delivery.status !== 'DELIVERED').length;
+        if (failed) log('info', 'webhook.retry', { attempted: attempted.length, failed });
+      },
+    });
+    console.log(`WEBHOOKS: retrying due deliveries every ${WEBHOOK_DISPATCH_MS}ms (PI_WEBHOOK_DISPATCH_MS=0 disables)`);
+  }
   log('info', 'server.started', {
     version: VERSION,
     host: HOST,
@@ -2780,6 +2803,7 @@ server.listen(PORT, HOST, () => {
     piar1: PIAR1_ENABLED,
     storage: STORE_BACKEND,
     instance: INSTANCE,
+    webhookDispatchMs: WEBHOOK_DISPATCH_MS,
   });
   console.log(`CoreGuard Pi Verify v${VERSION} — http://${HOST}:${PORT}  mode=${pi.mode} network=${pi.network}`);
   if (pi.mode === 'sandbox') {
@@ -2826,6 +2850,7 @@ server.listen(PORT, HOST, () => {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     server.close(async () => {
+      if (webhookDispatcher) webhookDispatcher.stop();
       if (leaseTimer) clearInterval(leaseTimer);
       await releaseLease(INSTANCE);
       // Audit lines may still be buffered; a clean stop must not lose them.

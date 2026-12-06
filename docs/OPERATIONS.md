@@ -49,6 +49,7 @@ row exists because the code reads it.
 | `PI_A2U_ENABLED` | `0` | `1` enables app-to-user payouts (`POST /api/payments/a2u`, store owner only) |
 | `PI_A2U_MAX_PER_PAYMENT` / `PI_A2U_MAX_PER_DAY` | `10` / `100` | A2U caps in PI |
 | `PI_LOCK` | `1` | `0` disables the single-writer lock (not recommended) |
+| `PI_WEBHOOK_DISPATCH_MS` | `1500` | retry clock for due webhook deliveries; `0` disables the background dispatcher |
 | `PI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `PI_LOG_REQUESTS` | `1` | `0` stops per-request log lines |
 | `PI_PINET_SUBDOMAIN` | *(unset)* | PiNet subdomain, published at `/api/pinet` |
