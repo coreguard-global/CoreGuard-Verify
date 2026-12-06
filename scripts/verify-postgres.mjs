@@ -111,9 +111,15 @@ function waitExit(child) {
 }
 
 const main = async () => {
-  const pgPort = 5500 + (process.pid % 400);
-  const serverPort = 5900 + (process.pid % 400);
-  const serverPort2 = serverPort + 1;
+  const blocked = new Set([5060, 5061, 6000]);
+  const safePort = (port) => {
+    let candidate = port;
+    while (blocked.has(candidate)) candidate += 1;
+    return candidate;
+  };
+  const pgPort = safePort(5500 + (process.pid % 400));
+  const serverPort = safePort(5900 + (process.pid % 400));
+  const serverPort2 = safePort(serverPort + 1);
   const base = `http://127.0.0.1:${serverPort}`;
   const base2 = `http://127.0.0.1:${serverPort2}`;
   const databaseUrl = `postgres://postgres@127.0.0.1:${pgPort}/postgres`;
