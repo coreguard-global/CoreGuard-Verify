@@ -36,6 +36,35 @@ proves:   ∃ amount, blinding:
   statement about a field *inside* an Ed25519-signed receipt requires a circuit
   over Ed25519 verification and SHA-256.
 
+## Issuer-attested range proof (no SNARK, closes the holder gap)
+
+The guard is the issuer: it knows the authorized amount. So it can verify the
+Pedersen opening itself and sign an attestation over the commitment and the
+receipt digest:
+
+```js
+const attested = attestAmountCommitment({
+  authorization,          // the guard envelope
+  commitment, blinding,   // the holder's opening
+  issuer, nowSeconds,
+});                       // fails with OPENING_MISMATCH if it does not open to the amount
+
+const proved = proveAmountWithinCeiling({ amount, ceiling, context, blindingHex: blinding });
+const result = verifyAmountAttestation({
+  attestation: attested.attestation,
+  rangeProof: proved.proof,
+  issuerPublicKeys: [guardKey],
+  nowSeconds,
+});
+```
+
+A verifier now checks: the **issuer** signed `{receiptDigest, commitment,
+window}`, the range proof is about that same commitment, and the commitment is
+in `[0, ceiling]`. The holder no longer attests which amount was committed —
+the guard does, and the amount is still never revealed. What remains outside
+the proof is only the receipt digest link (the attestation names it; proving
+in-circuit that the signed receipt hashes to it is the SNARK below).
+
 ## The full-ZK path (a SNARK), and why it is a separate project
 
 To prove, in zero knowledge, "this receipt was signed by a pinned key AND its
@@ -54,9 +83,7 @@ None of that can be installed or trusted in this repository today without the
 compiler, the setup and an audit. The honest state is: a real ZK range proof is
 built and tested; the full receipt-SNARK is specified above and not claimed.
 
-## Usage
-
-```js
+## Usage```js
 import { proveAmountWithinCeiling, verifyAmountWithinCeiling } from './robot/packages/core/src/robot-zkp.js';
 
 const proved = proveAmountWithinCeiling({
@@ -71,9 +98,9 @@ const result = verifyAmountWithinCeiling({ proof: proved.proof });
 
 ## Tests
 
-`robot/test/robot-zkp.test.js` (11 cases): a valid proof passes and leaks no
+`robot/test/robot-zkp.test.js` (12 cases): a valid proof passes and leaks no
 amount digits, the boundary and zero are provable, an over-ceiling amount has
 no proof, tampering with a bit commitment, a challenge, a response or the
 residual BLOCKs, a swapped commitment breaks the complement link, raising the
 ceiling BLOCKs, a missing context BLOCKs, malformed input never throws, and
-commitments are hiding/binding in practice.
+commitments are hiding/binding in practice, and the issuer-attested proof PASSes while an opening mismatch, a proof about another commitment, an expired attestation and a forged issuer signature all BLOCK.
