@@ -258,6 +258,16 @@ wallet, a Pi StrKey) — it never substitutes a derived or placeholder address. 
 asked to approve, and the server warns at boot. `npm run verify:piar1-binding`
 checks both halves: the payee match and the refusal.
 
+**PIAR/1 v1 is frozen and implemented twice.** `piar1/conformance/v1/FREEZE.md`
+is the pinned specification (field sets, canonical bytes, verification order) with
+a fingerprint over the spec and every source file that defines it, so any edit
+fails `npm run freeze:piar1` until a new version is declared. 20 committed vectors
+(`5 PASS, 15 BLOCK`) run through the JavaScript module and an independent,
+stdlib-only Python verifier (`piar1/conformance/verify_piar1.py`, Ed25519 written
+from RFC 8032); `npm run conformance:piar1` requires their results to be identical
+as canonical JSON — a decision, a message or a check detail nobody can reproduce
+is a failure, not a detail.
+
 ### Merchants, keys and audit (P1)
 
 One deployment can host several merchants. A **tenant** owns a price book, a

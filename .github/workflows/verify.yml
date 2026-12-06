@@ -123,6 +123,28 @@ jobs:
       - name: PIAR/1 claims guard
         run: npm run claims
 
+  # PIAR/1 v1 is frozen and independently implemented twice: the JS module and a
+  # stdlib-only Python verifier. This job fails if the frozen spec or either
+  # implementation drifts, or if the two disagree on any vector.
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Python 3 (stdlib only, no packages installed)
+        run: python3 --version
+
+      - name: PIAR/1 v1 has not drifted
+        run: npm run freeze:piar1
+
+      - name: JavaScript and Python agree on all 20 vectors
+        run: npm run conformance:piar1
+
   # Postgres and Supabase are optional backends: `pg` and PGlite are installed
   # only in this job, so the default install stays dependency-free. PGlite is a
   # real Postgres engine exposed over the wire protocol.

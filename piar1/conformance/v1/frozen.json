@@ -1,0 +1,15 @@
+{
+  "version": "PIAR/1",
+  "spec": "0722716e748c03893a7e33885df69dae2d6a9f28e2d7dde4c025827e0eecf292",
+  "sources": {
+    "packages/core/src/receipt.js": "29a1288ed87a9b1ae19d82e87e5f5262828b8da4e9284604858bb3a4b3affaae",
+    "packages/core/src/canonical.js": "5b66e09bee833cfce1cfb70fa9d56298989256664290c8b4217a9431b2ca6b80",
+    "packages/core/src/intent.js": "2e9985ad378c83c0a4d879b2d74fad52be963b400182c5289b0ce07fc0b34f99",
+    "packages/core/src/policy.js": "2d72326165764f4119027e956036f808180b2f23314d929a1147c0448cba2650",
+    "packages/core/src/binding.js": "7ea20035deceacfb009eab27b67357ccdda02c3e236032f19c0c10389ebc9e0f",
+    "packages/core/src/networks.js": "349aa6a176edb5432b2c872f4f6186bd7ac3bb5408b65aae36192177c1ac1b38",
+    "packages/core/src/sha256.js": "52b40829b8d4f7445368c4d567917df70348605ffcd8932270ec6a0000ab5606",
+    "packages/core/src/ed25519.js": "7ed4d2747484c87ea9236cf9064dc24070958899ff6c74b7bac454823b095c1b"
+  },
+  "combined": "5fec9981001378283dc02d57d47abad71c4dd4b3cc12857a45bcd773fe83cc23"
+}

@@ -1,0 +1,921 @@
+{
+  "schema": "piar1-conformance/1",
+  "version": "PIAR/1",
+  "frozenSpec": "v1/FREEZE.md",
+  "note": "A PASS proves authorization for this exact intent, never execution. Timestamps are injected; no wall clock is used.",
+  "issuer": {
+    "publicKeyHex": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+  },
+  "otherIssuer": {
+    "publicKeyHex": "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618"
+  },
+  "vectors": [
+    {
+      "name": "pass-payment-testnet",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "pass-with-expected-policy",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "expectedPolicy": {
+        "v": "PIAR/1",
+        "purpose": "PAYMENT",
+        "asset": "PI",
+        "amountMax": "5",
+        "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+        "maxTtlSeconds": "600"
+      },
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "pass-xdr-binding",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "XDR",
+          "xdrFingerprint": "42bbde4365a252ed03972bb0050b692630f747184324ad9fa72f97d0ba333acf"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "ed275bf45fdebb68e445f83316288ff53ae1a30e1b01dea9a6f7d0eaa3be09e3",
+        "signature": "c5bbd6a2b33af0aa2779ae89bd4af71238b07402935fddc60ecf10f97fca84ad1d21ccf7bf7b59e5e4022998e2e4ccc920644b4f8a4537250b7af8b9241cf804"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "xdr": "AAAAAgAAAAA-exact-envelope-bytes"
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "pass-at-expiry-with-skew",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000630,
+      "expect": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "pass-with-rotation-history",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618",
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "PASS",
+        "code": null
+      }
+    },
+    {
+      "name": "block-bad-digest-tampered-policy",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5.0000001",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "BAD_DIGEST"
+      }
+    },
+    {
+      "name": "block-bad-signature",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "00ff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "BAD_SIGNATURE"
+      }
+    },
+    {
+      "name": "block-issuer-mismatch",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "ISSUER_MISMATCH"
+      }
+    },
+    {
+      "name": "block-issuer-not-pinned",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "ISSUER_KEY_NOT_PINNED"
+      }
+    },
+    {
+      "name": "block-network-mismatch",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:mainnet",
+        "xdr": "AAAAAgAAAAA-exact-envelope-bytes"
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "NETWORK_MISMATCH"
+      }
+    },
+    {
+      "name": "block-binding-mismatch-amount",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5000001",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "BINDING_MISMATCH"
+      }
+    },
+    {
+      "name": "block-policy-mismatch",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "expectedPolicy": {
+        "v": "PIAR/1",
+        "purpose": "PAYMENT",
+        "asset": "PI",
+        "amountMax": "2",
+        "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+        "maxTtlSeconds": "600"
+      },
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "POLICY_MISMATCH"
+      }
+    },
+    {
+      "name": "block-policy-violation-crafted-issuer",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "d98569fac5c26df97c9f671f96e2552a6913e679c13581a7e51651b650be5a4c"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "1",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "f2b216a56dce5553f06dd5e2c9a03fa3eaf09eded854b598e61cd3e0c01215b8",
+        "signature": "656c24ca94e3e97dae9baad506ad47b9ae654c726a242ba97a067e25588f294666ce37d366deaa923dc73a897b38d08803e69ef0c01e5c5202bcf41c6cd89f01"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "9",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "POLICY_VIOLATION"
+      }
+    },
+    {
+      "name": "block-not-yet-valid",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1764999969,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "NOT_YET_VALID"
+      }
+    },
+    {
+      "name": "block-receipt-expired",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000631,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "RECEIPT_EXPIRED"
+      }
+    },
+    {
+      "name": "block-ttl-too-long-by-argument",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "maxTtlSeconds": 60,
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "TTL_TOO_LONG"
+      }
+    },
+    {
+      "name": "block-malformed-unknown-field",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901",
+        "note": "unexpected"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "MALFORMED_RECEIPT"
+      }
+    },
+    {
+      "name": "block-malformed-missing-field",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "MALFORMED_RECEIPT"
+      }
+    },
+    {
+      "name": "block-malformed-version",
+      "receipt": {
+        "v": "PIAR/2",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "context": {
+        "network": "pinet:testnet",
+        "intent": {
+          "v": "PIAR/1",
+          "network": "pinet:testnet",
+          "paymentId": "pi_vec_payment_0001",
+          "amount": "1.5",
+          "asset": "PI",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "memo": "vector"
+        }
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "MALFORMED_RECEIPT"
+      }
+    },
+    {
+      "name": "block-malformed-missing-context",
+      "receipt": {
+        "v": "PIAR/1",
+        "scope": "PI_PAYMENT_AUTHORIZATION",
+        "network": "pinet:testnet",
+        "binding": {
+          "kind": "PAYMENT",
+          "paymentId": "pi_vec_payment_0001",
+          "intentHash": "f783b43f1b7884dd3957df1f4a23ff049fa6804c238e5615df6c374f84bf95be"
+        },
+        "policy": {
+          "v": "PIAR/1",
+          "purpose": "PAYMENT",
+          "asset": "PI",
+          "amountMax": "5",
+          "destination": "GD22QUCQCGXKBKOXZHPF3BIYQDHPHFIOUMF73IZCM2RLRRAOSEWTDARI",
+          "maxTtlSeconds": "600"
+        },
+        "issuedAt": 1765000000,
+        "expiresAt": 1765000600,
+        "issuer": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "digest": "890a91e305c1e9597b12e53aadfd81de2f404e13b569ce98ae767c297e2cfa05",
+        "signature": "3eff5dae5ff329c75c0ad3aed94adae88c249625dc50e54073aa1243e6f8c461b02a5bf834e08261ac547e7448c29f62f874af4ecd5fc6fc9cbd55530df56901"
+      },
+      "issuerPublicKeys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "nowSeconds": 1765000000,
+      "expect": {
+        "decision": "BLOCK",
+        "code": "MALFORMED_INPUT"
+      }
+    }
+  ]
+}
