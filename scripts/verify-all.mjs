@@ -11,13 +11,14 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
+import { createWitnessHandler } from '../server/witness.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
 import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
 import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
@@ -1402,6 +1403,124 @@ const main = async () => {
   const anchorTampered = { ...anchor, root: '0'.repeat(64) };
   const anchorRejected = await req('/api/anchor/verify', { method: 'POST', body: { anchor: anchorTampered } });
   ok('a tampered anchor root is refused', anchorRejected.json?.valid === false, JSON.stringify(anchorRejected.json));
+
+  section('OpenAPI spec');
+  const openapiRes = await req('/api/openapi.json');
+  ok(
+    'the OpenAPI document is served',
+    openapiRes.status === 200 && openapiRes.json?.openapi === '3.1.0' && Object.keys(openapiRes.json?.paths || {}).length >= 30,
+    `paths ${Object.keys(openapiRes.json?.paths || {}).length}`
+  );
+  const indexText = readFileSync(join(ROOT, 'server/index.mjs'), 'utf8');
+  const routeRe = /route\('([A-Z]+)',\s*'([^']+)'/g;
+  const undocumented = [];
+  let routeMatch;
+  while ((routeMatch = routeRe.exec(indexText)) !== null) {
+    const documentedPath = routeMatch[2].replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    if (!openapiRes.json?.paths?.[documentedPath]?.[routeMatch[1].toLowerCase()]) {
+      undocumented.push(`${routeMatch[1]} ${documentedPath}`);
+    }
+  }
+  ok('every server route is documented in the spec', undocumented.length === 0, undocumented.join(', '));
+  ok('the spec documents the x402 402 response', !!openapiRes.json?.paths?.['/api/x402/requirements/{invoiceId}']?.get?.responses?.['402']);
+
+  section('Release assets (signed checksums + SBOM)');
+  const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
+  const relSeed = join(relOut, 'issuer.seed');
+  writeFileSync(relSeed, '07'.repeat(32));
+  const relGen = spawnSync(
+    process.execPath,
+    [join(ROOT, 'scripts/release-assets.mjs'), '--out', relOut, '--seed-file', relSeed, '--tag', 'v-test', '--timestamp', '2026-12-06T00:00:00.000Z'],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  let relSummary = null;
+  try {
+    relSummary = JSON.parse(relGen.stdout);
+  } catch {
+    relSummary = null;
+  }
+  ok('release assets generate with a signature', relGen.status === 0 && relSummary?.ok === true && relSummary?.files?.length >= 6, (relGen.stderr || '').trim().slice(0, 160));
+  const sumsText = existsSync(join(relOut, 'SHA256SUMS')) ? readFileSync(join(relOut, 'SHA256SUMS'), 'utf8') : '';
+  const firstSum = sumsText.split('\n').find(Boolean)?.split('  ');
+  const firstHashOk =
+    !!firstSum &&
+    createHash('sha256').update(readFileSync(join(ROOT, firstSum[1].trim()))).digest('hex') === firstSum[0];
+  ok('SHA256SUMS matches the files on disk', firstHashOk);
+  const relSbom = existsSync(join(relOut, 'sbom.json')) ? JSON.parse(readFileSync(join(relOut, 'sbom.json'), 'utf8')) : null;
+  ok('the SBOM is CycloneDX with components', relSbom?.bomFormat === 'CycloneDX' && (relSbom?.components?.length || 0) >= 5);
+  const relVerify = spawnSync(
+    process.execPath,
+    [join(ROOT, 'scripts/release-assets.mjs'), '--verify', relOut, '--public-key-hex', relSummary?.publicKeyHex || ''],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  ok('the signed release verifies', relVerify.status === 0, (relVerify.stdout || '').trim().slice(0, 160));
+  writeFileSync(join(relOut, 'SHA256SUMS'), sumsText + '# tampered\n');
+  const relTampered = spawnSync(
+    process.execPath,
+    [join(ROOT, 'scripts/release-assets.mjs'), '--verify', relOut, '--public-key-hex', relSummary?.publicKeyHex || ''],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  ok('a tampered SHA256SUMS is rejected', relTampered.status !== 0);
+  rmSync(relOut, { recursive: true, force: true });
+
+  section('Anchor witness publish');
+  const wPort = 4700 + (process.pid % 400);
+  const wBase = `http://127.0.0.1:${wPort}`;
+  const wDir = mkdtempSync(join(tmpdir(), 'cg-witness-'));
+  const wServerPort = 4800 + (process.pid % 400);
+  const wChild = startServer(wServerPort, {
+    PI_DATA_DIR: wDir,
+    PI_ANCHOR_WITNESS_URL: `${wBase}/anchor-push`,
+  });
+  let witnessServer = null;
+  try {
+    ok('the witness-configured store starts', await waitForServer(`http://127.0.0.1:${wServerPort}`), wChild.tail());
+    const issuerKey = await req('/api/issuer-key', { base: `http://127.0.0.1:${wServerPort}` });
+    witnessServer = createHttpServer(createWitnessHandler({ expectedIssuers: [issuerKey.json?.publicKey] }));
+    await new Promise((resolve) => witnessServer.listen(wPort, '127.0.0.1', resolve));
+    const wOperator = await signIn('merchant', `http://127.0.0.1:${wServerPort}`);
+    await req('/api/merchant/claim', { method: 'POST', cookie: wOperator.cookie, base: `http://127.0.0.1:${wServerPort}` });
+    const today = new Date().toISOString().slice(0, 10);
+    const published = await req('/api/anchor/publish', {
+      method: 'POST',
+      cookie: wOperator.cookie,
+      body: { date: today },
+      base: `http://127.0.0.1:${wServerPort}`,
+    });
+    ok(
+      'the owner publishes today\'s anchor to the witness',
+      published.status === 200 && published.json?.witness?.stored === true,
+      `got ${published.status} ${JSON.stringify(published.json?.error || published.json?.code || '')}`
+    );
+    const witnessed = await fetch(`${wBase}/anchors/${today}`);
+    const witnessedJson = await witnessed.json();
+    ok(
+      'the witness stores the same root',
+      witnessed.status === 200 && witnessedJson?.anchor?.root === published.json?.anchor?.root,
+      `status ${witnessed.status}`
+    );
+    const tamperPush = await fetch(`${wBase}/anchor-push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anchor: { ...published.json?.anchor, root: '0'.repeat(64) } }),
+    });
+    ok('the witness refuses a tampered anchor (422)', tamperPush.status === 422, `got ${tamperPush.status}`);
+    const wStranger = await signIn('witness_stranger', `http://127.0.0.1:${wServerPort}`);
+    const forbidden = await req('/api/anchor/publish', {
+      method: 'POST',
+      cookie: wStranger.cookie,
+      body: { date: today },
+      base: `http://127.0.0.1:${wServerPort}`,
+    });
+    ok('a non-owner cannot publish anchors (403)', forbidden.status === 403, `got ${forbidden.status}`);
+  } finally {
+    await stopServer(wChild);
+    if (witnessServer) {
+      witnessServer.closeAllConnections?.();
+      await new Promise((resolve) => witnessServer.close(resolve));
+    }
+    rmSync(wDir, { recursive: true, force: true });
+  }
 
   section('Clean up');
   for (const id of [tempInvoice, dupeInvoice?.id, cancelInvoice?.id].filter(Boolean)) {

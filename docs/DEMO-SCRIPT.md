@@ -33,7 +33,7 @@ console.log("seeded");
 '
 
 # 3. prove the build before you record
-npm run verify                 # must print "233 checks passed, 0 failed"
+npm run verify                 # must print "246 checks passed, 0 failed"
 ```
 
 Note: the replay button only appears after a payment has run, and it exists in the sandbox lane so a
