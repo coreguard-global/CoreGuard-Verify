@@ -13,7 +13,7 @@ row exists because the code reads it.
 | `PI_API_KEY` | *(unset)* | when set, transport switches from sandbox to the live Pi Platform API |
 | `PI_NETWORK` | `testnet` | `testnet` or `mainnet` for the transport; the product is testnet-only |
 | `PI_PLATFORM_BASE` | `https://api.minepi.com/v2` | Platform API base (a local unreachable base is used in CI) |
-| `PI_APP_WALLET` | demo address | the wallet that receives payments; must be a valid Pi address |
+| `PI_APP_WALLET` | demo address | the wallet that receives payments; must be a valid Pi address. With `PI_PIAR1=1` an invalid value makes every authorization fail closed (`PIAR1_DESTINATION_INVALID`, verdict `UNKNOWN`, no approval) and the server says so at boot |
 | `PI_MERCHANT_UID` | *(unset)* | pins the store owner |
 | `PI_MERCHANT_CLAIM` | on in sandbox | `off` disables the first-come demo claim |
 | `PI_ALLOWED_ORIGINS` | *(empty)* | extra comma-separated origins trusted for mutating browser requests |

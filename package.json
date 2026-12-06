@@ -12,6 +12,7 @@
     "dev": "node server/index.mjs",
     "verify": "node scripts/verify-all.mjs",
     "verify:clean": "node scripts/verify-clean.mjs",
+    "verify:piar1-binding": "node scripts/verify-piar1-binding.mjs",
     "verify:postgres": "node scripts/verify-postgres.mjs",
     "verify:supabase": "node scripts/verify-supabase.mjs",
     "check:submission": "node scripts/check-submission.mjs",

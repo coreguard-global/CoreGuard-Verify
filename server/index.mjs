@@ -52,6 +52,7 @@ import {
   piar1PinnedKeys,
   verifyAuthorizationReceipt,
 } from './piar1.mjs';
+import { isPiAddress } from '../piar1/packages/core/src/intent.js';
 import {
   createChallenge,
   createPaymentRequirements,
@@ -419,6 +420,10 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
       });
       if (!issued.ok) {
         status = VERDICT.UNKNOWN;
+        // The verdict flipped, so the response must say why. Leaving the policy's
+        // "authorization and evidence match" reason here would tell a client that
+        // a payment it never approved went through.
+        decision.reason = `${issued.code}: ${issued.error} — nothing is authorised`;
         finalChecks.push({
           id: 'piar1_issue',
           label: 'PIAR/1 pre-payment authorization issued',
@@ -2098,7 +2103,18 @@ server.listen(PORT, HOST, () => {
             }
           })()}`;
   console.log(`${storageLine} (leadership lease ${INSTANCE}) — ${allReceipts().length} receipt(s) loaded`);
-  if (PIAR1_ENABLED) console.log('PIAR/1: enabled — a pre-payment authorization receipt is issued before every approval.');
+  if (PIAR1_ENABLED) {
+    console.log('PIAR/1: enabled — a pre-payment authorization receipt is issued before every approval.');
+    // The receipt binds the exact payee. A placeholder that is not a Pi address can
+    // never be bound, so every authorization would fail closed — say so at boot
+    // instead of letting the operator discover it on the first payment.
+    const wallet = db().wallet;
+    if (!isPiAddress(wallet)) {
+      console.warn(
+        `PIAR/1: the receiving wallet "${wallet}" is not a Pi address — every authorization will be refused (PIAR1_DESTINATION_INVALID) until PI_APP_WALLET names the wallet that receives the payment.`
+      );
+    }
+  }
   const owner = merchantOwner();
   if (owner) {
     console.log(`MERCHANT: store owner = ${owner.username} (${owner.source})`);

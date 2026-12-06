@@ -128,6 +128,7 @@ in `docs/OPERATIONS.md`.
 
 ```bash
 npm run verify                                   # 233 end-to-end checks, exits non-zero on failure
+npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -248,6 +249,13 @@ receipt cannot be issued, the payment is not approved. The bridge is additive:
 `GET /api/piar1` reports its state, `POST /api/piar1/verify` checks a receipt
 offline, and `/api/payments/authorize` attaches the receipt as `piar1`. Off by
 default, so the existing product behaves exactly as before.
+
+The receipt binds the **actual payee** (`policy.destination` is the intent's
+wallet, a Pi StrKey) — it never substitutes a derived or placeholder address. If
+`PI_APP_WALLET` is not a valid Pi address, issuance fails with
+`PIAR1_DESTINATION_INVALID`, the payment stays `UNKNOWN`, the wallet is never
+asked to approve, and the server warns at boot. `npm run verify:piar1-binding`
+checks both halves: the payee match and the refusal.
 
 ## Operations
 
