@@ -70,6 +70,7 @@ All of it is public, tested and released:
 | Robot Payment Guard tests | 60 passed, 0 failed |
 | x402 Pi scheme + facilitator + middleware + clients | 29 passed, 0 failed |
 | FABRIC conformance (official SDK cross-check) | 25 passed, 0 failed; vectors byte-identical with the official SDK |
+| Python robot verifier (stdlib only) | 9 passed, 0 failed against JS-generated vectors |
 | PIAR/1 authorization layer | 71 passed, 0 failed |
 | storage backends | JSON, SQLite lease and Postgres/Supabase RLS covered in CI |
 | submission package validator | 29 checks, 0 failed |
