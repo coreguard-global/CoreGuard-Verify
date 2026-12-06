@@ -14,6 +14,7 @@
     "verify:clean": "node scripts/verify-clean.mjs",
     "verify:piar1-binding": "node scripts/verify-piar1-binding.mjs",
     "verify:p1": "node scripts/verify-p1.mjs",
+    "verify:p3p4": "node scripts/verify-p3p4.mjs",
     "verify:postgres": "node scripts/verify-postgres.mjs",
     "verify:supabase": "node scripts/verify-supabase.mjs",
     "check:submission": "node scripts/check-submission.mjs",

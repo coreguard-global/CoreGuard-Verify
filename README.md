@@ -130,6 +130,7 @@ in `docs/OPERATIONS.md`.
 npm run verify                                   # 233 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
+npm run verify:p3p4                              # mandates, refunds, disputes, webhooks, CSV, KPIs
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -289,6 +290,35 @@ backfilled into it.
   that sealed it, so a verifier picks the right key during a rotation.
 - Storage: `PI_STORE=sqlite` imports an existing JSON ledger (state and evidence)
   on first start and keeps the old files untouched.
+
+### Money lifecycle: mandates, refunds, disputes (P3/P4)
+
+Every new state machine is judged before money moves, and every refusal returns a
+code instead of a silent retry.
+
+- **Agent mandates** (`/api/mandates`): a payer grants one merchant permission to
+  charge up to a total cap, a daily cap and an expiry, optionally only for named
+  invoices. `POST /api/mandates/:id/charge` checks the mandate *before* the wallet
+  is opened; revoked, expired, exhausted, wrong-merchant and out-of-scope charges
+  answer `402` with `MANDATE_REVOKED`, `MANDATE_EXPIRED`, `MANDATE_CAP_EXCEEDED`,
+  `MANDATE_DAILY_CAP_EXCEEDED`, `MANDATE_TENANT_MISMATCH` or
+  `MANDATE_INVOICE_NOT_ALLOWED`. A charge that is refused is never `charged: true`.
+- **Refunds** (`/api/refunds`): only against a `PAID` payment of the same tenant,
+  cumulative refunds can never exceed what was paid, and a retried request with
+  the same `requestKey` returns the same refund. The settlement is sealed into its
+  own receipt (`kind: "refund"`), and in the sandbox lane it is labelled
+  `SANDBOX_RECORDED` — a refund record is not an on-chain transfer.
+- **Disputes** (`/api/disputes`): one open dispute per payment; resolution is
+  `UPHELD` or `REFUSED`, sealed, and cannot be reopened.
+- **Webhooks** (`/api/webhooks`): per-tenant endpoints, HMAC-SHA256 over
+  `${timestamp}.${body}` in `x-coreguard-signature`, at-least-once delivery with
+  bounded retries and recorded attempts. A failing delivery never fails a payment.
+  The sandbox lane may target loopback; a live deployment requires https and
+  refuses private addresses.
+- **Exports** (`/api/exports/payments.csv`, `/api/exports/refunds.csv`): RFC 4180
+  quoting, spreadsheet-formula defusing, stable headers.
+- **KPIs** (`/api/kpi`): gross, refunded, net, refund rate, dispute counts —
+  computed from this ledger only, with the basis stated in the response.
 
 ## Operations
 

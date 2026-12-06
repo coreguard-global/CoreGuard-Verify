@@ -60,6 +60,38 @@ import {
 } from './storage.mjs';
 import { issuerKeyHistory, keyId } from './kms.mjs';
 import { readAudit, auditBytes } from './audit.mjs';
+import {
+  createMandate,
+  mandateById,
+  mandatesForPayer,
+  mandatesForTenant,
+  checkMandate,
+  recordMandateUse,
+  revokeMandate,
+  publicMandate,
+} from './mandates.mjs';
+import {
+  requestRefund,
+  settleRefund,
+  refundsForTenant,
+  refundablePi,
+  openDispute,
+  resolveDispute,
+  disputeById,
+  disputesForTenant,
+  tenantKpis,
+} from './refunds.mjs';
+import {
+  addEndpoint,
+  webhookSecret,
+  emit,
+  dispatchDue,
+  publicEndpoint,
+  publicDelivery,
+  endpointsFor,
+  WEBHOOK_EVENTS,
+} from './webhooks.mjs';
+import { toCsv, PAYMENT_COLUMNS, REFUND_COLUMNS } from './csv.mjs';
 import { log, LOG_REQUESTS } from './log.mjs';
 import {
   PIAR1_ENABLED,
@@ -609,6 +641,13 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     key: receiptKey(),
   });
   storeReceipt(receipt, { kind: 'authorization', status });
+  emitSafely(intent.tenantId || DEFAULT_TENANT_ID, finalVerdict === VERDICT.ALLOW ? 'payment.authorized' : 'payment.blocked', {
+    paymentId,
+    invoiceId: invoice?.id || intent.invoiceId,
+    amountPi: intent.amountPi,
+    receiptId: receipt.receiptId,
+    verdict: finalVerdict,
+  });
   return { decision: { ...decision, verdict: finalVerdict, checks: finalChecks }, receipt, piar1, steps };
 }
 
@@ -797,6 +836,14 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     verdict: receipt.verdict,
   });
   storeReceipt(receipt, { kind: 'execution', status });
+  // Notify subscribed endpoints after the evidence is stored, never before.
+  emitSafely(intent.tenantId || DEFAULT_TENANT_ID, receipt.verdict === VERDICT.ALLOW ? 'payment.settled' : 'payment.blocked', {
+    paymentId,
+    invoiceId: invoice?.id || intent.invoiceId,
+    amountPi: intent.amountPi,
+    receiptId: receipt.receiptId,
+    verdict: receipt.verdict,
+  });
   return { decision: { ...effectiveDecision, verdict: receipt.verdict }, receipt, observed };
 }
 
@@ -2061,6 +2108,350 @@ route('POST', '/api/attack/:id', async (req, res, ctx) => {
   const result = await runAttack(ctx.params.id);
   if (!result) return json(res, 404, { error: 'unknown scenario' });
   json(res, 200, result);
+});
+
+/* -------------------------------- mandates, refunds, disputes, webhooks, exports */
+
+// A webhook is a courtesy notification: queueing one must never fail a payment.
+function emitSafely(tenantId, type, data) {
+  try {
+    const tenant = tenantById(tenantId);
+    if (!tenant || !endpointsFor(tenant.id).length) return;
+    emit({ tenant, type, data });
+    dispatchDue({ tenantId }).catch(() => {});
+  } catch (err) {
+    console.warn(`WEBHOOK: could not queue ${type}: ${err?.message || err}`);
+  }
+}
+
+const readPayment = (id) => db().payments.find((p) => p.id === id) || null;
+
+route('GET', '/api/mandates', async (req, res, ctx) => {
+  const tenant = requestedTenant(req, ctx);
+  if (tenant) {
+    if (!tenantOwner(ctx.session, tenant)) return ownerOnly(res, ctx.session);
+    return json(res, 200, {
+      tenant: publicTenant(tenant),
+      mandates: mandatesForTenant(tenant.id).map((mandate) => publicMandate(mandate)),
+    });
+  }
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  json(res, 200, { mandates: mandatesForPayer(ctx.session.uid).map((mandate) => publicMandate(mandate)) });
+});
+
+// Only the payer can grant spending permission, and only to one merchant.
+route('POST', '/api/mandates', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required — a mandate is the payer’s permission' });
+  const body = ctx.body || {};
+  const tenant = (body.tenant && tenantByAny(body.tenant)) || requestedTenant(req, ctx);
+  if (!tenant) return json(res, 404, { error: 'tenant not found' });
+  try {
+    const mandate = createMandate({
+      tenant,
+      payer: ctx.session,
+      capPi: body.capPi,
+      dailyCapPi: body.dailyCapPi ?? body.capPi,
+      expiresAt: Date.parse(body.expiresAt),
+      invoiceIds: body.invoiceIds,
+      label: body.label,
+    });
+    emitSafely(tenant.id, 'mandate.created', { mandateId: mandate.id, capPi: mandate.capPi, expiresAt: mandate.expiresAt });
+    json(res, 201, { mandate: publicMandate(mandate) });
+  } catch (err) {
+    json(res, 400, { error: String(err?.message || err), code: 'MANDATE_INVALID' });
+  }
+});
+
+route('POST', '/api/mandates/:id/revoke', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const mandate = mandateById(ctx.params.id);
+  if (!mandate) return json(res, 404, { error: 'mandate not found' });
+  const tenant = tenantById(mandate.tenantId);
+  const allowed = ctx.session.uid === mandate.payerUid || tenantOwner(ctx.session, tenant);
+  if (!allowed) return json(res, 403, { error: 'only the payer or the receiving merchant can revoke this mandate' });
+  revokeMandate({ mandate, actor: ctx.session.username, reason: (ctx.body || {}).reason });
+  emitSafely(mandate.tenantId, 'mandate.revoked', { mandateId: mandate.id });
+  json(res, 200, { mandate: publicMandate(mandate) });
+});
+
+/**
+ * An agent charges under a mandate. The mandate is judged before the wallet is
+ * opened; a refusal is final and returns the reason code, never a silent retry.
+ */
+route('POST', '/api/mandates/:id/charge', async (req, res, ctx) => {
+  const mandate = mandateById(ctx.params.id);
+  if (!mandate) return json(res, 404, { error: 'mandate not found' });
+  const tenant = tenantById(mandate.tenantId);
+  if (!tenant) return json(res, 404, { error: 'the merchant this mandate names no longer exists' });
+  const allowed = !!ctx.session && (ctx.session.uid === mandate.payerUid || tenantOwner(ctx.session, tenant));
+  if (!allowed) return json(res, 403, { error: 'only the payer or the receiving merchant can charge this mandate' });
+
+  const body = ctx.body || {};
+  const invoice = openInvoices().find((i) => i.id === body.invoiceId && i.tenantId === tenant.id);
+  if (!invoice) return json(res, 404, { error: 'invoice not found in this merchant’s price book' });
+
+  const verdict = checkMandate({ mandate, tenantId: tenant.id, invoiceId: invoice.id, amountPi: invoice.amountPi });
+  if (!verdict.ok) {
+    emitSafely(tenant.id, 'payment.blocked', { mandateId: mandate.id, invoiceId: invoice.id, code: verdict.code });
+    return json(res, 402, {
+      error: verdict.reason,
+      code: verdict.code,
+      // Nothing was authorized, so nothing was charged: say both.
+      charged: false,
+      mandate: publicMandate(mandate),
+    });
+  }
+
+  const paymentId = String(body.paymentId || newId('pi_mandate'));
+  const intent = makeIntent({ invoice, uid: mandate.payerUid, username: mandate.payerName || 'agent (mandate)' });
+  const result = await authorizePayment({
+    intent,
+    invoice,
+    paymentId,
+    session: { uid: mandate.payerUid, username: mandate.payerName || 'agent (mandate)' },
+  });
+
+  if (result.decision.verdict === VERDICT.ALLOW) {
+    recordMandateUse({ mandate, paymentId, amountPi: invoice.amountPi });
+    emitSafely(tenant.id, 'payment.authorized', { paymentId, invoiceId: invoice.id, mandateId: mandate.id, amountPi: invoice.amountPi });
+  } else {
+    emitSafely(tenant.id, 'payment.blocked', { paymentId, invoiceId: invoice.id, mandateId: mandate.id });
+  }
+  reply(res, result, { mandate: publicMandate(mandate), charged: result.decision.verdict === VERDICT.ALLOW });
+});
+
+/* refunds */
+
+function refundReceipt({ payment, tenant, refund, remainingBefore }) {
+  return buildReceipt({
+    subject: {
+      receiptId: newId('rcpt'),
+      paymentId: payment.id,
+      invoiceId: payment.invoiceId,
+      invoiceLabel: payment.invoiceLabel || null,
+      amountPi: refund.amountPi,
+      payee: tenant.wallet,
+      tenantId: tenant.id,
+      kind: 'refund',
+      refundId: refund.id,
+    },
+    steps: [
+      { kind: 'refund_request', at: refund.requestedAt, payload: { refundId: refund.id, reason: refund.reason, requestedBy: refund.requestedBy } },
+      {
+        kind: 'refund_settlement',
+        at: new Date().toISOString(),
+        payload: { settlement: pi.mode === 'sandbox' ? 'SANDBOX_RECORDED' : 'PLATFORM_REFUND', note: 'a refund record is not an on-chain transfer' },
+      },
+    ],
+    checks: [
+      { id: 'payment_paid', label: 'The payment being refunded was settled', pass: true, detail: payment.txid || 'settled' },
+      {
+        id: 'amount_within_payment',
+        label: 'Refund stays within the settled amount',
+        pass: true,
+        detail: `${refund.amountPi} Pi of ${remainingBefore} Pi refundable`,
+      },
+      { id: 'tenant_owner', label: 'Refunded by the merchant that was paid', pass: true, detail: tenant.slug },
+    ],
+    verdict: VERDICT.ALLOW,
+    reason: 'refund recorded against the settled payment',
+    network: pi.network,
+    mode: pi.mode,
+    key: receiptKey(),
+  });
+}
+
+route('GET', '/api/refunds', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const list = refundsForTenant(tenant.id);
+  json(res, 200, {
+    tenant: publicTenant(tenant),
+    refunds: list.slice(0, 100),
+    totals: { count: list.length, settledPi: list.filter((r) => r.status === 'SETTLED').reduce((sum, r) => sum + Number(r.amountPi), 0) },
+  });
+});
+
+route('POST', '/api/refunds', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const body = ctx.body || {};
+  const payment = readPayment(body.paymentId);
+  if (!payment) return json(res, 404, { error: 'payment not found' });
+  const remainingBefore = refundablePi(payment);
+  const requested = requestRefund({
+    payment,
+    tenant,
+    amountPi: body.amountPi ?? payment.amountPi,
+    reason: body.reason,
+    actor: ctx.session.username,
+    requestKey: body.requestKey || req.headers['idempotency-key'] || null,
+  });
+  if (!requested.ok) return json(res, 409, { error: requested.error, code: requested.code, refundablePi: remainingBefore });
+  if (requested.idempotent) return json(res, 200, { refund: requested.refund, idempotent: true });
+
+  const receipt = refundReceipt({ payment, tenant, refund: requested.refund, remainingBefore });
+  storeReceipt(receipt, { kind: 'refund', status: 'SETTLED' });
+  settleRefund({ refund: requested.refund, receiptId: receipt.receiptId, mode: pi.mode });
+  emitSafely(tenant.id, 'refund.settled', {
+    refundId: requested.refund.id,
+    paymentId: payment.id,
+    amountPi: requested.refund.amountPi,
+    receiptId: receipt.receiptId,
+  });
+  json(res, 201, { refund: requested.refund, receipt, settlement: requested.refund.settlement });
+});
+
+/* disputes */
+
+route('GET', '/api/disputes', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  json(res, 200, { tenant: publicTenant(tenant), disputes: disputesForTenant(tenant.id).slice(0, 100) });
+});
+
+route('POST', '/api/disputes', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const body = ctx.body || {};
+  const payment = readPayment(body.paymentId);
+  if (!payment) return json(res, 404, { error: 'payment not found' });
+  const opened = openDispute({
+    payment,
+    tenant,
+    reason: body.reason,
+    evidence: body.evidence,
+    actor: ctx.session.username,
+  });
+  if (!opened.ok) return json(res, 409, { error: opened.error, code: opened.code, dispute: opened.dispute || null });
+  emitSafely(tenant.id, 'dispute.opened', { disputeId: opened.dispute.id, paymentId: payment.id });
+  json(res, 201, { dispute: opened.dispute });
+});
+
+route('POST', '/api/disputes/:id/resolve', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const dispute = disputeById(ctx.params.id);
+  if (!dispute || dispute.tenantId !== tenant.id) return json(res, 404, { error: 'dispute not found' });
+  const body = ctx.body || {};
+  const outcome = String(body.outcome || '').toUpperCase();
+  // Validate before sealing: an ALLOW receipt with a failing check would be an
+  // incoherent receipt, and the verifier would rightly call it tampered.
+  if (outcome !== 'UPHELD' && outcome !== 'REFUSED') {
+    return json(res, 400, { error: 'outcome must be UPHELD or REFUSED', code: 'DISPUTE_OUTCOME_INVALID' });
+  }
+  const receipt = buildReceipt({
+    subject: {
+      receiptId: newId('rcpt'),
+      paymentId: dispute.paymentId,
+      invoiceId: dispute.invoiceId,
+      amountPi: dispute.amountPi,
+      payee: tenant.wallet,
+      tenantId: tenant.id,
+      kind: 'dispute',
+      disputeId: dispute.id,
+      outcome,
+    },
+    steps: [
+      { kind: 'dispute_opened', at: dispute.openedAt, payload: { disputeId: dispute.id, reason: dispute.reason, openedBy: dispute.openedBy } },
+      { kind: 'dispute_resolution', at: new Date().toISOString(), payload: { outcome, note: String(body.note || '').slice(0, 300), by: ctx.session.username } },
+    ],
+    checks: [
+      { id: 'payment_paid', label: 'The disputed payment was settled', pass: true, detail: dispute.paymentId },
+      { id: 'single_open_dispute', label: 'One dispute per payment', pass: true, detail: dispute.id },
+      { id: 'resolution_recorded', label: 'Resolution names an outcome and who made it', pass: true, detail: outcome },
+    ],
+    verdict: VERDICT.ALLOW,
+    reason: `dispute resolved: ${outcome.toLowerCase()}`,
+    network: pi.network,
+    mode: pi.mode,
+    key: receiptKey(),
+  });
+  const resolved = resolveDispute({ dispute, outcome, note: body.note, actor: ctx.session.username, receiptId: receipt.receiptId });
+  if (!resolved.ok) return json(res, 409, { error: resolved.error, code: resolved.code });
+  storeReceipt(receipt, { kind: 'dispute', status: 'RESOLVED' });
+  emitSafely(tenant.id, 'dispute.resolved', { disputeId: dispute.id, outcome });
+  json(res, 200, { dispute, receipt });
+});
+
+/* webhooks */
+
+route('GET', '/api/webhooks', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  json(res, 200, {
+    tenant: publicTenant(tenant),
+    endpoints: endpointsFor(tenant.id).map(publicEndpoint),
+    deliveries: db()
+      .webhookDeliveries.filter((delivery) => delivery.tenantId === tenant.id)
+      .slice(0, 20)
+      .map(publicDelivery),
+    events: WEBHOOK_EVENTS,
+    secretConfigured: !!tenant.webhookSecret,
+    signing: 'sha256=hex HMAC over `${timestamp}.${body}` in x-coreguard-signature, timestamp in x-coreguard-timestamp',
+  });
+});
+
+route('POST', '/api/webhooks', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const body = ctx.body || {};
+  const added = addEndpoint({ tenant, url: body.url, events: body.events, sandbox: pi.mode === 'sandbox' });
+  if (!added.ok) return json(res, 400, { error: added.error, code: added.code });
+  // The secret is shown once, here, because a receiver needs it to verify.
+  json(res, 201, { endpoint: publicEndpoint(added.endpoint), secret: webhookSecret(tenant) });
+});
+
+route('POST', '/api/webhooks/:id/test', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const endpoint = endpointsFor(tenant.id).find((candidate) => candidate.id === ctx.params.id);
+  if (!endpoint) return json(res, 404, { error: 'webhook endpoint not found' });
+  const type = endpoint.events[0];
+  // Only this endpoint: testing one receiver must not ring every other one.
+  const delivered = emit({ tenant, type, data: { test: true, endpointId: endpoint.id }, endpointId: endpoint.id });
+  const attempted = await dispatchDue({ tenantId: tenant.id });
+  json(res, 200, { queued: delivered.length, attempted: attempted.length, deliveries: attempted.map(publicDelivery) });
+});
+
+/* exports and KPIs */
+
+function csvResponse(res, filename, text) {
+  res.writeHead(200, {
+    'content-type': 'text/csv; charset=utf-8',
+    'content-disposition': `attachment; filename="${filename}"`,
+    'cache-control': 'no-store',
+  });
+  res.end(text);
+}
+
+route('GET', '/api/exports/payments.csv', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  const payments = db().payments.filter((payment) => payment.tenantId === tenant.id);
+  const rows = payments.map((payment) => {
+    const refunded = refundsForTenant(tenant.id)
+      .filter((refund) => refund.paymentId === payment.id && refund.status === 'SETTLED')
+      .reduce((total, refund) => total + Number(refund.amountPi), 0);
+    return { ...payment, refundedPi: refunded.toFixed(2), netPi: (Number(payment.amountPi) - refunded).toFixed(2) };
+  });
+  csvResponse(res, `payments-${tenant.slug}.csv`, toCsv(PAYMENT_COLUMNS, rows));
+});
+
+route('GET', '/api/exports/refunds.csv', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  csvResponse(res, `refunds-${tenant.slug}.csv`, toCsv(REFUND_COLUMNS, refundsForTenant(tenant.id)));
+});
+
+route('GET', '/api/kpi', async (req, res, ctx) => {
+  const tenant = tenantGate(req, res, ctx);
+  if (!tenant) return;
+  json(res, 200, {
+    tenant: publicTenant(tenant),
+    kpi: tenantKpis({ tenantId: tenant.id, payments: db().payments.filter((payment) => payment.tenantId === tenant.id) }),
+    basis: 'this ledger only: receipts prove authorization and recorded settlement, never a bank transfer',
+  });
 });
 
 /* ------------------------------------------------------------------- static */

@@ -57,6 +57,23 @@ row exists because the code reads it.
 A short `PI_SESSION_SECRET`/`PI_RECEIPT_SECRET` or an unreadable issuer key
 **stops the process at boot**. The server never starts with a weakened secret.
 
+## Webhooks
+
+A tenant registers up to 10 endpoints with `POST /api/webhooks` and receives its
+signing secret once (it is never listed again). Every delivery is a POST with
+`x-coreguard-event`, `x-coreguard-delivery`, `x-coreguard-timestamp` and
+`x-coreguard-signature`, where the signature is hex HMAC-SHA256 of
+`${timestamp}.${body}` with the tenant secret. Receivers must verify the signature,
+reject timestamps outside their window (the server uses 300s), and treat delivery
+as at-least-once: the `x-coreguard-delivery` id is the dedupe key.
+
+Failed deliveries are retried up to 5 attempts with backoff (2s, 10s, 60s, 300s)
+and then marked `FAILED`; the attempt history is kept on the delivery. A webhook is
+a notification, not the transaction: payments and receipts are already stored when
+the delivery is queued, so a dead endpoint never loses money or evidence. In the
+sandbox lane endpoints may target loopback; a live deployment requires `https` and
+refuses private addresses.
+
 ## Audit trail
 
 Business events (tenant created, invoice created/retired, intent created, receipt
