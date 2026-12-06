@@ -1,0 +1,34 @@
+CoreGuard Verify
+Verifiable spending for robots and agents.
+
+WHAT WE BUILT
+A pre-authorization guard for machine payments. An operator signs a robot's
+budget (per-operation and daily ceilings, allowed destination, expiry, sensor
+binding). Every job gets a signed authorization before money moves and a
+signed completion proof after the work. Payment is released only when both
+verify, offline, on the robot.
+
+WHY IT MATTERS TO OM1 / FABRIC / ROBOPAY
+OM1 gives robots skills. FABRIC gives them identity and a marketplace. RoboPay
+verifies that a payment happened. The missing question is:
+  "Was this exact job authorized for this robot and this budget, and did the
+   measured outcome match?"
+We answer it with two receipts anyone can check without calling our server.
+
+WHAT IS PROVEN
+- 213 end-to-end checks, 34 guard tests, 27 x402 tests, 25 FABRIC
+  conformance tests (byte-identical with the official SDK), 71 PIAR/1 tests.
+- Ten releases, v0.1.0 to v0.9.0, CI green; no required runtime
+  dependencies (pg is optional, only for Postgres).
+- Open source (MIT), public from day one.
+
+WHAT WE ASK
+- A 2-4 week technical pilot on one OM1 mode and one paid action.
+- An integration slot in the OM1/FABRIC/RoboPay ecosystem.
+- Funding or incubation to grow the team, run a security review and bring Pi
+  settlement to production.
+
+CONTACT
+https://github.com/coreguard-global/CoreGuard-Verify
+
+VERIFIED != SAFE. PASS != SAFE. UNKNOWN != success.

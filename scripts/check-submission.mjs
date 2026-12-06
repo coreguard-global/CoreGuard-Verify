@@ -46,6 +46,11 @@ const copy = [
   readFileSync(join(ROOT, 'submissions/pi-app/README.md'), 'utf8'),
   readFileSync(join(ROOT, 'submissions/om1/README.md'), 'utf8'),
   readFileSync(join(ROOT, 'submissions/om1/coreguard_guard_modes.json5'), 'utf8'),
+  readFileSync(join(ROOT, 'submissions/openmind/PITCH.md'), 'utf8'),
+  readFileSync(join(ROOT, 'submissions/openmind/INTEGRATION.md'), 'utf8'),
+  readFileSync(join(ROOT, 'submissions/openmind/ONE-PAGER.txt'), 'utf8'),
+  readFileSync(join(ROOT, 'submissions/openmind/README.md'), 'utf8'),
+  readFileSync(join(ROOT, 'submissions/openmind/OUTREACH.md'), 'utf8'),
 ].join('\n');
 const forbidden = [
   /first app in/i,
@@ -62,6 +67,17 @@ const om1 = readFileSync(join(ROOT, 'submissions/om1/coreguard_guard_modes.json5
 ok('om1: the mode mounts the guard MCP server', om1.includes('coreguard-guard') && om1.includes('stdio'));
 ok('om1: the MCP server file exists', existsSync(join(ROOT, 'robot/packages/mcp/server.mjs')));
 ok('om1: the mode declares the required OM1 fields', ['display_name', 'description', 'system_prompt_base', 'hertz', 'agent_inputs', 'agent_actions'].every((field) => om1.includes(field)));
+
+const pitch = readFileSync(join(ROOT, 'submissions/openmind/PITCH.md'), 'utf8');
+const integration = readFileSync(join(ROOT, 'submissions/openmind/INTEGRATION.md'), 'utf8');
+ok('openmind: the pitch names the three partners', ['OM1', 'FABRIC', 'RoboPay'].every((name) => pitch.includes(name)));
+ok('openmind: the ask is explicit and tiered', /Technical pilot/i.test(pitch) && /Funding/i.test(pitch));
+ok('openmind: no revenue is claimed', /No revenue is claimed today/i.test(pitch));
+ok('openmind: integration lists what we need from each side', (integration.match(/\*\*What we need\*\*/g) || []).length === 3);
+
+const outreach = readFileSync(join(ROOT, 'submissions/openmind/OUTREACH.md'), 'utf8');
+ok('openmind: outreach has a template per audience', ['## 1.', '## 2.', '## 3.'].every((marker) => outreach.includes(marker)));
+ok('openmind: outreach invents no email address', !/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(outreach));
 
 console.log(`\n${pass} checks passed, ${failures.length} failed`);
 if (failures.length) {

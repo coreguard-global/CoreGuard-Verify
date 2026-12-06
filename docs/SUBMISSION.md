@@ -46,5 +46,5 @@ Portal credentials. The repository side is already prepared and checked by
 ## Verify the package
 
 ```bash
-npm run check:submission   # 23 checks over the listing and OM1 mode
+npm run check:submission   # 29 checks over the listing, OM1 mode and OpenMind pack
 ```

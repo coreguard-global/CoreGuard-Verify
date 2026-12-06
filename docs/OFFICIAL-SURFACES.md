@@ -40,7 +40,7 @@ Status legend:
 | OM1 runtime | OpenMind OM1 | **EXTERNAL** — the register-tool adapter and the MCP stdio server are built and tested; no OM1 runtime or robot is available here | `robot/packages/adapters/om1.js`, `robot/packages/mcp/server.mjs` |
 | OM1 mode package | OpenMind OM1 docs (`new_mode.md`, MCP integration) | **BUILT** — a mode JSON5 that mounts the guard MCP server over stdio; the submission package is validated by `npm run check:submission` | `submissions/om1/` |
 | RoboPay tunnel | `fabricfoundation/RoboPay` (Go) | **EXTERNAL** — the tunnel runs beside ROS2 and Isaac Sim on robot hardware. Its model (payment → verified action → robot controller owns safety) is what the guard's pre-authorization complements | `robot/docs/FABRIC-INTEGRATION.md` |
-| Partnership / investment | OpenMind, Fabric, Pi Ventures | **NONE CLAIMED** — no partnership, endorsement or funding exists or is claimed | `robot/docs/FABRIC-INTEGRATION.md` |
+| Partnership / investment | OpenMind, Fabric, Pi Ventures | **NONE CLAIMED** — no partnership, endorsement or funding exists or is claimed. The proposal pack (pitch, integration proposal, one-pager, outreach templates) is prepared and validated, not sent | `submissions/openmind/`, `robot/docs/FABRIC-INTEGRATION.md` |
 
 ## x402
 
