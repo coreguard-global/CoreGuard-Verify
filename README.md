@@ -127,10 +127,12 @@ in `docs/OPERATIONS.md`.
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 233 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 252 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
 npm run verify:p3p4                              # mandates, refunds, disputes, webhooks, CSV, KPIs
+npm run check:p5                                 # i18n coverage, RTL, accessibility and the page budget
+npm run smoke                                    # the seven pages over HTTP, English by default
 curl -s localhost:3000/api/receipts | head -c 200
 curl -s localhost:3000/api/receipts/rcpt_xxx | node scripts/verify-receipt.mjs   # standalone
 ```
@@ -144,7 +146,25 @@ seal against `GET /api/issuer-key`, so a receipt can be checked without trusting
 entirely on the sandbox transport: no `PI_API_KEY`, no Pi Platform calls, no outbound network. It
 starts the server, asserts `mode=sandbox`, runs `npm run verify`, then checks the newest sealed
 receipt with `scripts/verify-receipt.mjs` and a tampered copy of it that must be rejected. Any
-failing check exits non-zero and fails the build.
+failing check exits non-zero and fails the build. A separate `p5` job runs `npm run check:p5` and
+`npm run smoke`.
+
+### Language, direction and weight
+
+The seven public pages are written in English and stay English: `<html lang="en">` is in the file,
+`?lang=ar` still serves the English document, and the switch is applied in the browser by
+`public/js/i18n.js`. Arabic lives in one dictionary keyed by the English string, so a missing key
+degrades to English instead of breaking the page; blocks that mix prose with `<code>` opt in through
+`data-i18n-html`. Choosing a language stores `cg_lang` and reloads, and `?lang=` wins over the stored
+value. The same file sets `dir="rtl"` for Arabic, keeps identifiers and receipts LTR, and exposes the
+switch as two buttons with `aria-pressed`.
+
+Accessibility is asserted, not assumed: every page has one `h1`, a `<main id="main">` landmark, a
+skip link, labelled fields, `alt` text and `rel="noopener"` on external links, and the stylesheet
+honours `prefers-reduced-motion` with a visible `:focus-visible` ring. `scripts/check-p5.mjs` reads
+the shipped files (translation coverage per page and overall, dictionary quality, RTL rules, a11y
+rules, per-page weight budget) and `scripts/smoke.mjs` asks the running server for the same pages, so
+a page that gains an untranslated sentence or 20 KB fails CI.
 
 ## Boundaries — read these before quoting anything
 
@@ -366,7 +386,7 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            storage.mjs (JSON/SQLite + lease) · kms.mjs (key providers) · paths.mjs ·
            lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (233 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+scripts/   verify-all.mjs (252 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
 supabase/  dashboard read model migration with row-level security

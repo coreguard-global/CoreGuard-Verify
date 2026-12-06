@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/coreguard.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav-in">
@@ -25,7 +26,7 @@
   </div>
 </header>
 
-<main class="page">
+<main id="main" class="page">
   <div class="wrap">
     <div class="page-hd">
       <span class="eyebrow"><span class="dot"></span>Attack lab · sandbox lane</span>
@@ -56,7 +57,7 @@
           <div id="result-receipt"><p class="small muted">No receipt yet.</p></div>
         </div>
 
-        <div class="note">
+        <div class="note" data-i18n-html="attack.note">
           <strong>Read this honestly.</strong> These attacks run against the sandbox lane with injected faults. They prove the
           policy and receipt logic, not a live mainnet incident. Every result states which lane it came from.
         </div>
@@ -75,5 +76,6 @@
 </footer>
 
 <script type="module" src="/js/attack.js"></script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

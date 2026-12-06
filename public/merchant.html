@@ -11,6 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav-in">
@@ -26,7 +27,7 @@
   </div>
 </header>
 
-<main class="page">
+<main id="main" class="page">
   <div class="wrap">
     <div class="page-hd">
       <span class="eyebrow"><span class="dot"></span>Merchant · <span data-mode-chip class="mode-chip" style="margin-left:4px">—</span></span>
@@ -84,7 +85,7 @@
           <p class="tiny dim mt-8" id="badge-note"></p>
           <div class="field mt-14">
             <label>Copy this into any Pi app storefront</label>
-            <textarea id="badge-snippet" readonly rows="4" style="min-height:auto"></textarea>
+            <label class="visually-hidden" for="badge-snippet">Badge embed snippet</label><textarea id="badge-snippet" readonly rows="4" style="min-height:auto"></textarea>
           </div>
           <button class="btn btn-ghost btn-sm mt-8" id="btn-copy-badge">Copy snippet</button>
         </div>
@@ -94,7 +95,7 @@
           <div class="stack-sm tiny" id="event-list"><span class="dim">loading…</span></div>
         </div>
 
-        <div class="note">
+        <div class="note" data-i18n-html="merchant.refuse">
           <strong>Why refuse instead of refund?</strong> A refused attempt costs a support ticket. A refund costs trust, float and time.
           Refusal happens before the wallet opens, so no funds ever move.
         </div>
@@ -115,5 +116,6 @@
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
 <script src="/js/pi-sdk.js"></script>
 <script type="module" src="/js/merchant.js"></script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

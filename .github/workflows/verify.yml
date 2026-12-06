@@ -248,3 +248,23 @@ jobs:
 
       - name: Submission packages
         run: npm run check:submission
+
+  # P5: the seven public pages keep English as their default, carry Arabic, keep
+  # the accessibility hooks and stay inside the weight budget. No browser needed:
+  # the static gate reads the shipped files, the smoke test asks the server for
+  # them. A page that regresses fails here.
+  p5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: i18n coverage, accessibility and the page budget
+        run: npm run check:p5
+
+      - name: Smoke the seven pages over HTTP
+        run: npm run smoke

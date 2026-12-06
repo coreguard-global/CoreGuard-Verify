@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/coreguard.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav-in">
@@ -25,7 +26,7 @@
   </div>
 </header>
 
-<main class="page">
+<main id="main" class="page">
   <div class="wrap">
     <div class="page-hd">
       <span class="eyebrow"><span class="dot"></span>Receipt verifier · no account needed</span>
@@ -33,7 +34,7 @@
       <p>Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant's word is taken into account.</p>
     </div>
 
-    <div class="split">
+    <div class="split split-single">
       <div class="stack">
         <section class="card">
           <div class="card-hd"><h3>By receipt id</h3><span class="tiny dim mono">uid is not required</span></div>
@@ -56,13 +57,12 @@
         </section>
       </div>
 
-      <aside class="sidebar">
-        <div class="card" id="verify-panel">
-          <div class="card-hd"><h3>Verification</h3><span class="tiny dim mono" id="verify-state">idle</span></div>
-          <div id="verify-body"><p class="small muted">Nothing verified yet.</p></div>
-        </div>
-      </aside>
     </div>
+
+    <section class="card mt-22" id="verify-panel" aria-labelledby="verify-panel-title">
+      <div class="card-hd"><h3 id="verify-panel-title">Verification</h3><span class="tiny dim mono" id="verify-state">idle</span></div>
+      <div id="verify-body"><p class="small muted">Nothing verified yet.</p></div>
+    </section>
   </div>
 </main>
 
@@ -76,5 +76,6 @@
 </footer>
 
 <script type="module" src="/js/verify.js"></script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

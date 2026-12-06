@@ -1,5 +1,7 @@
 /* Shared browser helpers — no framework, no build step. */
 
+import { tf } from './i18n.js';
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -41,12 +43,12 @@ export function timeAgo(iso) {
   const diff = Date.now() - new Date(iso).getTime();
   if (!Number.isFinite(diff)) return '';
   const s = Math.round(diff / 1000);
-  if (s < 60) return `${Math.max(s, 0)}s ago`;
+  if (s < 60) return tf('{n}s ago', { n: Math.max(s, 0) });
   const m = Math.round(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return tf('{n}m ago', { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
+  if (h < 24) return tf('{n}h ago', { n: h });
+  return tf('{n}d ago', { n: Math.round(h / 24) });
 }
 
 export function pill(verdict) {
@@ -154,7 +156,11 @@ export function markActiveNav() {
   const here = location.pathname === '/' ? '/' : location.pathname.replace(/\/$/, '');
   document.querySelectorAll('.nav-links a').forEach((a) => {
     const href = a.getAttribute('href');
-    if (href === here || (href !== '/' && here.startsWith(href))) a.classList.add('active');
+    if (href === here || (href !== '/' && here.startsWith(href))) {
+      a.classList.add('active');
+      // Screen readers get the same information as the orange highlight.
+      a.setAttribute('aria-current', 'page');
+    }
   });
 }
 

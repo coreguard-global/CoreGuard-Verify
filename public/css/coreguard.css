@@ -543,7 +543,24 @@ pre.code .s { color: var(--allow); }
 
 .split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: start; }
 .split-attack { grid-template-columns: 0.85fr 1.15fr; }
+.split-single { grid-template-columns: 1fr; }
 .sidebar { position: sticky; top: 84px; }
+
+/* Two proofs, side by side: what happened (evidence) and what was authorized
+   before the wallet opened (PIAR/1). They stack as soon as a column would be
+   too narrow to read, including the 320px layout. */
+.proof-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+.proof-col { min-width: 0; }
+.proof-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.proof-hd h4 { font-size: 13px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.proof-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 14px; }
+.proof-facts dt { color: var(--muted); font-size: 12px; }
+.proof-facts dd { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.link-line { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 10px; font-size: 12.5px; }
+.link-line strong { font-weight: 600; }
+@media (max-width: 900px) {
+  .proof-pair { grid-template-columns: 1fr; }
+}
 
 .mode-chip {
   display: inline-flex;
@@ -676,4 +693,124 @@ pre.code .s { color: var(--allow); }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+/* ------------------------------------------------ accessibility + i18n (P5)
+   English is the default and the HTML is English; everything below only touches
+   the page when the reader switches language or uses a keyboard. */
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--ice);
+  color: #0b0f14;
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.skip-link:focus { top: 12px; }
+
+/* Keyboard focus must be visible on every control, without changing mouse clicks. */
+:focus-visible {
+  outline: 2px solid var(--orange-hi);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--orange-hi);
+  outline-offset: 2px;
+}
+
+/* Respect the reader's motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: 10px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(245, 247, 250, 0.03);
+}
+.lang-btn {
+  min-width: 44px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lang-btn[aria-pressed="true"] {
+  background: rgba(255, 138, 0, 0.14);
+  color: var(--ice);
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 0, 0.32);
+}
+.lang-btn:hover { color: var(--ice); }
+@media (max-width: 720px) {
+  .lang-switch { margin-inline-start: 0; order: 3; }
+  .lang-btn { min-width: 44px; min-height: 36px; }
+}
+
+/* Arabic: a font that actually has the glyphs, no letter-spacing on a cursive
+   script, and the few places where the layout is pinned to a physical side. */
+html[dir="rtl"] body {
+  font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+html[dir="rtl"] * { letter-spacing: normal !important; }
+html[dir="rtl"] .mono,
+html[dir="rtl"] code,
+html[dir="rtl"] pre,
+html[dir="rtl"] .receipt,
+html[dir="rtl"] .code {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+html[dir="rtl"] .nav-links { margin-left: 0; margin-right: auto; }
+html[dir="rtl"] .tl-item::before { left: auto; right: 12px; }
+html[dir="rtl"] .check-row .detail { text-align: left; }
+html[dir="rtl"] .checks .detail,
+html[dir="rtl"] .table th,
+html[dir="rtl"] .table td { text-align: right; }
+html[dir="rtl"] .table-ledger td:nth-child(3),
+html[dir="rtl"] .table-ledger td:nth-child(6) { text-align: left; }
+html[dir="rtl"] .hero-actions,
+html[dir="rtl"] .hero-note,
+html[dir="rtl"] .page-hd p,
+html[dir="rtl"] .statement { text-align: right; }
+html[dir="rtl"] .invoice,
+html[dir="rtl"] .flex,
+html[dir="rtl"] .flex-between,
+html[dir="rtl"] .card-hd,
+
+/* Visually hidden but still announced by a screen reader. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

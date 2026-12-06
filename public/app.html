@@ -11,6 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav-in">
@@ -26,7 +27,7 @@
   </div>
 </header>
 
-<main class="page">
+<main id="main" class="page">
   <div class="wrap">
     <div class="page-hd">
       <span class="eyebrow"><span class="dot"></span>Pioneer · <span data-mode-chip class="mode-chip" style="margin-left:4px">—</span></span>
@@ -42,7 +43,7 @@
             <h3>1 · Identity</h3>
             <span class="pill pill-neutral" id="auth-pill">not signed in</span>
           </div>
-          <p class="small muted" id="auth-copy">The server decides who you are. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.</p>
+          <p class="small muted" id="auth-copy" data-i18n-html="pay.identity">The server decides who you are. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.</p>
           <div class="flex flex-wrap mt-14">
             <button class="btn btn-primary" id="btn-signin">Sign in with Pi</button>
             <button class="btn btn-ghost btn-sm hidden" id="btn-signout">Sign out</button>
@@ -77,7 +78,7 @@
           </div>
           <div class="hidden mt-14" id="replay-block">
             <button class="btn btn-ghost btn-sm" id="btn-replay">Replay the same callback</button>
-            <p class="tiny dim mt-8" id="replay-note">Sandbox: re-sends the same <code>paymentId</code> to prove a retry cannot charge or refuse twice.</p>
+            <p class="tiny dim mt-8" id="replay-note" data-i18n-html="pay.replay">Sandbox: re-sends the same <code>paymentId</code> to prove a retry cannot charge or refuse twice.</p>
           </div>
         </section>
       </div>
@@ -91,7 +92,7 @@
           <div class="card-hd"><h3>Evidence receipt</h3><a class="tiny" href="/verify.html">verifier →</a></div>
           <div id="receipt-body"><p class="small muted">No receipt yet.</p></div>
         </div>
-        <div class="note">
+        <div class="note" data-i18n-html="pay.sandbox">
           <strong>Sandbox notice.</strong> When no Pi credentials are configured, the app uses a deterministic local ledger and says so.
           No real Pi moves and nothing here is a mainnet claim.
         </div>
@@ -112,5 +113,6 @@
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
 <script src="/js/pi-sdk.js"></script>
 <script type="module" src="/js/pay.js"></script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

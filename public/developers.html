@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/coreguard.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav-in">
@@ -25,12 +26,12 @@
   </div>
 </header>
 
-<main class="page">
+<main id="main" class="page">
   <div class="wrap">
     <div class="page-hd">
       <span class="eyebrow"><span class="dot"></span>Integration kit · <span data-mode-chip class="mode-chip" style="margin-left:4px">—</span></span>
       <h1>Add verified payments in three lines.</h1>
-      <p>You already have a Pi payment flow: <code>onReadyForServerApproval</code> hits your server, then <code>onReadyForServerCompletion</code> does. CoreGuard replaces the body of those two handlers. Nothing else in your app changes.</p>
+      <p data-i18n-html="developers.intro">You already have a Pi payment flow: <code>onReadyForServerApproval</code> hits your server, then <code>onReadyForServerCompletion</code> does. CoreGuard replaces the body of those two handlers. Nothing else in your app changes.</p>
     </div>
 
     <div class="split">
@@ -65,7 +66,7 @@ app.post(<span class="s">'/api/payments/complete'</span>, <span class="k">async<
     res.status(<span class="k">402</span>).json({ verdict: e.verdict, reason: e.reason }); <span class="c">// never mark paid</span>
   }
 });</pre>
-          <p class="small muted mt-14">Both helpers throw on <strong>BLOCK</strong> and on <strong>UNKNOWN</strong>. An app that forgets to handle the throw cannot accidentally settle.</p>
+          <p class="small muted mt-14" data-i18n-html="developers.failclosed">Both helpers throw on <strong>BLOCK</strong> and on <strong>UNKNOWN</strong>. An app that forgets to handle the throw cannot accidentally settle.</p>
         </section>
 
         <section class="card" id="api">
@@ -74,15 +75,15 @@ app.post(<span class="s">'/api/payments/complete'</span>, <span class="k">async<
             <table class="matrix table-api">
               <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
               <tbody>
-                <tr><td class="mono">POST</td><td class="mono">/api/session</td><td>Exchange a Pi access token for a verified session (server calls <code>GET /v2/me</code>)</td></tr>
+                <tr><td class="mono">POST</td><td class="mono">/api/session</td><td data-i18n-html="developers.session">Exchange a Pi access token for a verified session (server calls <code>GET /v2/me</code>)</td></tr>
                 <tr><td class="mono">GET</td><td class="mono">/api/invoices</td><td>Published price book</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/invoices</td><td>Publish an invoice (label + amount) — store owner only</td></tr>
                 <tr><td class="mono">GET</td><td class="mono">/api/merchant</td><td>Who owns the store (handle only), whether this session is that owner, and the ownership policy</td></tr>
                 <tr><td class="mono">GET</td><td class="mono">/api/merchant/summary</td><td>Payment ledger and totals — store owner only (401 anonymous, 403 another Pioneer)</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/merchant/claim</td><td>Sandbox demo only: claim an unowned store once. A live deployment configures its owner with <code>PI_MERCHANT_UID</code> and refuses claims</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/intents</td><td>Create an authorization intent: amount, payee, nonce, expiry</td></tr>
-                <tr><td class="mono">POST</td><td class="mono">/api/payments/authorize</td><td>Policy decision, then <code>/v2/payments/:id/approve</code> if ALLOW</td></tr>
-                <tr><td class="mono">POST</td><td class="mono">/api/payments/complete</td><td>Re-read the payment, compare to intent, then <code>/v2/payments/:id/complete</code></td></tr>
+                <tr><td class="mono">POST</td><td class="mono">/api/payments/authorize</td><td data-i18n-html="developers.authorize">Policy decision, then <code>/v2/payments/:id/approve</code> if ALLOW</td></tr>
+                <tr><td class="mono">POST</td><td class="mono">/api/payments/complete</td><td data-i18n-html="developers.complete">Re-read the payment, compare to intent, then <code>/v2/payments/:id/complete</code></td></tr>
                 <tr><td class="mono">GET</td><td class="mono">/api/receipts/:id</td><td>Fetch a sealed receipt</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/verify/receipt</td><td>Stateless verification of any receipt</td></tr>
                 <tr><td class="mono">POST</td><td class="mono">/api/payments/resume</td><td>Finish a payment Pi interrupted; idempotent, and UNKNOWN when it cannot be tied to an intent</td></tr>
@@ -197,5 +198,6 @@ app.post(<span class="s">'/api/payments/complete'</span>, <span class="k">async<
     }
   }
 </script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

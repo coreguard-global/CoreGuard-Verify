@@ -34,7 +34,10 @@
     "conformance:fabric": "npm --prefix fabric run conformance",
     "demo:piar1": "npm --prefix piar1 run demo",
     "claims:piar1": "npm --prefix piar1 run claims",
-    "serve:piar1": "npm --prefix piar1 run verify:serve"
+    "serve:piar1": "npm --prefix piar1 run verify:serve",
+    "bench:audit": "node scripts/bench-audit.mjs",
+    "check:p5": "node scripts/check-p5.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "license": "MIT"
 }

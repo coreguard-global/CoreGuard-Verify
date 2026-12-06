@@ -1,5 +1,6 @@
 /* Merchant hub: public price book, owner-only ledger, badge snippet. */
 
+import { tf } from './i18n.js';
 import { $, api, bootChrome, markActiveNav, pill, toast, copyText, fmtPi, shortId, timeAgo, esc } from './common.js';
 
 markActiveNav();
@@ -269,12 +270,12 @@ const badgeNote = document.getElementById('badge-note');
 const badgeWording = (state, payments) => {
   if (state === 'verified') {
     const n = Number(payments);
-    if (n === 1) return `Rendered from 1 settled receipt on ${BADGE_INVOICE}.`;
-    if (n > 1) return `Rendered from ${n} settled receipts on ${BADGE_INVOICE}.`;
-    return `Rendered from settled receipts on ${BADGE_INVOICE}.`;
+    if (n === 1) return tf('Rendered from 1 settled receipt on {invoice}.', { invoice: BADGE_INVOICE });
+    if (n > 1) return tf('Rendered from {n} settled receipts on {invoice}.', { n, invoice: BADGE_INVOICE });
+    return tf('Rendered from settled receipts on {invoice}.', { invoice: BADGE_INVOICE });
   }
   if (state === 'unverified') {
-    return `Withheld: no settled receipt exists yet for ${BADGE_INVOICE}, so the badge renders nothing. Pay that invoice from Pay & Verify to turn it on.`;
+    return tf('Withheld: no settled receipt exists yet for {invoice}, so the badge renders nothing. Pay that invoice from Pay & Verify to turn it on.', { invoice: BADGE_INVOICE });
   }
   if (state === 'unavailable') {
     return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this server.';

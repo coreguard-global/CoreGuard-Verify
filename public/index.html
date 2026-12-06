@@ -11,6 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav-in">
@@ -26,13 +27,13 @@
   </div>
 </header>
 
-<main>
+<main id="main">
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
         <span class="eyebrow"><span class="dot"></span>Pi Network <span data-mode-chip class="mode-chip" style="margin-left:8px">—</span></span>
-        <h1 class="display">Every Pi payment,<br><span class="accent">with a receipt that<br>proves itself.</span></h1>
-        <p class="lede">
+        <h1 class="display" data-i18n-html="home.hero.title">Every Pi payment,<br><span class="accent">with a receipt that<br>proves itself.</span></h1>
+        <p class="lede" data-i18n-html="home.lede">
           CoreGuard Verify sits between a Pioneer and a merchant's wallet. The server approves the payment against a published price
           list, the chain settles it, and the whole sequence is sealed into an <strong>evidence receipt</strong> — one anyone can
           re-verify without trusting us.
@@ -145,7 +146,7 @@
 
   <section class="section">
     <div class="wrap wrap-narrow">
-      <div class="statement">
+      <div class="statement" data-i18n-html="home.statement">
         <strong>What this is not.</strong> Not a mainnet product. Not revenue, not customers, not a partnership. The Pi app is registered
         on testnet; mainnet requires Pi Core Team approval for the incoming multisig wallet. Until that exists, every claim on this site
         is limited to a working testnet flow and reproducible evidence.
@@ -200,5 +201,6 @@
     }
   } catch {}
 </script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

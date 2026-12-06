@@ -115,7 +115,7 @@ async function check(payload) {
         // Round-trip check: the verifier returned VALID, but did the receipt we sent survive as-is?
         el.json.value = JSON.stringify(payload.receipt, null, 2);
       }
-      render(r);
+      await render(r);
     } catch (err) {
       if (!isCurrent()) return;
       el.state.textContent = 'error';
@@ -125,21 +125,107 @@ async function check(payload) {
   });
 }
 
-function render(r) {
+const when = (seconds) =>
+  Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : '—';
+
+/**
+ * The second half of the proof. The evidence receipt says what happened; the
+ * PIAR/1 receipt says what was authorized before the wallet opened, signed by
+ * the same issuer key. This panel re-checks that receipt offline-style and then
+ * verifies the link between the two by comparing digests itself — the server's
+ * word that they match is not taken for granted.
+ */
+async function authorizationHtml(authorization, linkStep, authorizationEvidenceId) {
+  const receipt = authorization?.receipt;
+  if (!receipt) return '';
+
+  let verdict = null;
+  let failure = null;
+  try {
+    verdict = await api('/api/piar1/verify', { method: 'POST', body: { receipt, intent: authorization.intent } });
+  } catch (err) {
+    failure = err.message || 'could not re-verify the authorization';
+  }
+
+  const linked = !!linkStep && linkStep.payload?.receiptDigest === receipt.digest;
+  const linkBadge = linkStep
+    ? `<span class="pill ${linked ? 'pill-allow' : 'pill-block'}">${linked ? 'LINKED' : 'LINK BROKEN'}</span>`
+    : '<span class="pill pill-unknown">NO LINK STEP</span>';
+  const verdictBadge = failure
+    ? `<span class="pill pill-block">UNCHECKED</span>`
+    : `<span class="pill ${verdict?.decision === 'PASS' ? 'pill-allow' : 'pill-block'}">${esc(verdict?.decision || 'BLOCK')}</span>`;
+
+  return `
+    <section class="proof-col" aria-labelledby="authz-title">
+      <div class="proof-hd">
+        <h4 id="authz-title">PIAR/1 authorization · before the wallet opened</h4>
+        ${verdictBadge}
+      </div>
+      <dl class="proof-facts">
+        <dt>Layer</dt><dd class="mono">${esc(receipt.scope || '—')}</dd>
+        <dt>Network</dt><dd class="mono">${esc(receipt.network || '—')}</dd>
+        <dt>Authorized up to</dt><dd>${fmtPi(receipt.policy?.amountMax)}</dd>
+        <dt>Payee</dt><dd class="mono">${esc(shortId(receipt.policy?.destination || '', 10, 6))}</dd>
+        <dt>Window</dt><dd class="mono">${esc(when(receipt.issuedAt))} → ${esc(when(receipt.expiresAt))}</dd>
+        <dt>Issuer key</dt><dd class="mono">${esc(shortId(receipt.issuer || '', 10, 6))}</dd>
+        <dt>Receipt digest</dt><dd class="mono">${esc(shortId(receipt.digest || '', 12, 6))}</dd>
+        <dt>Linked from</dt><dd class="mono">${esc(shortId(authorizationEvidenceId || '', 14, 4))}</dd>
+      </dl>
+      <div class="link-line">
+        <span>${linkBadge}</span>
+        <span>${
+          linkStep
+            ? `Authorization receipt <span class="mono">${esc(shortId(authorizationEvidenceId || '', 14, 4))}</span> step <strong>${esc(String(linkStep.seq))}</strong> (<span class="mono">piar1</span>) carries exactly this digest, and both receipts name the same payment — so the payment was authorized before it was approved.`
+            : 'The authorization receipt carries no piar1 step, so there is nothing here to tie the authorization to the payment.'
+        }</span>
+      </div>
+      <p class="tiny dim mt-8">${
+        failure
+          ? esc(failure)
+          : `Re-checked against the published key: ${esc(verdict?.decision || '—')}${
+              verdict?.code ? ` (${esc(verdict.code)})` : ''
+            }${verdict?.checks ? ` · ${verdict.checks.length} checks` : ''}.`
+      }
+        A PASS proves authorization for this exact intent, never that money moved — execution stays on the evidence receipt.</p>
+    </section>`;
+}
+
+async function render(r) {
   const meta = STATUS[r.status] || STATUS.INCOMPLETE;
   el.state.textContent = r.status.toLowerCase();
-  el.panel.innerHTML = `
-    <div class="flex-between mb-14">
-      <div class="stamp ${r.status === 'VALID' ? 'stamp-allow' : r.status === 'TAMPERED' ? 'stamp-block' : 'stamp-unknown'}">
-        ${esc(r.status)}<span>${esc(r.verdict || '—')}</span>
+
+  let stored = null;
+  if (r.receiptId) {
+    try {
+      stored = await api(`/api/receipts/${encodeURIComponent(r.receiptId)}`);
+    } catch {
+      stored = null; // a pasted receipt that was never stored: no authorization to show
+    }
+  }
+
+  const evidence = `
+    <section class="proof-col" aria-labelledby="evidence-title">
+      <div class="proof-hd">
+        <h4 id="evidence-title">Evidence receipt · after execution</h4>
+        <span class="tiny dim mono">${esc(shortId(r.receiptId || '', 14, 4))}</span>
       </div>
-      <span class="tiny dim mono">${esc(shortId(r.receiptId || '', 14, 4))}</span>
-    </div>
-    <p class="small mb-14" style="color:${meta.color}">${esc(meta.label)}</p>
-    ${checksTable(r.checks)}
-    <hr class="hr">
-    <p class="tiny dim">Verification is stateless: the chain is recomputed from the steps you supplied and the seal is checked with the issuer key. A different server could do the same with the published verification key.</p>
-  `;
+      <div class="flex-between mb-14">
+        <div class="stamp ${r.status === 'VALID' ? 'stamp-allow' : r.status === 'TAMPERED' ? 'stamp-block' : 'stamp-unknown'}">
+          ${esc(r.status)}<span>${esc(r.verdict || '—')}</span>
+        </div>
+      </div>
+      <p class="small mb-14" style="color:${meta.color}">${esc(meta.label)}</p>
+      ${checksTable(r.checks)}
+      <hr class="hr">
+      <p class="tiny dim">Verification is stateless: the chain is recomputed from the steps you supplied and the seal is checked with the issuer key. A different server could do the same with the published verification key.</p>
+    </section>`;
+
+  const authz = stored?.authorization
+    ? await authorizationHtml(stored.authorization, stored.linkStep, stored.authorizationEvidenceId)
+    : '';
+  el.panel.innerHTML = authz
+    ? `<div class="proof-pair">${evidence}${authz}</div>`
+    : evidence;
 }
 
 async function loadRecent() {

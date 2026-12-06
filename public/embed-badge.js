@@ -1,7 +1,11 @@
 /* CoreGuard verification badge — embeddable, fail-closed.
  *
  * <div id="cg-badge"></div>
- * <script src="https://your-host/embed-badge.js" data-invoice="inv_checkout_50" data-target="cg-badge"></script>
+ * <script src="https://your-host/embed-badge.js" data-invoice="inv_checkout_50" data-target="cg-badge" data-tenant="default"></script>
+ *
+ * data-tenant names the merchant whose invoice this is; leave it off for the
+ * default store. The badge endpoint is tenant-scoped, so an embed that names the
+ * wrong tenant gets nothing rather than another merchant's numbers.
  *
  * The badge is rendered from settled (PAID) receipts only. If the store has no
  * proven payment, or the verification call fails, nothing is rendered. A badge
@@ -12,12 +16,13 @@
   if (!script) return;
   var invoiceId = script.dataset.invoice || '';
   var targetId = script.dataset.target || 'cg-badge';
+  var tenant = script.dataset.tenant || '';
   var origin = new URL(script.src, location.href).origin;
 
   function mount() {
     var host = document.getElementById(targetId);
     if (!host) return;
-    fetch(origin + '/api/badge/' + encodeURIComponent(invoiceId), { credentials: 'omit' })
+    fetch(origin + '/api/badge/' + encodeURIComponent(invoiceId) + (tenant ? '?tenant=' + encodeURIComponent(tenant) : ''), { credentials: 'omit' })
       .then(function (r) {
         if (!r.ok) throw new Error('badge unavailable');
         return r.json();
