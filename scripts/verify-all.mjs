@@ -78,6 +78,15 @@ async function signIn(handle, base = BASE) {
 /* A throwaway store for the operator-only ownership scenario. It gets its own
    ledger file (PI_DATA_DIR) and port, so the real store and the running server
    are untouched. PI_API_KEY is cleared to keep the lane sandboxed. */
+// fetch() refuses a few well-known "bad ports" (WHATWG bad-port list), and
+// 5060/5061 (SIP) can fall inside our pid-derived ranges. Skip them.
+const BLOCKED_PORTS = new Set([5060, 5061]);
+function safePort(port) {
+  let candidate = port;
+  while (BLOCKED_PORTS.has(candidate)) candidate += 1;
+  return candidate;
+}
+
 function startServer(port, env) {
   const child = spawn(process.execPath, [join(ROOT, 'server/index.mjs')], {
     env: { ...process.env, PI_API_KEY: '', PI_MERCHANT_UID: '', PI_DATA_DIR: '', PORT: String(port), HOST: '127.0.0.1', ...env },
@@ -194,7 +203,7 @@ const main = async () => {
   ok('the owner reads the ledger', ownerSummary.status === 200 && !!ownerSummary.json?.totals, `got ${ownerSummary.status}`);
 
   section('Sandbox demo claim still works');
-  const opPort = 3100 + (process.pid % 400);
+  const opPort = safePort(3100 + (process.pid % 400));
   const opBase = `http://127.0.0.1:${opPort}`;
   const demoDir = mkdtempSync(join(tmpdir(), 'cg-demo-'));
   let demoChild = null;
@@ -336,7 +345,7 @@ const main = async () => {
   // A separate store with tight budgets proves the limiter without touching this
   // server's counters. A refused call must answer 429 and write nothing.
   const rlDir = mkdtempSync(join(tmpdir(), 'cg-rate-'));
-  const rlPort = 3200 + (process.pid % 400);
+  const rlPort = safePort(3200 + (process.pid % 400));
   const rlBase = `http://127.0.0.1:${rlPort}`;
   let rlChild = null;
   try {
@@ -665,7 +674,7 @@ const main = async () => {
 
   section('Evidence is append-only');
   const evDir = mkdtempSync(join(tmpdir(), 'cg-evidence-'));
-  const evPort = 3300 + (process.pid % 400);
+  const evPort = safePort(3300 + (process.pid % 400));
   const evBase = `http://127.0.0.1:${evPort}`;
   let evChild = null;
   try {
@@ -746,7 +755,7 @@ const main = async () => {
 
   section('Proxy trust');
   const pxDir = mkdtempSync(join(tmpdir(), 'cg-proxy-'));
-  const pxPort = 3400 + (process.pid % 400);
+  const pxPort = safePort(3400 + (process.pid % 400));
   const pxBase = `http://127.0.0.1:${pxPort}`;
   const pxLimits = JSON.stringify({ read: { ip: 3, session: 0 } });
   let pxChild = null;
@@ -789,7 +798,7 @@ const main = async () => {
 
   section('Single writer lock');
   const lockDir = mkdtempSync(join(tmpdir(), 'cg-lock-'));
-  const lockPort = 3500 + (process.pid % 400);
+  const lockPort = safePort(3500 + (process.pid % 400));
   const lockBase = `http://127.0.0.1:${lockPort}`;
   let lockChild = null;
   try {
@@ -822,7 +831,7 @@ const main = async () => {
 
   section('Secrets come from the environment');
   const secDir = mkdtempSync(join(tmpdir(), 'cg-secrets-'));
-  const secPort = 3600 + (process.pid % 400);
+  const secPort = safePort(3600 + (process.pid % 400));
   const secBase = `http://127.0.0.1:${secPort}`;
   let secChild = null;
   try {
@@ -853,7 +862,7 @@ const main = async () => {
 
   section('PIAR/1 bridge');
   const piDir = mkdtempSync(join(tmpdir(), 'cg-piar1-'));
-  const piPort = 3700 + (process.pid % 400);
+  const piPort = safePort(3700 + (process.pid % 400));
   const piBase = `http://127.0.0.1:${piPort}`;
   let piChild = null;
   try {
@@ -907,7 +916,7 @@ const main = async () => {
 
   section('KMS command provider');
   const kmsDir = mkdtempSync(join(tmpdir(), 'cg-kms-'));
-  const kmsPort = 3800 + (process.pid % 400);
+  const kmsPort = safePort(3800 + (process.pid % 400));
   const kmsBase = `http://127.0.0.1:${kmsPort}`;
   let kmsChild = null;
   try {
@@ -968,7 +977,7 @@ const main = async () => {
 
   section('Issuer key rotation');
   const rotDir = mkdtempSync(join(tmpdir(), 'cg-rotate-'));
-  const rotPort = 3900 + (process.pid % 400);
+  const rotPort = safePort(3900 + (process.pid % 400));
   const rotBase = `http://127.0.0.1:${rotPort}`;
   let rotChild = null;
   try {
@@ -1010,7 +1019,7 @@ const main = async () => {
   if (HAS_SQLITE) {
     section('SQLite storage');
     const sqDir = mkdtempSync(join(tmpdir(), 'cg-sqlite-'));
-    const sqPort = 4000 + (process.pid % 400);
+    const sqPort = safePort(4000 + (process.pid % 400));
     const sqBase = `http://127.0.0.1:${sqPort}`;
     let sqChild = null;
     try {
@@ -1051,7 +1060,7 @@ const main = async () => {
 
     section('JSON to SQLite migration');
     const migDir = mkdtempSync(join(tmpdir(), 'cg-migrate-'));
-    const migPort = 4100 + (process.pid % 400);
+    const migPort = safePort(4100 + (process.pid % 400));
     const migBase = `http://127.0.0.1:${migPort}`;
     let migChild = null;
     try {
@@ -1078,7 +1087,7 @@ const main = async () => {
 
     section('Leadership lease and failover');
     const leaseDir = mkdtempSync(join(tmpdir(), 'cg-lease-'));
-    const leasePort = 4200 + (process.pid % 400);
+    const leasePort = safePort(4200 + (process.pid % 400));
     const leasePort2 = leasePort + 1;
     const leaseBase = `http://127.0.0.1:${leasePort}`;
     const leaseBase2 = `http://127.0.0.1:${leasePort2}`;
@@ -1122,7 +1131,7 @@ const main = async () => {
 
   section('x402 payment leg');
   const xDir = mkdtempSync(join(tmpdir(), 'cg-x402-'));
-  const xPort = 4300 + (process.pid % 400);
+  const xPort = safePort(4300 + (process.pid % 400));
   const xBase = `http://127.0.0.1:${xPort}`;
   let xChild = null;
   try {
@@ -1242,7 +1251,7 @@ const main = async () => {
   ok('A2U payouts are off by default (503)', a2uDisabled.status === 503 && a2uDisabled.json?.code === 'A2U_DISABLED', `got ${a2uDisabled.status}`);
 
   const a2uDir = mkdtempSync(join(tmpdir(), 'cg-a2u-'));
-  const a2uPort = 4400 + (process.pid % 400);
+  const a2uPort = safePort(4400 + (process.pid % 400));
   const a2uBase = `http://127.0.0.1:${a2uPort}`;
   let a2uChild = null;
   try {
@@ -1356,7 +1365,7 @@ const main = async () => {
   const horizonBase = `http://127.0.0.1:${horizonStub.address().port}`;
 
   const hzDir = mkdtempSync(join(tmpdir(), 'cg-horizon-'));
-  const hzPort = 4500 + (process.pid % 400);
+  const hzPort = safePort(4500 + (process.pid % 400));
   const hzBase = `http://127.0.0.1:${hzPort}`;
   let hzChild = null;
   try {
@@ -1399,7 +1408,7 @@ const main = async () => {
 
   section('Native Ed25519 verification');
   const nvDir = mkdtempSync(join(tmpdir(), 'cg-native-'));
-  const nvPort = 4600 + (process.pid % 400);
+  const nvPort = safePort(4600 + (process.pid % 400));
   const nvBase = `http://127.0.0.1:${nvPort}`;
   let nvChild = null;
   try {
@@ -1431,7 +1440,7 @@ const main = async () => {
   // rather than assumed from the unit suite. The demo store is never touched.
   const PIAR1_WALLET = 'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD';
   const azDir = mkdtempSync(join(tmpdir(), 'cg-piar1-'));
-  const azPort = 4700 + (process.pid % 400);
+  const azPort = safePort(4700 + (process.pid % 400));
   const azBase = `http://127.0.0.1:${azPort}`;
   let azChild = null;
   try {
@@ -1634,10 +1643,10 @@ const main = async () => {
   rmSync(relUnsignedOut, { recursive: true, force: true });
 
   section('Anchor witness publish');
-  const wPort = 4700 + (process.pid % 400);
+  const wPort = safePort(4700 + (process.pid % 400));
   const wBase = `http://127.0.0.1:${wPort}`;
   const wDir = mkdtempSync(join(tmpdir(), 'cg-witness-'));
-  const wServerPort = 4800 + (process.pid % 400);
+  const wServerPort = safePort(4800 + (process.pid % 400));
   const wChild = startServer(wServerPort, {
     PI_DATA_DIR: wDir,
     PI_ANCHOR_WITNESS_URL: `${wBase}/anchor-push`,
