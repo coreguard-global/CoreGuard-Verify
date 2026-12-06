@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (265 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (269 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 265 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 269 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,7 +244,7 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-265 checks, 0 failed.
+269 checks, 0 failed.
 
 ## Audit write cost on the payment path
 
@@ -270,7 +270,7 @@ number; re-run `npm run bench:audit` on the target host before quoting any figur
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 265 checks.
+the suite; the count grew from 123 to 269 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -280,7 +280,7 @@ the suite; the count grew from 123 to 265 checks.
 | P1 | Single writer | pid lock on `PI_DATA_DIR`; a second process exits instead of overwriting; stale locks are reclaimed | second server refused, clean stop releases, SIGKILL lock reclaimed |
 | P1 | KMS/HSM signer | `PI_KMS_PROVIDER=command` signs through an external command (HSM/KMS CLI) without the private key entering the process; every provider is self-checked at boot; `PI_ISSUER_PUBLIC_KEYS` keeps rotated-out keys verifiable | command-signed receipt verifies `VALID`, a failing command stops the server, old receipt `VALID` with history and `TAMPERED` without it |
 | P1 | SQLite + leadership lease | `PI_STORE=sqlite` stores state, receipts and a renewable lease in `store.db`; active/passive failover with write fencing; one-way migration from the JSON directory | SQLite restart keeps receipts, JSON receipts migrate, second instance refused, standby takes over after SIGKILL, graceful stop releases |
-| P2 | Postgres + Supabase | `PI_STORE=postgres` (Supabase-compatible) with queued writes flushed before the response; Supabase read model with RLS; Lovable dashboard spec; JSON→Postgres migration; fleet-wide rate limiting with `PI_RATE_SHARED=1` (atomic Postgres buckets) | 22 Postgres checks (durability before response, restart, lease takeover, migration, shared bucket carried across instances) and 11 RLS checks (anon, two merchants, forged write refused, service role) |
+| P2 | Postgres + Supabase | `PI_STORE=postgres` (Supabase-compatible) with queued writes flushed before the response; Supabase read model with RLS; Lovable dashboard spec; JSON→Postgres migration; fleet-wide rate limiting with `PI_RATE_SHARED=1` (atomic Postgres buckets); active-active replicas with `PI_MULTIINSTANCE=1` (no lease, optimistic-concurrency state writes, conflicts fail the one request with 409) | 27 Postgres checks (durability before response, restart, lease takeover, migration, shared bucket carried across instances, two active-active instances both serving and writing) and 11 RLS checks (anon, two merchants, forged write refused, service role) |
 | P2 | x402 server leg | `PI_X402=1`: `GET /api/x402`, a 402 challenge for a priced invoice, verify/settle routes with the Pi scheme over PIAR/1, sandbox-only settlement, replay refusal | 14 checks: off by default, challenge header, server-side price/payee, verify, labelled settlement, PAYMENT-RESPONSE, replay refused, amount tamper, malformed envelope |
 | P2 | FABRIC conformance | `fabric/` matches the official SDK for webhook HMAC, recovery Ed25519, auth headers, idempotency, error envelopes and MCP envelopes; official vectors plus a live cross-check | 20 tests + conformance: the official SDK's signatures verify with ours and ours match theirs byte for byte |
 | P2 | FABRIC REST client | `FabricClient` mirrors the official SDK methods (`me`, `getEvents`, `searchListings`, `createOffer`, recovery, session) with injected fetch and `watchEvents` (cursor store, dedupe, backoff) | 5 tests against a local stub: auth scheme, query, idempotency reuse, error envelope, event dedupe/cursor |
@@ -294,13 +294,16 @@ the suite; the count grew from 123 to 265 checks.
 | P1 | Daily Merkle anchor | `robot-anchor.js`: one signed root per day over the day's receipt digests, with inclusion proofs for single receipts | 6 tests: anchor PASS, deterministic order-sensitive root, tampered day BLOCK, inclusion proofs for every index, forged signature BLOCK, empty day |
 | P2 | One-command pilot + vectors | `robot/scripts/pilot.mjs`: delegation → authorize → x402 verify/settle (sandbox) → completion → audit → anchor → bundle sync, 16 steps with expected refusals; deterministic x402 Pi vectors in `x402/conformance/pi-vectors.json` replayed by tests | pilot test; vectors test (6 committed vectors, exact-ok settles once then refuses replay) |
 | P2 | Fuzzing + benchmarks | deterministic mutation fuzz over tokens/authorizations/completions/headers/webhooks/MCP frames (760+ runs, must BLOCK or refuse, never throw); `bench.mjs` measures guard + facilitator throughput | fuzz found and fixed a real bug (verifyAuthorization threw on a malformed amount); numbers in `docs/BENCHMARKS.md` |
-| Python robot verifier | `python/robot_verify.py`: stdlib-only canonical JSON + pure-Python Ed25519 verify for capability tokens, completions, PIAR/1 receipts, delegation chains (with revocation) and offline bundles, checked against vectors generated by the JS guard | 13 unittest cases (token/completion/PIAR/delegation/bundle vectors + garbage never raises) |
+| Python robot verifier | `python/robot_verify.py`: stdlib-only canonical JSON + pure-Python Ed25519 verify **and issuance** (signing) for capability tokens, sensor measurements and completions, plus verification of PIAR/1 receipts, delegation chains (with revocation) and offline bundles, checked against vectors generated by the JS guard | 16 unittest cases (token/completion/PIAR/delegation/bundle vectors, issuance byte-identical to JS, garbage never raises) |
 | Horizon read-back | `server/horizon.mjs` + completion integration: with `PI_HORIZON_VERIFY=1` the server independently confirms txid + payee + amount on Horizon; a mismatch downgrades the execution receipt to UNKNOWN | 3 unit checks (match/wrong amount/404) + 3 integration checks (ALLOW with read-back check, unconfirmed payment UNKNOWN) |
 | Native verification | injectable `signatureVerifier` seam in the PIAR/1 core; `PI_NATIVE_VERIFY=1` wires `node:crypto` verification into the server bridge, x402 facilitator and robot guard paths with identical decisions | 3 piar1 tests (same PASS/BLOCK decisions) + 3 server checks; verifyAuthorization 16.0 → 0.9 ms/op locally |
 | P2 | A2U operator policy | `POST /api/payments/a2u` behind `PI_A2U_ENABLED=1`: store-owner session only, per-payment and per-day caps, sealed receipt, both transports | 8 checks: disabled by default, owner payout + VALID receipt, over-payment 422, over-daily 422, non-owner 403 |
 | P2 | Daily evidence anchor | `GET /api/anchor?date=` returns one signed Merkle root over the day's evidence receipts (leaves included); `POST /api/anchor/verify` recomputes root+digest and checks the signature against the published issuer key (incl. rotated keys) | 3 checks: anchor over today's receipts, valid verifies, tampered root refused |
 | P2 | OpenAPI + release signing | `GET /api/openapi.json` serves the OpenAPI 3.1 description (the suite extracts every `route()` from `server/index.mjs` and fails on drift); `scripts/release-assets.mjs` writes signed `SHA256SUMS` + CycloneDX SBOM and verifies them | 3 OpenAPI checks + 5 release-asset checks (generate, sums match, SBOM parses, verify passes, tampered sums rejected) |
 | P2 | Selective disclosure + witness | `robot-disclosure.js`: holder-signed redacted copies (salts stay private; full reveal re-proves every field) — attested redaction, not ZK; `POST /api/anchor/publish` (owner only) pushes the day anchor to an independent witness (`server/witness.mjs`) that re-verifies before storing | 6 disclosure tests + 5 witness checks (publish, stored root matches, tampered anchor 422, non-owner 403) |
+| P1 | Merkle selective disclosure | `createMerkleDisclosure`: every envelope field is a salted leaf under one holder-signed root; disclosed fields carry inclusion proofs a verifier folds to the root, hidden fields stay behind their salts until a full reveal re-proves every leaf — cryptographic binding, still not zero-knowledge | 5 tests (verify PASS + hidden fields absent, tampered disclosed value BLOCKs, forged signature BLOCKs, reveal PASS / wrong salt BLOCKs) |
+| P2 | Docs page + CI release assets | `public/docs.html` renders `/api/openapi.json` with no external resources; `.github/workflows/release-assets.yml` generates checksums/SBOM (signed with `RELEASE_SEED_HEX` when configured, unsigned otherwise) and uploads them on every `v*` tag | docs page served check; unsigned generate+verify checks |
+| P2 | x402 batch settlement | `facilitator.settleBatch`: validate every item first (one invalid or duplicate refuses the batch and settles nothing), then settle sequentially; server route `POST /api/x402/settle-batch` (sandbox-only, same honesty rule) | 3 facilitator tests + 1 server check (batch of two settles together) |
 | P1 | Observability | `X-Request-Id` on every response, one JSON log object per line, `GET /api/metrics` | request id echoed, every log line parses, metrics carry counters only |
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P1 | Multi-tenant isolation | A tenant owns a price book, a receiving wallet and its payments; invoices/intents/payments/receipts carry `tenantId`; `?tenant=` / `X-Tenant` selects one; cross-tenant ids answer `404`, merchant routes require the tenant owner; `/api/metrics` reports `tenants.byTenant` | `npm run verify:p1`: two tenants, price books exclude each other, cross-tenant retire/intent 404, per-tenant summary/metrics/payee |
@@ -337,5 +340,5 @@ the suite; the count grew from 123 to 265 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 265 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 269 checks, exits non-zero on any disagreement
 ```

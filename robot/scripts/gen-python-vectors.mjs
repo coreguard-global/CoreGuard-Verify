@@ -13,7 +13,7 @@ import { authorizeOperation } from "../packages/core/src/robot-guard.js";
 import { issueCompletion } from "../packages/core/src/robot-completion.js";
 import { createDelegation, createRevocationList } from "../packages/core/src/robot-delegation.js";
 import { createBundle } from "../packages/core/src/robot-sync.js";
-import { NOW, makeRobotKeys, makeTask, signMeasurement } from "../test/fixtures.js";
+import { NOW, makeRobotKeys, makeTask, signMeasurement, seed } from "../test/fixtures.js";
 
 const outPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "python", "vectors.json");
 
@@ -176,6 +176,31 @@ const file = {
       expected: { decision: "BLOCK", code: "TOKEN_REVOKED" },
     },
   ],
+  issuanceCases: [
+    {
+      name: "issue-token",
+      task,
+      operatorSeedHex: seed("operator"),
+      expectedToken: token,
+    },
+    {
+      name: "sign-measurement",
+      task,
+      measurement,
+      sensorSeedHex: seed("sensor"),
+      expectedSignature: signMeasurement(keys.sensor, task, measurement),
+    },
+    {
+      name: "issue-completion",
+      authorization: authorized.authorization,
+      outcome: { value: "42", unit: "cm", timestamp: NOW + 100 },
+      sensorSeedHex: seed("sensor"),
+      guardSeedHex: seed("guard"),
+      startedAt: NOW + 30,
+      finishedAt: NOW + 100,
+      expectedCompletion: completionIssued.completion,
+    },
+  ],
   bundleCases: [
     { name: "valid", bundle: bundleCreated.bundle, nowSeconds: NOW + 300, expected: { decision: "PASS", code: null } },
     { name: "duplicate-authorization", bundle: duplicateBundle, nowSeconds: NOW + 300, expected: { decision: "BLOCK", code: "DUPLICATE_AUTHORIZATION" } },
@@ -184,4 +209,4 @@ const file = {
 
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, JSON.stringify(file, null, 2) + "\n");
-console.log(`wrote ${file.tokenCases.length} token + ${file.completionCases.length} completion + ${file.piarCases.length} piar + ${file.delegationCases.length} delegation + ${file.bundleCases.length} bundle vectors to ${outPath}`);
+console.log(`wrote ${file.tokenCases.length} token + ${file.completionCases.length} completion + ${file.piarCases.length} piar + ${file.delegationCases.length} delegation + ${file.bundleCases.length} bundle + ${file.issuanceCases.length} issuance vectors to ${outPath}`);

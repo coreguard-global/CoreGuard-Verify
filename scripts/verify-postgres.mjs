@@ -264,6 +264,46 @@ const main = async () => {
       rmSync(sharedDirA, { recursive: true, force: true });
       rmSync(sharedDirB, { recursive: true, force: true });
     }
+
+    section('Active-active multi-instance (optimistic concurrency)');
+    const aaDirA = mkdtempSync(join(tmpdir(), 'cg-pg-aa-a-'));
+    const aaDirB = mkdtempSync(join(tmpdir(), 'cg-pg-aa-b-'));
+    const receiptsBefore = (await pool.query('SELECT COUNT(*)::int AS n FROM receipts')).rows[0].n;
+    try {
+      child = startServer(serverPort, {
+        PI_STORE: 'postgres',
+        PI_DATABASE_URL: databaseUrl,
+        PI_DATA_DIR: aaDirA,
+        PI_MULTIINSTANCE: '1',
+      });
+      ok('the first active-active instance starts', await waitForServer(base), child.tail());
+      const aaSecond = startServer(serverPort2, {
+        PI_STORE: 'postgres',
+        PI_DATABASE_URL: databaseUrl,
+        PI_DATA_DIR: aaDirB,
+        PI_MULTIINSTANCE: '1',
+      });
+      ok('a second active-active instance starts without a lease', await waitForServer(base2), aaSecond.tail());
+
+      const aaConfig = await req(base, '/api/config');
+      ok('active-active mode is announced', aaConfig.json?.storage?.multiInstance === 'ACTIVE_ACTIVE_OPTIMISTIC', JSON.stringify(aaConfig.json?.storage));
+
+      const hitA = await req(base, '/api/attack/amount_tamper', { method: 'POST' });
+      const hitB = await req(base2, '/api/attack/amount_tamper', { method: 'POST' });
+      ok('both instances serve and write receipts', hitA.status === 200 && hitB.status === 200, `${hitA.status},${hitB.status}`);
+
+      const receiptsAfter = (await pool.query('SELECT COUNT(*)::int AS n FROM receipts')).rows[0].n;
+      ok(
+        'receipts from both instances land in the shared database',
+        receiptsAfter >= receiptsBefore + 2,
+        `${receiptsBefore} -> ${receiptsAfter}`
+      );
+      await stopServer(aaSecond);
+    } finally {
+      rmSync(aaDirA, { recursive: true, force: true });
+      rmSync(aaDirB, { recursive: true, force: true });
+    }
+
   } finally {
     await stopServer(child);
     await pool.end();

@@ -9,7 +9,10 @@ import unittest
 
 from robot_verify import (
     canonical_json,
+    issue_capability_token,
+    issue_completion,
     sha256_hex,
+    sign_measurement,
     verify_authorization_envelope,
     verify_bundle,
     verify_capability_token,
@@ -117,6 +120,33 @@ class BundleCasesTest(unittest.TestCase):
                     self.assertEqual(result["code"], case["expected"]["code"])
                 if case["expected"]["decision"] == "PASS":
                     self.assertEqual(result["counts"], {"authorizations": 1, "completions": 1})
+
+
+class IssuanceCasesTest(unittest.TestCase):
+    def test_issue_token_matches_js_and_verifies(self):
+        case = next(c for c in VECTORS["issuanceCases"] if c["name"] == "issue-token")
+        issued = issue_capability_token(case["task"], case["operatorSeedHex"])
+        issued.pop("_publicKeyHex", None)
+        self.assertEqual(issued, case["expectedToken"])
+        result = verify_capability_token(issued, [VECTORS["operatorPublicKeyHex"]], case["task"]["issuedAt"] + 30)
+        self.assertEqual(result["decision"], "PASS")
+
+    def test_sign_measurement_matches_js(self):
+        case = next(c for c in VECTORS["issuanceCases"] if c["name"] == "sign-measurement")
+        self.assertEqual(sign_measurement(case["task"], case["measurement"], case["sensorSeedHex"]), case["expectedSignature"])
+
+    def test_issue_completion_matches_js(self):
+        case = next(c for c in VECTORS["issuanceCases"] if c["name"] == "issue-completion")
+        issued = issue_completion(
+            case["authorization"],
+            case["outcome"],
+            case["sensorSeedHex"],
+            case["guardSeedHex"],
+            case["startedAt"],
+            case["finishedAt"],
+        )
+        issued.pop("_issuerPublicKeyHex", None)
+        self.assertEqual(issued, case["expectedCompletion"])
 
 
 class Ed25519Test(unittest.TestCase):

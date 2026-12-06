@@ -37,6 +37,13 @@ export const STORE_BACKEND = (() => {
 export const EVIDENCE_FORMAT = { json: 'ndjson/1', sqlite: 'sqlite/1', postgres: 'postgres/1' }[STORE_BACKEND];
 export const LEASE_NAME = 'pi-verify-leader';
 
+// Active-active mode (Postgres only): instances skip the leadership lease and
+// write through optimistic concurrency instead. A conflicting write reloads
+// the latest state, swaps it into the store, and fails that one request with
+// STATE_CONFLICT instead of silently clobbering the other writer.
+export const MULTIINSTANCE_ACTIVE_ACTIVE =
+  STORE_BACKEND === 'postgres' && String(process.env.PI_MULTIINSTANCE || '').trim() === '1';
+
 let sqlite = null;
 let leaseOwner = null;
 
@@ -47,6 +54,13 @@ let pgState = null;
 let pgReceipts = [];
 let pgReceiptBytes = 0;
 let pgLease = null;
+let pgRevision = 0;
+let stateReloadHandler = null;
+
+/** Register the callback that swaps the in-memory state after a conflict reload. */
+export function onStateReload(fn) {
+  stateReloadHandler = fn;
+}
 let writeQueue = Promise.resolve();
 let writeError = null;
 
@@ -279,8 +293,9 @@ export async function initStorage() {
     );
   `);
   await pgMigrate();
-  const stateRow = await pgQuery('SELECT json FROM state WHERE id = 1');
+  const stateRow = await pgQuery('SELECT json, revision FROM state WHERE id = 1');
   pgState = stateRow.rows[0] ? JSON.parse(stateRow.rows[0].json) : null;
+  pgRevision = stateRow.rows[0] ? Number(stateRow.rows[0].revision || 0) : 0;
   const receipts = await pgQuery('SELECT json FROM receipts ORDER BY seq ASC');
   pgReceipts = receipts.rows.map((row) => JSON.parse(row.json));
   pgReceiptBytes = pgReceipts.reduce((sum, record) => sum + Buffer.byteLength(JSON.stringify(record)), 0);
@@ -336,17 +351,42 @@ async function pgFence(client) {
 
 async function pgSaveState(json) {
   const client = await pgPool.connect();
+  let inTx = false;
   try {
     await client.query('BEGIN');
+    inTx = true;
     await pgFence(client);
-    await client.query(
-      'INSERT INTO state (id, json, revision, updated_at) VALUES (1, $1, 1, now()) ' +
-        'ON CONFLICT (id) DO UPDATE SET json = excluded.json, revision = state.revision + 1, updated_at = now()',
-      [json]
+    const updated = await client.query(
+      'UPDATE state SET json = $1, revision = revision + 1, updated_at = now() WHERE id = 1 AND revision = $2 RETURNING revision',
+      [json, pgRevision]
     );
+    if (updated.rowCount === 0) {
+      const existing = await client.query('SELECT json, revision FROM state WHERE id = 1');
+      if (existing.rows.length) {
+        await client.query('ROLLBACK');
+        inTx = false;
+        pgRevision = Number(existing.rows[0].revision);
+        pgState = JSON.parse(existing.rows[0].json);
+        stateReloadHandler?.(pgState);
+        const err = new Error('state conflict: another instance wrote first; retry the request');
+        err.code = 'STATE_CONFLICT';
+        throw err;
+      }
+      await client.query(
+        'INSERT INTO state (id, json, revision, updated_at) VALUES (1, $1, 1, now()) ON CONFLICT (id) DO NOTHING',
+        [json]
+      );
+      const after = await client.query('SELECT revision FROM state WHERE id = 1');
+      pgRevision = Number(after.rows[0]?.revision || 1);
+    } else {
+      pgRevision = Number(updated.rows[0].revision);
+    }
     await client.query('COMMIT');
+    inTx = false;
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (inTx) {
+      try { await client.query('ROLLBACK'); } catch { /* already rolled back */ }
+    }
     throw err;
   } finally {
     client.release();
@@ -396,10 +436,22 @@ export async function rateLimitHit(key, limit, windowMs, nowMs = Date.now()) {
 }
 
 function pgEnqueue(task) {
-  writeQueue = writeQueue.then(task).catch((err) => {
-    if (!writeError) writeError = err;
-    logEvent('storage.write_failed', { message: String(err?.message || err) });
-  });
+  writeQueue = writeQueue
+    .then(task)
+    .then(() => {
+      // In leader mode a failed write is sticky (the process will exit at the
+      // next response). In active-active mode a conflict is recoverable: the
+      // next successful write clears it.
+      if (MULTIINSTANCE_ACTIVE_ACTIVE) writeError = null;
+    })
+    .catch((err) => {
+      writeError = err;
+      if (err?.code === 'STATE_CONFLICT' && MULTIINSTANCE_ACTIVE_ACTIVE) {
+        logEvent('storage.conflict', { message: String(err?.message || err) });
+      } else {
+        logEvent('storage.write_failed', { message: String(err?.message || err) });
+      }
+    });
   return writeQueue;
 }
 

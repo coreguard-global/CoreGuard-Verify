@@ -66,11 +66,11 @@ All of it is public, tested and released:
 
 | evidence | result |
 | --- | --- |
-| end-to-end product checks | 246 passed, 0 failed |
-| Robot Payment Guard tests | 67 passed, 0 failed |
-| x402 Pi scheme + facilitator + middleware + clients | 29 passed, 0 failed |
+| end-to-end product checks | 269 passed, 0 failed |
+| Robot Payment Guard tests | 72 passed, 0 failed |
+| x402 Pi scheme + facilitator + middleware + clients + batch | 32 passed, 0 failed |
 | FABRIC conformance (official SDK cross-check) | 25 passed, 0 failed; vectors byte-identical with the official SDK |
-| Python robot verifier (stdlib only) | 13 passed, 0 failed against JS-generated vectors |
+| Python robot verifier (stdlib only) | 16 passed, 0 failed against JS-generated vectors |
 | PIAR/1 authorization layer | 74 passed, 0 failed |
 | storage backends | JSON, SQLite lease and Postgres/Supabase RLS covered in CI |
 | submission package validator | 29 checks, 0 failed |

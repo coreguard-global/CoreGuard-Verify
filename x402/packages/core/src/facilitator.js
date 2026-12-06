@@ -152,20 +152,16 @@ export function createFacilitator({ issuerPublicKeys, settler, replayStore = cre
     return { isValid: true, invalidReason: null, payer: null, network: requirements.network, receiptKey: key };
   }
 
-  async function settle({ paymentPayload, paymentRequirements } = {}) {
-    const requirements = (() => {
-      try {
-        return normalizePaymentRequirements(paymentRequirements);
-      } catch {
-        return null;
-      }
-    })();
-    const network = requirements?.network ?? null;
-    const checked = verify({ paymentPayload, paymentRequirements });
-    if (!checked.isValid) {
-      return { success: false, errorReason: checked.invalidReason, payer: null, transaction: "", network };
+  function normalizedOrNull(paymentRequirements) {
+    try {
+      return normalizePaymentRequirements(paymentRequirements);
+    } catch {
+      return null;
     }
+  }
 
+  async function settleChecked({ paymentPayload, requirements, checked }) {
+    const network = requirements?.network ?? checked.network ?? null;
     const key = checked.receiptKey;
     if (!replayStore.reserve(key)) {
       return { success: false, errorReason: "duplicate_settlement", payer: null, transaction: "", network };
@@ -196,7 +192,77 @@ export function createFacilitator({ issuerPublicKeys, settler, replayStore = cre
     }
   }
 
-  return { version: FACILITATOR_VERSION, verify, settle, replayStore };
+  async function settle({ paymentPayload, paymentRequirements } = {}) {
+    const requirements = normalizedOrNull(paymentRequirements);
+    const network = requirements?.network ?? null;
+    const checked = verify({ paymentPayload, paymentRequirements });
+    if (!checked.isValid) {
+      return { success: false, errorReason: checked.invalidReason, payer: null, transaction: "", network };
+    }
+    return settleChecked({ paymentPayload, requirements, checked });
+  }
+
+  /**
+   * Settle a batch of Pi payments.
+   *
+   * Semantics (honest, documented): every item is verified first; if any item
+   * is invalid or duplicated inside the batch, NOTHING is settled. Settlement
+   * then runs sequentially, and a mid-batch settler failure stops the batch
+   * with earlier items already settled — like a chain, Pi settlements are not
+   * rolled back. This batches facilitator work and reporting; it does not
+   * claim an on-chain batch transfer, which Pi does not define.
+   */
+  async function settleBatch({ items } = {}) {
+    if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
+      return { success: false, errorReason: "invalid_batch", settledCount: 0, results: [] };
+    }
+    const checkedItems = items.map((item, index) => {
+      const requirements = normalizedOrNull(item?.paymentRequirements);
+      const checked = verify({ paymentPayload: item?.paymentPayload, paymentRequirements: item?.paymentRequirements });
+      return { index, item, requirements, checked };
+    });
+    const seen = new Set();
+    let batchInvalid = false;
+    for (const entry of checkedItems) {
+      if (!entry.checked.isValid) batchInvalid = true;
+      const key = entry.checked.receiptKey;
+      if (key) {
+        if (seen.has(key)) batchInvalid = true;
+        seen.add(key);
+      }
+    }
+    if (batchInvalid) {
+      return {
+        success: false,
+        errorReason: "batch_invalid",
+        settledCount: 0,
+        results: checkedItems.map((entry) => ({
+          index: entry.index,
+          success: false,
+          errorReason: entry.checked.isValid ? "duplicate_settlement" : entry.checked.invalidReason,
+          payer: null,
+          transaction: "",
+          network: entry.requirements?.network ?? null,
+        })),
+      };
+    }
+
+    const results = [];
+    for (const entry of checkedItems) {
+      const settled = await settleChecked({
+        paymentPayload: entry.item.paymentPayload,
+        requirements: entry.requirements,
+        checked: entry.checked,
+      });
+      results.push({ index: entry.index, ...settled });
+      if (!settled.success) {
+        return { success: false, errorReason: settled.errorReason, settledCount: results.filter((r) => r.success).length, results };
+      }
+    }
+    return { success: true, errorReason: null, settledCount: results.length, results };
+  }
+
+  return { version: FACILITATOR_VERSION, verify, settle, settleBatch, replayStore };
 }
 
 // Pi amount -> atomic stroops (7 decimals), as a decimal string.
