@@ -80,6 +80,17 @@ const x402Facilitator = createFacilitator({
   nowSeconds: () => Math.floor(Date.now() / 1000),
 });
 
+// App-to-user (A2U) payouts. Off by default: they move app funds, so they need
+// an explicit operator policy — store-owner session, a per-payment cap and a
+// per-day cap. The transport calls already exist in both modes.
+const A2U_ENABLED = String(process.env.PI_A2U_ENABLED || '').trim() === '1';
+const a2uNumber = (name, fallback) => {
+  const value = Number(process.env[name] || fallback);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+};
+const A2U_MAX_PER_PAYMENT = a2uNumber('PI_A2U_MAX_PER_PAYMENT', 10);
+const A2U_MAX_PER_DAY = a2uNumber('PI_A2U_MAX_PER_DAY', 100);
+
 // Origins explicitly trusted beyond this server's own Host. A deployment behind a
 // proxy whose public host differs can name it here (comma separated). Same-origin is
 // always derived from the Host header, so the common case needs no configuration.
@@ -1092,6 +1103,7 @@ const publicConfig = () => ({
     mainnet: 'PLAN_ONLY',
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
     x402: X402_ENABLED ? 'ENABLED' : 'DISABLED',
+    a2uPayouts: A2U_ENABLED ? 'ENABLED' : 'DISABLED',
   },
   piar1: piar1Info(),
   x402: {
@@ -1099,6 +1111,12 @@ const publicConfig = () => ({
     version: 2,
     schemes: ['exact', 'upto'],
     settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'NOT_CONFIGURED',
+  },
+  a2u: {
+    enabled: A2U_ENABLED,
+    maxPerPayment: A2U_MAX_PER_PAYMENT,
+    maxPerDay: A2U_MAX_PER_DAY,
+    operator: 'store owner only',
   },
   rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, buckets: RATE_LIMITS },
   storage: {
@@ -1460,6 +1478,101 @@ route('POST', '/api/payments/cancel', async (req, res, ctx) => {
   save();
   event('payment.cancelled', { paymentId });
   json(res, 200, { ok: true, paymentId, status: 'CANCELLED', note: 'a cancelled payment cannot be completed later' });
+});
+
+/* --------------------------------------------------------- A2U payouts */
+
+function a2uLedger() {
+  const state = db();
+  if (!Array.isArray(state.a2u)) state.a2u = [];
+  return state.a2u;
+}
+
+function a2uSpentToday() {
+  const today = new Date().toISOString().slice(0, 10);
+  return a2uLedger()
+    .filter((entry) => typeof entry.at === 'string' && entry.at.startsWith(today))
+    .reduce((sum, entry) => sum + Number(entry.amountPi || 0), 0);
+}
+
+// App-to-user payout under an explicit operator policy: store-owner session
+// only, a per-payment cap and a per-day cap. Disabled unless PI_A2U_ENABLED=1.
+route('POST', '/api/payments/a2u', async (req, res, ctx) => {
+  if (!A2U_ENABLED) {
+    return json(res, 503, { error: 'A2U payouts are disabled on this deployment', code: 'A2U_DISABLED', hint: 'set PI_A2U_ENABLED=1' });
+  }
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!isStoreOwner(ctx.session)) {
+    return json(res, 403, { error: 'only the store owner can authorize payouts', code: 'A2U_OPERATOR_REQUIRED' });
+  }
+  const body = ctx.body || {};
+  const toUid = String(body.toUid || '').trim();
+  const amountPi = Number(body.amountPi);
+  const memo = String(body.memo || 'CoreGuard payout').slice(0, 120);
+  if (!toUid || toUid.length > 128) return json(res, 400, { error: 'toUid is required (at most 128 chars)' });
+  if (!Number.isFinite(amountPi) || amountPi <= 0) return json(res, 400, { error: 'amountPi must be a positive number', code: 'AMOUNT_INVALID' });
+  if (amountPi > A2U_MAX_PER_PAYMENT) {
+    return json(res, 422, { error: `amount exceeds the per-payment cap ${A2U_MAX_PER_PAYMENT} PI`, code: 'A2U_OVER_LIMIT', maxPerPayment: A2U_MAX_PER_PAYMENT });
+  }
+  const spent = a2uSpentToday();
+  if (spent + amountPi > A2U_MAX_PER_DAY) {
+    return json(res, 422, { error: `amount exceeds the daily cap ${A2U_MAX_PER_DAY} PI`, code: 'A2U_DAILY_LIMIT_EXCEEDED', spentToday: spent, maxPerDay: A2U_MAX_PER_DAY });
+  }
+
+  let payout;
+  try {
+    payout = await pi.createA2UPayment({ amount: amountPi, memo, toUid, metadata: { source: 'coreguard-a2u' } });
+  } catch (err) {
+    return json(res, 502, { error: 'the platform did not confirm the payout', code: 'A2U_FAILED', detail: String(err.message || err) });
+  }
+
+  const record = {
+    id: payout?.identifier || newId('a2u'),
+    uid: toUid,
+    amountPi,
+    memo,
+    at: new Date().toISOString(),
+    status: 'COMPLETED',
+    mode: pi.mode,
+  };
+  a2uLedger().push(record);
+  save();
+  event('a2u.payout', { id: record.id, amountPi, uid: toUid });
+
+  const receipt = buildReceipt({
+    subject: {
+      receiptId: newId('rcpt'),
+      paymentId: record.id,
+      uid: toUid,
+      amountPi,
+      network: pi.network,
+      mode: pi.mode,
+      invoiceId: null,
+      invoiceLabel: 'A2U payout',
+    },
+    steps: [
+      {
+        kind: 'a2u',
+        at: record.at,
+        payload: { toUid, amountPi, memo, maxPerPayment: A2U_MAX_PER_PAYMENT, spentTodayAfter: spent + amountPi },
+      },
+    ],
+    checks: [
+      {
+        id: 'a2u_policy',
+        label: 'Operator payout policy',
+        pass: true,
+        detail: `per-payment <= ${A2U_MAX_PER_PAYMENT} PI; spent today ${spent + amountPi} of ${A2U_MAX_PER_DAY} PI`,
+      },
+    ],
+    verdict: VERDICT.ALLOW,
+    reason: 'operator-authorized app-to-user payout recorded',
+    network: pi.network,
+    mode: pi.mode,
+    key: receiptKey(),
+  });
+  storeReceipt(receipt, { kind: 'a2u', status: 'COMPLETED' });
+  json(res, 200, { ok: true, verdict: VERDICT.ALLOW, payout: record, receipt });
 });
 
 route('GET', '/api/receipts', async (req, res) => {

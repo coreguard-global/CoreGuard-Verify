@@ -39,6 +39,8 @@ row exists because the code reads it.
 | `PI_INSTANCE_ID` | host:pid:random | lease owner id |
 | `PI_PIAR1` | `0` | `1` enables the PIAR/1 pre-payment authorization bridge |
 | `PI_X402` | `0` | `1` enables the x402/2 Pi payment leg (challenge, verify, sandbox-only settle) |
+| `PI_A2U_ENABLED` | `0` | `1` enables app-to-user payouts (`POST /api/payments/a2u`, store owner only) |
+| `PI_A2U_MAX_PER_PAYMENT` / `PI_A2U_MAX_PER_DAY` | `10` / `100` | A2U caps in PI |
 | `PI_LOCK` | `1` | `0` disables the single-writer lock (not recommended) |
 | `PI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `PI_LOG_REQUESTS` | `1` | `0` stops per-request log lines |

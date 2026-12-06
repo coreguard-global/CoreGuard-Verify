@@ -51,6 +51,6 @@ A settled receipt id is reserved before settlement and released on failure, so a
 - `executionProof: NOT_INCLUDED` — a settlement response is not on-chain evidence.
 
 ```bash
-npm --prefix x402 test    # 17 tests
+npm --prefix x402 test    # 29 tests
 npm --prefix x402 run demo
 ```

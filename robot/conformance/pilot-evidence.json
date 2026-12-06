@@ -1,0 +1,130 @@
+{
+  "ok": true,
+  "generatedAtSeconds": 1800000000,
+  "steps": [
+    {
+      "name": "delegation.create",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "delegation.verify_chain",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "guard.authorize",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "guard.over_limit_refused",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "pass": true,
+      "detail": "AMOUNT_OVER_LIMIT"
+    },
+    {
+      "name": "guard.verify_authorization",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "x402.verify",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "x402.settle_sandbox",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": "sandbox:7f81fa08dcf3b40b05a1d3f3cde1d643"
+    },
+    {
+      "name": "x402.replay_refused",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "pass": true,
+      "detail": "duplicate_settlement"
+    },
+    {
+      "name": "completion.issue",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "completion.verify",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "audit.chain",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": "total 1.5"
+    },
+    {
+      "name": "anchor.verify",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": "7bf9179ba21fe69594051776fb8565c0c27959ea03fe9d58c895a32cadc5c20f"
+    },
+    {
+      "name": "anchor.inclusion_proof",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "offline.bundle_create",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "offline.bundle_verify",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "offline.sync_idempotent",
+      "expected": "PASS",
+      "actual": "PASS",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "summary": {
+    "robotId": "robot-7",
+    "operation": "deliver.parcel",
+    "amount": "1.5",
+    "authorizationReceiptId": "d743b12ca35607391ae8a9c695200e9ea436c3d74253ee3eba610cf41a8e932c",
+    "x402Transaction": "sandbox:7f81fa08dcf3b40b05a1d3f3cde1d643",
+    "anchorRoot": "7bf9179ba21fe69594051776fb8565c0c27959ea03fe9d58c895a32cadc5c20f",
+    "bundleDigest": "c909807f1c15468e61c4c0bf2df5654ac0c85b0468181da3fa4720147a8a7a8f",
+    "totalAuthorized": "1.5"
+  },
+  "executionProof": "NOT_INCLUDED",
+  "note": "Sandbox pilot: the x402 settlement is labelled sandbox and moves no funds."
+}
