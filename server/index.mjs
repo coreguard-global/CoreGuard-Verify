@@ -41,6 +41,7 @@ import {
   leaseInfo,
   releaseLease,
   renewLease,
+  rateLimitHit,
 } from './storage.mjs';
 import { issuerKeyHistory } from './kms.mjs';
 import { log, LOG_REQUESTS } from './log.mjs';
@@ -58,6 +59,8 @@ import {
 } from '../x402/packages/core/src/pi-scheme.js';
 import { encodePaymentRequired, encodePaymentResponse, decodePaymentSignature } from '../x402/packages/core/src/headers.js';
 import { createFacilitator, sandboxSettler } from '../x402/packages/core/src/facilitator.js';
+import { signatureVerifier } from './native-verify.mjs';
+import { createHorizonVerifier } from './horizon.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -78,6 +81,7 @@ const x402Facilitator = createFacilitator({
   issuerPublicKeys: X402_ENABLED ? piar1PinnedKeys() : [],
   settler: sandboxSettler(),
   nowSeconds: () => Math.floor(Date.now() / 1000),
+  signatureVerifier: signatureVerifier(),
 });
 
 // App-to-user (A2U) payouts. Off by default: they move app funds, so they need
@@ -90,6 +94,12 @@ const a2uNumber = (name, fallback) => {
 };
 const A2U_MAX_PER_PAYMENT = a2uNumber('PI_A2U_MAX_PER_PAYMENT', 10);
 const A2U_MAX_PER_DAY = a2uNumber('PI_A2U_MAX_PER_DAY', 100);
+
+// Horizon read-back: independent ledger confirmation after the Platform says
+// a payment completed. Off by default; when on, a mismatch downgrades the
+// execution receipt to UNKNOWN (never a false ALLOW).
+const HORIZON_VERIFY_ENABLED = String(process.env.PI_HORIZON_VERIFY || '').trim() === '1';
+const horizonVerifier = createHorizonVerifier({ baseUrl: process.env.PI_HORIZON_BASE || undefined });
 
 // Origins explicitly trusted beyond this server's own Host. A deployment behind a
 // proxy whose public host differs can name it here (comma separated). Same-origin is
@@ -621,8 +631,34 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     },
   });
 
-  let status = decision.verdict;
-  if (decision.verdict === VERDICT.ALLOW) {
+  let effectiveDecision = decision;
+  if (HORIZON_VERIFY_ENABLED && observed?.txid) {
+    const horizon = await horizonVerifier
+      .verifyPayment({ txid: observed.txid, payee: intent.payee, amountPi: intent.amountPi })
+      .catch((err) => ({ ok: false, code: 'HORIZON_UNAVAILABLE', detail: String(err?.message || err), record: null }));
+    const horizonCheck = {
+      id: 'horizon_execution',
+      label: 'Horizon confirms the payment',
+      pass: horizon.ok,
+      detail: horizon.ok ? `${horizon.record.amount} to ${horizon.record.to}` : `${horizon.code}: ${horizon.detail}`,
+    };
+    baseSteps.push({
+      kind: 'horizon_readback',
+      at: new Date().toISOString(),
+      payload: { ok: horizon.ok, code: horizon.code, txid: observed.txid, matchedTo: horizon.record?.to ?? null, matchedAmount: horizon.record?.amount ?? null },
+    });
+    effectiveDecision = horizon.ok
+      ? { ...decision, checks: [...decision.checks, horizonCheck] }
+      : {
+          ...decision,
+          verdict: VERDICT.UNKNOWN,
+          reason: 'Horizon did not confirm the payment — settlement is not confirmed',
+          checks: [...decision.checks, horizonCheck],
+        };
+  }
+
+  let status = effectiveDecision.verdict;
+  if (effectiveDecision.verdict === VERDICT.ALLOW) {
     try {
       await pi.complete(paymentId, observed.txid);
       status = 'PAID';
@@ -646,9 +682,9 @@ async function completePayment({ intent, invoice, paymentId, session }) {
   const receipt = buildReceipt({
     subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
     steps: baseSteps,
-    checks: decision.checks,
-    verdict: status === 'PAID' ? VERDICT.ALLOW : decision.verdict === VERDICT.ALLOW ? VERDICT.UNKNOWN : decision.verdict,
-    reason: status === 'PAID' ? 'payment executed exactly as authorized' : decision.reason,
+    checks: effectiveDecision.checks,
+    verdict: status === 'PAID' ? VERDICT.ALLOW : effectiveDecision.verdict === VERDICT.ALLOW ? VERDICT.UNKNOWN : effectiveDecision.verdict,
+    reason: status === 'PAID' ? 'payment executed exactly as authorized' : effectiveDecision.reason,
     network: pi.network,
     mode: pi.mode,
     key: receiptKey(),
@@ -664,7 +700,7 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     verdict: receipt.verdict,
   });
   storeReceipt(receipt, { kind: 'execution', status });
-  return { decision: { ...decision, verdict: receipt.verdict }, receipt, observed };
+  return { decision: { ...effectiveDecision, verdict: receipt.verdict }, receipt, observed };
 }
 
 /* ------------------------------------------------------------- attack lab */
@@ -929,6 +965,14 @@ const RATE_LIMITS = Object.fromEntries(
   })
 );
 
+// Shared (Postgres-backed) rate limiting: every instance counts against the
+// same buckets, so the budget is fleet-wide. Needs PI_STORE=postgres.
+const RATE_SHARED_REQUESTED = String(process.env.PI_RATE_SHARED || '').trim() === '1';
+const RATE_SHARED = RATE_SHARED_REQUESTED && STORE_BACKEND === 'postgres';
+if (RATE_SHARED_REQUESTED && !RATE_SHARED) {
+  console.warn('RATE: PI_RATE_SHARED needs PI_STORE=postgres — using the in-memory limiter');
+}
+
 const rateBuckets = new Map();
 let rateSweepAt = 0;
 
@@ -973,13 +1017,26 @@ function rateKind(method, pathname) {
 }
 
 /** Answers 429 (and writes nothing) when a bucket is exhausted. Returns true when handled. */
-function limitRequest(req, res, session, pathname) {
+async function limitRequest(req, res, session, pathname) {
   const at = now();
-  sweepRate(at);
+  if (!RATE_SHARED) sweepRate(at);
   const kind = rateKind(req.method, pathname);
   const limits = RATE_LIMITS[kind];
-  const ipRetry = rateHit(rateKey(kind, 'ip', clientIp(req)), limits.ip, at);
-  const sessionRetry = session ? rateHit(rateKey(kind, 'uid', session.uid), limits.session, at) : null;
+  let ipRetry;
+  let sessionRetry;
+  if (RATE_SHARED) {
+    try {
+      ipRetry = await rateLimitHit(rateKey(kind, 'ip', clientIp(req)), limits.ip, RATE_WINDOW_MS, at);
+      sessionRetry = session ? await rateLimitHit(rateKey(kind, 'uid', session.uid), limits.session, RATE_WINDOW_MS, at) : null;
+    } catch (err) {
+      log('error', 'ratelimit.unavailable', { message: String(err?.message || err) });
+      json(res, 503, { error: 'rate limiter unavailable', code: 'RATE_LIMIT_UNAVAILABLE' });
+      return true;
+    }
+  } else {
+    ipRetry = rateHit(rateKey(kind, 'ip', clientIp(req)), limits.ip, at);
+    sessionRetry = session ? rateHit(rateKey(kind, 'uid', session.uid), limits.session, at) : null;
+  }
   const retryAfter = Math.max(ipRetry || 0, sessionRetry || 0);
   if (!retryAfter) return false;
   json(
@@ -1104,6 +1161,7 @@ const publicConfig = () => ({
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
     x402: X402_ENABLED ? 'ENABLED' : 'DISABLED',
     a2uPayouts: A2U_ENABLED ? 'ENABLED' : 'DISABLED',
+    horizonReadback: HORIZON_VERIFY_ENABLED ? 'ENABLED' : 'DISABLED',
   },
   piar1: piar1Info(),
   x402: {
@@ -1118,7 +1176,7 @@ const publicConfig = () => ({
     maxPerDay: A2U_MAX_PER_DAY,
     operator: 'store owner only',
   },
-  rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, buckets: RATE_LIMITS },
+  rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, shared: RATE_SHARED, buckets: RATE_LIMITS },
   storage: {
     backend: STORE_BACKEND,
     evidenceFormat: EVIDENCE_FORMAT,
@@ -1672,6 +1730,7 @@ route('GET', '/api/metrics', async (req, res) => {
       })(),
     },
     rateBuckets: rateBuckets.size,
+    sharedRateLimit: RATE_SHARED,
     memory: { rss: mem.rss, heapUsed: mem.heapUsed },
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
   });
@@ -1905,7 +1964,7 @@ const server = http.createServer(async (req, res) => {
 
   // Health is what a load balancer polls; limiting it would take a store down
   // under the very load the limits exist to survive.
-  if (pathname !== '/api/health' && limitRequest(req, res, session, pathname)) return;
+  if (pathname !== '/api/health' && (await limitRequest(req, res, session, pathname))) return;
 
   let body = {};
   if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {

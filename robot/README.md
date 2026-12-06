@@ -69,7 +69,7 @@ the daily ceiling, so an operator can prove a fleet stayed in budget.
 ## Quick start
 
 ```bash
-npm --prefix robot test     # 60 tests (task, guard, replay, completion, delegation, sync, anchor, OM1 adapter, MCP stdio + HTTP, pilot, fuzz)
+npm --prefix robot test     # 61 tests (task, guard, replay, completion, delegation, sync, anchor, OM1 adapter, MCP stdio + HTTP/SSE, pilot, fuzz)
 npm --prefix robot run demo # one task: authorize -> complete -> audit, offline
 ```
 
@@ -79,7 +79,7 @@ OM1 can mount the guard either way:
 
 ```bash
 npm --prefix robot run mcp       # stdio
-npm --prefix robot run mcp:http  # stateless HTTP on POST /mcp
+npm --prefix robot run mcp:http  # HTTP MCP: sessions + SSE stream on /mcp
 ```
 
 The HTTP transport takes `PI_MCP_HTTP_PORT`, `PI_MCP_HTTP_HOST` and an optional

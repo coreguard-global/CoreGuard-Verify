@@ -77,7 +77,7 @@ function outcomeDigestOf(outcome) {
  * @param {number} args.startedAt
  * @param {number} args.finishedAt
  */
-export function issueCompletion({ authorization, outcome, sensor, issuer, startedAt, finishedAt } = {}) {
+export function issueCompletion({ authorization, outcome, sensor, issuer, startedAt, finishedAt, signatureVerifier } = {}) {
   const fail = (code, error) => ({ ok: false, code, error, completion: null });
 
   if (!isPlainObject(authorization) || authorization.kind !== "AUTHORIZATION") {
@@ -136,8 +136,9 @@ export function issueCompletion({ authorization, outcome, sensor, issuer, starte
       typeof signature !== "string" || !HEX128_RE.test(signature)) {
     return fail("MALFORMED_INPUT", "signers must return 64 bytes of lowercase hex");
   }
-  if (!verifySignatureHex(sensor.publicKeyHex, bytes, sensorSignature) ||
-      !verifySignatureHex(issuer.publicKeyHex, bytes, signature)) {
+  const verifyFn = signatureVerifier || verifySignatureHex;
+  if (!verifyFn(sensor.publicKeyHex, bytes, sensorSignature) ||
+      !verifyFn(issuer.publicKeyHex, bytes, signature)) {
     return fail("BAD_SIGNATURE", "a signer does not match its public key");
   }
 
@@ -154,7 +155,7 @@ export function issueCompletion({ authorization, outcome, sensor, issuer, starte
  *
  * @returns {{decision:"PASS"|"BLOCK", code:string|null, reasons:Array, checks:Array}}
  */
-export function verifyCompletion({ completion, authorization, issuerPublicKeys } = {}) {
+export function verifyCompletion({ completion, authorization, issuerPublicKeys, signatureVerifier } = {}) {
   const reasons = [];
   const checks = [];
   const add = (id, ok, detail = "") => {
@@ -220,9 +221,10 @@ export function verifyCompletion({ completion, authorization, issuerPublicKeys }
   }
   add("DIGEST_MATCH", sha256Hex(canonicalJson(core)) === completion.digest, completion.digest);
 
+  const verifyFn = signatureVerifier || verifySignatureHex;
   const sensorOk =
     typeof completion.sensorSignature === "string" && HEX128_RE.test(completion.sensorSignature) &&
-    verifySignatureHex(completion.sensorPublicKeyHex, bytes, completion.sensorSignature);
+    verifyFn(completion.sensorPublicKeyHex, bytes, completion.sensorSignature);
   add("SENSOR_SIGNATURE_VALID", sensorOk, "outcome signed by the bound sensor");
 
   const pinned = new Set(
@@ -238,7 +240,7 @@ export function verifyCompletion({ completion, authorization, issuerPublicKeys }
   let issuerOk = false;
   if (typeof completion.signature === "string" && HEX128_RE.test(completion.signature)) {
     for (const key of pinned) {
-      if (verifySignatureHex(key, bytes, completion.signature)) {
+      if (verifyFn(key, bytes, completion.signature)) {
         issuerOk = true;
         break;
       }

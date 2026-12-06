@@ -108,18 +108,60 @@ test("bearer auth is enforced when a key is configured", async () => {
   }
 });
 
-test("wrong path is 404, GET is 405, notifications are 202", async () => {
+test("wrong path is 404, GET opens an SSE stream, notifications are 202", async () => {
   const dir = mkdtempSync(join(tmpdir(), "cg-mcp-http-"));
   const { server, url } = await start(createHttpHandler({ tools: toolsFor(dir).tools }));
+  const controller = new AbortController();
   try {
     const other = url.replace("/mcp", "/elsewhere");
     assert.equal((await rpc(other, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 404);
-    const get = await fetch(url);
-    assert.equal(get.status, 405);
+    const get = await fetch(url, { signal: controller.signal });
+    assert.equal(get.status, 200);
+    assert.match(get.headers.get("content-type") || "", /text\/event-stream/);
+    const reader = get.body.getReader();
+    const first = await Promise.race([
+      reader.read(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("no SSE chunk")), 2000)),
+    ]);
+    assert.match(new TextDecoder().decode(first.value), /: connected/);
+    controller.abort();
     const notification = await rpc(url, { jsonrpc: "2.0", method: "notifications/initialized" });
     assert.equal(notification.status, 202);
     assert.equal(notification.text, "");
   } finally {
+    controller.abort();
+    server.closeAllConnections?.();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sessions: initialize issues an id, unknown ids 404, DELETE terminates", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cg-mcp-http-"));
+  const { server, url } = await start(createHttpHandler({ tools: toolsFor(dir).tools }));
+  try {
+    const initRes = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    });
+    const sessionId = initRes.headers.get("mcp-session-id");
+    assert.ok(sessionId && sessionId.length >= 16, "initialize must return Mcp-Session-Id");
+    await initRes.text();
+
+    const ping = (headers) =>
+      fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" }) });
+    assert.equal((await ping({ "Mcp-Session-Id": sessionId })).status, 200);
+    assert.equal((await ping({ "Mcp-Session-Id": "bogus-session" })).status, 404);
+    assert.equal((await ping({})).status, 200, "stateless requests still work");
+
+    const deleted = await fetch(url, { method: "DELETE", headers: { "Mcp-Session-Id": sessionId } });
+    assert.equal(deleted.status, 204);
+    assert.equal((await ping({ "Mcp-Session-Id": sessionId })).status, 404);
+    const noHeader = await fetch(url, { method: "DELETE" });
+    assert.equal(noHeader.status, 405);
+  } finally {
+    server.closeAllConnections?.();
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }

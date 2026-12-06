@@ -31,3 +31,19 @@ Reading the numbers honestly:
   token and the sensor signature before signing the receipt.
 - These are single-threaded, single-process numbers. They say nothing about
   network latency, Pi Platform calls or hardware-backed keys.
+
+## With native verification (`PI_NATIVE_VERIFY=1`)
+
+Same machine, same method, `n=100` (authorize `n=50`), signing with
+`node:crypto` and verifying through the injectable `signatureVerifier` seam in
+the PIAR/1 core. Decisions and signed bytes are identical; only speed changes.
+
+| operation | iterations | ms/op | ops/sec |
+| --- | --- | --- | --- |
+| `verifyCapabilityToken` (native) | 100 | 0.853 | 1172 |
+| `authorizeOperation` (native) | 50 | 1.890 | 529 |
+| `verifyAuthorization` (native) | 100 | 0.887 | 1127 |
+| `verifyCompletion` (native) | 100 | 0.603 | 1657 |
+| `x402Facilitator.verify` (native) | 100 | 0.907 | 1102 |
+
+Reproduce: `PI_NATIVE_VERIFY=1 node robot/scripts/bench.mjs --n 100`.

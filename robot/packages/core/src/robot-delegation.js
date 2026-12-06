@@ -118,7 +118,7 @@ export function checkAttenuation(parentTask, childTask) {
  * @param {{publicKeyHex:string, sign:(bytes:Uint8Array)=>string}} args.delegator
  * @param {string} args.delegateePublicKeyHex  key allowed to delegate next
  */
-export function createDelegation({ parentToken, childTask, delegator, delegateePublicKeyHex } = {}) {
+export function createDelegation({ parentToken, childTask, delegator, delegateePublicKeyHex, signatureVerifier } = {}) {
   const fail = (code, error) => ({ ok: false, code, error, delegation: null, childToken: null });
 
   let parent;
@@ -158,7 +158,7 @@ export function createDelegation({ parentToken, childTask, delegator, delegateeP
   if (typeof signature !== "string" || !HEX128_RE.test(signature)) {
     return fail("MALFORMED_INPUT", "delegator.sign must return 64 bytes of lowercase hex");
   }
-  if (!verifySignatureHex(delegator.publicKeyHex, bytes, signature)) {
+  if (!(signatureVerifier || verifySignatureHex)(delegator.publicKeyHex, bytes, signature)) {
     return fail("BAD_SIGNATURE", "delegator.sign does not sign with delegator.publicKeyHex");
   }
 
@@ -207,7 +207,7 @@ function newChainResult() {
  * @param {string[]} [args.revocationPublicKeys]
  * @param {number} args.nowSeconds
  */
-export function verifyDelegationChain({ rootToken, delegations = [], rootPublicKeys, revocationList = null, revocationPublicKeys = [], nowSeconds } = {}) {
+export function verifyDelegationChain({ rootToken, delegations = [], rootPublicKeys, revocationList = null, revocationPublicKeys = [], nowSeconds, signatureVerifier } = {}) {
   const chain = newChainResult();
   const { add, finish } = chain;
 
@@ -233,7 +233,7 @@ export function verifyDelegationChain({ rootToken, delegations = [], rootPublicK
     add("ISSUER_KEY_NOT_PINNED", false, "no pinned root key was supplied");
     return finish();
   }
-  const rootCheck = verifyCapabilityToken({ token: rootToken, issuerPublicKeys: rootKeys, nowSeconds });
+  const rootCheck = verifyCapabilityToken({ token: rootToken, issuerPublicKeys: rootKeys, nowSeconds, signatureVerifier });
   add("ROOT_TOKEN", rootCheck.decision === "PASS", rootCheck.reasons[0]?.message ?? "ok");
   if (rootCheck.decision !== "PASS") return finish();
 
@@ -272,7 +272,7 @@ export function verifyDelegationChain({ rootToken, delegations = [], rootPublicK
       `${at} digest`);
     add(`${at}_CHILD_SIGNATURE`,
       typeof link.childToken.signature === "string" && HEX128_RE.test(link.childToken.signature) &&
-        verifySignatureHex(link.delegatorPublicKeyHex, bytes, link.childToken.signature),
+        (signatureVerifier || verifySignatureHex)(link.delegatorPublicKeyHex, bytes, link.childToken.signature),
       `${at} signed by delegator`);
 
     for (const rule of checkAttenuation(parent, childTask)) add(`${at}_${rule.id}`, rule.ok, rule.detail);
@@ -290,7 +290,7 @@ export function verifyDelegationChain({ rootToken, delegations = [], rootPublicK
 
   const leafToken = chainTokens[chainTokens.length - 1];
   const leafKeys = delegations.length ? [delegations[delegations.length - 1].delegatorPublicKeyHex] : rootKeys;
-  const leafCheck = verifyCapabilityToken({ token: leafToken, issuerPublicKeys: leafKeys, nowSeconds });
+  const leafCheck = verifyCapabilityToken({ token: leafToken, issuerPublicKeys: leafKeys, nowSeconds, signatureVerifier });
   add("LEAF_TOKEN", leafCheck.decision === "PASS", leafCheck.reasons[0]?.message ?? "ok");
 
   if (revocationList !== null && revocationList !== undefined) {

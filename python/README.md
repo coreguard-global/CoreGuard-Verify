@@ -22,11 +22,16 @@ What it covers:
 - pure-Python Ed25519 verification (RFC 8032), verify-only;
 - capability token checks: shape, digest, pinned signature, validity window;
 - completion checks: authorization link, outcome digest, sensor signature,
-  guard countersignature, window.
+  guard countersignature, window;
+- PIAR/1 receipt checks: canonical core digest, signature, pinning, binding
+  (PAYMENT and XDR), policy evaluation, TTL and window (30 s skew);
+- delegation chains: attenuation at every link, digest chaining, signed
+  revocation lists (an invalid or expired list refuses the whole chain);
+- offline bundles: bundle signature, every authorization and completion
+  re-verified, duplicates inside the bundle refused.
 
-What it deliberately does not do: issue tokens, sign anything, verify PIAR/1
-payment receipts, delegation chains or offline bundles. Those stay in
-JavaScript (`robot/packages/core/`).
+What it deliberately does not do: issue tokens, sign anything, or settle
+payments. Issuance stays in JavaScript (`robot/packages/core/`).
 
 Every failure is a refusal with a code; malformed input never raises.
 

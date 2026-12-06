@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { issueCapabilityToken } from "../packages/core/src/robot-task.js";
 import { authorizeOperation } from "../packages/core/src/robot-guard.js";
 import { issueCompletion } from "../packages/core/src/robot-completion.js";
+import { createDelegation, createRevocationList } from "../packages/core/src/robot-delegation.js";
+import { createBundle } from "../packages/core/src/robot-sync.js";
 import { NOW, makeRobotKeys, makeTask, signMeasurement } from "../test/fixtures.js";
 
 const outPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "python", "vectors.json");
@@ -46,6 +48,54 @@ const completionIssued = issueCompletion({
   finishedAt: NOW + 100,
 });
 if (!completionIssued.ok) throw new Error(completionIssued.error);
+
+
+// --- Delegation chain: operator -> fleet -> robot (mirrors robot-delegation.test.js)
+const fleet = keys.merchant;
+const fleetTaskInput = { ...task, robotId: "fleet-1", amountMaxPerOperation: "1.5", amountMaxPerDay: "8" };
+const level1 = createDelegation({
+  parentToken: token,
+  childTask: fleetTaskInput,
+  delegator: keys.operator,
+  delegateePublicKeyHex: fleet.publicKeyHex,
+});
+if (!level1.ok) throw new Error(level1.error);
+const robotTaskInput = { ...task, amountMaxPerOperation: "1", amountMaxPerDay: "5" };
+const level2 = createDelegation({
+  parentToken: level1.childToken,
+  childTask: robotTaskInput,
+  delegator: fleet,
+  delegateePublicKeyHex: keys.sensor.publicKeyHex,
+});
+if (!level2.ok) throw new Error(level2.error);
+const revocationList = createRevocationList({
+  serial: 1,
+  revokedDigests: [level2.childToken.digest],
+  issuer: keys.operator,
+  nowSeconds: NOW + 150,
+}).list;
+const widenedTask = { ...task, amountMaxPerOperation: "99", amountMaxPerDay: "99" };
+const widenedChild = issueCapabilityToken({ task: widenedTask, issuer: keys.operator }).token;
+
+// --- Offline bundle signed by the robot sensor.
+const bundleCreated = createBundle({
+  robotId: "robot-7",
+  authorizations: [authorized.authorization],
+  completions: [completionIssued.completion],
+  signer: keys.sensor,
+  createdAt: NOW + 200,
+});
+if (!bundleCreated.ok) throw new Error(bundleCreated.error);
+const duplicateBundle = createBundle({
+  robotId: "robot-7",
+  authorizations: [authorized.authorization, authorized.authorization],
+  completions: [completionIssued.completion],
+  signer: keys.sensor,
+  createdAt: NOW + 200,
+}).bundle;
+
+const tamperedAuthorization = structuredClone(authorized.authorization);
+tamperedAuthorization.amount = "0.1";
 
 const tamperedToken = structuredClone(token);
 tamperedToken.amountMaxPerDay = "9999";
@@ -90,8 +140,48 @@ const file = {
       expected: { decision: "BLOCK", code: "AUTHORIZATION_LINK_MISMATCH" },
     },
   ],
+  piarCases: [
+    { name: "valid", authorization: authorized.authorization, nowSeconds: NOW + 30, expected: { decision: "PASS", code: null } },
+    { name: "tampered-envelope-amount", authorization: tamperedAuthorization, nowSeconds: NOW + 30, expected: { decision: "BLOCK", code: "INTENT_AMOUNT_MATCH" } },
+    { name: "expired-receipt", authorization: authorized.authorization, nowSeconds: authorized.authorization.receipt.expiresAt + 31, expected: { decision: "BLOCK", code: "RECEIPT_EXPIRED" } },
+  ],
+  delegationCases: [
+    {
+      name: "valid-chain",
+      rootToken: token,
+      delegations: [level1.delegation, level2.delegation],
+      nowSeconds: NOW + 200,
+      expected: { decision: "PASS", code: null },
+    },
+    {
+      name: "widened-child",
+      rootToken: token,
+      delegations: [{
+        v: "RPG/1",
+        kind: "DELEGATION",
+        parentDigest: token.digest,
+        childToken: widenedChild,
+        delegatorPublicKeyHex: keys.operator.publicKeyHex,
+        delegateePublicKeyHex: keys.sensor.publicKeyHex,
+      }],
+      nowSeconds: NOW + 200,
+      expected: { decision: "BLOCK", code: "ATTENUATION_FAILED" },
+    },
+    {
+      name: "revoked-leaf",
+      rootToken: token,
+      delegations: [level1.delegation, level2.delegation],
+      revocationList,
+      nowSeconds: NOW + 200,
+      expected: { decision: "BLOCK", code: "TOKEN_REVOKED" },
+    },
+  ],
+  bundleCases: [
+    { name: "valid", bundle: bundleCreated.bundle, nowSeconds: NOW + 300, expected: { decision: "PASS", code: null } },
+    { name: "duplicate-authorization", bundle: duplicateBundle, nowSeconds: NOW + 300, expected: { decision: "BLOCK", code: "DUPLICATE_AUTHORIZATION" } },
+  ],
 };
 
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, JSON.stringify(file, null, 2) + "\n");
-console.log(`wrote ${file.tokenCases.length} token + ${file.completionCases.length} completion vectors to ${outPath}`);
+console.log(`wrote ${file.tokenCases.length} token + ${file.completionCases.length} completion + ${file.piarCases.length} piar + ${file.delegationCases.length} delegation + ${file.bundleCases.length} bundle vectors to ${outPath}`);

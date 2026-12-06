@@ -10,6 +10,7 @@
 // disagreement, so it can gate a release or a demo rehearsal.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer as createHttpServer } from 'node:http';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
+import { createHorizonVerifier } from '../server/horizon.mjs';
 import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
 import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
 import { decodePaymentRequired } from '../x402/packages/core/src/headers.js';
@@ -1266,6 +1268,125 @@ const main = async () => {
   } finally {
     await stopServer(a2uChild);
     rmSync(a2uDir, { recursive: true, force: true });
+  }
+
+  section('Horizon read-back');
+  const horizonWallet = 'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD';
+  const horizonUnit = (routes) =>
+    createHorizonVerifier({
+      baseUrl: 'http://horizon.test',
+      fetchImpl: async (url) => {
+        const hit = routes(new URL(url).pathname);
+        return { status: hit.status, text: async () => JSON.stringify(hit.body) };
+      },
+    });
+  const horizonMatch = await horizonUnit((path) =>
+    path.endsWith('/payments')
+      ? { status: 200, body: { _embedded: { records: [{ from: 'GOTHER', to: horizonWallet, amount: '1.50', asset_type: 'native' }] } } }
+      : { status: 200, body: { successful: true, result_code: 'tx_SUCCESS' } }
+  ).verifyPayment({ txid: 'tx12345678', payee: horizonWallet, amountPi: 1.5 });
+  ok('Horizon verifier accepts a matching payment record', horizonMatch.ok === true, horizonMatch.code);
+  const horizonWrongAmount = await horizonUnit((path) =>
+    path.endsWith('/payments')
+      ? { status: 200, body: { _embedded: { records: [{ from: 'GOTHER', to: horizonWallet, amount: '2', asset_type: 'native' }] } } }
+      : { status: 200, body: { successful: true } }
+  ).verifyPayment({ txid: 'tx12345678', payee: horizonWallet, amountPi: 1.5 });
+  ok('Horizon verifier refuses a wrong amount', horizonWrongAmount.ok === false && horizonWrongAmount.code === 'HORIZON_PAYMENT_NOT_FOUND', horizonWrongAmount.code);
+  const horizonMissing = await horizonUnit(() => ({ status: 404, body: {} })).verifyPayment({ txid: 'tx12345678', payee: horizonWallet, amountPi: 1.5 });
+  ok('Horizon verifier refuses an unknown transaction', horizonMissing.ok === false && horizonMissing.code === 'HORIZON_TX_NOT_FOUND', horizonMissing.code);
+
+  let horizonMode = 'match';
+  let horizonAmount = '50';
+  let horizonStubWallet = '';
+  const horizonStub = createHttpServer((req, res) => {
+    const send = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    let pathname = '';
+    try {
+      pathname = new URL(req.url, 'http://localhost').pathname;
+    } catch {
+      pathname = req.url || '';
+    }
+    if (pathname.endsWith('/payments')) {
+      if (horizonMode === 'empty') return send(200, { _embedded: { records: [] } });
+      return send(200, { _embedded: { records: [{ from: 'GOTHERWALLET', to: horizonStubWallet, amount: horizonAmount, asset_type: 'native' }] } });
+    }
+    if (horizonMode === 'txfail') return send(404, {});
+    return send(200, { successful: true, result_code: 'tx_SUCCESS' });
+  });
+  await new Promise((resolve) => horizonStub.listen(0, '127.0.0.1', resolve));
+  const horizonBase = `http://127.0.0.1:${horizonStub.address().port}`;
+
+  const hzDir = mkdtempSync(join(tmpdir(), 'cg-horizon-'));
+  const hzPort = 4500 + (process.pid % 400);
+  const hzBase = `http://127.0.0.1:${hzPort}`;
+  let hzChild = null;
+  try {
+    hzChild = startServer(hzPort, { PI_DATA_DIR: hzDir, PI_HORIZON_VERIFY: '1', PI_HORIZON_BASE: horizonBase });
+    ok('the Horizon-verifying store starts', await waitForServer(hzBase), hzChild.tail());
+    const hzOperator = await signIn('merchant', hzBase);
+    await req('/api/merchant/claim', { method: 'POST', cookie: hzOperator.cookie, base: hzBase });
+    horizonStubWallet = (await req('/api/me', { base: hzBase })).json?.wallet || '';
+    const hzPayer = await signIn('horizon_payer', hzBase);
+    const hzIntent = (await req('/api/intents', { method: 'POST', cookie: hzPayer.cookie, body: { invoiceId: 'inv_checkout_50' }, base: hzBase })).json?.intent;
+    const hzPaymentId = 'pi_pay_horizon_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: hzPayer.cookie, body: { intentId: hzIntent.id, paymentId: hzPaymentId }, base: hzBase });
+    const hzDone = await req('/api/payments/complete', { method: 'POST', cookie: hzPayer.cookie, body: { intentId: hzIntent.id, paymentId: hzPaymentId }, base: hzBase });
+    const hzCheck = hzDone.json?.receipt?.checks?.find((check) => check.id === 'horizon_execution');
+    ok(
+      'a Horizon-confirmed payment settles ALLOW with the read-back check',
+      hzDone.json?.verdict === 'ALLOW' && hzCheck?.pass === true,
+      `${hzDone.json?.verdict} ${hzCheck?.detail || ''}`
+    );
+
+    horizonMode = 'empty';
+    horizonAmount = '1';
+    const hzInvoice = (await req('/api/invoices', { method: 'POST', cookie: hzOperator.cookie, body: { label: 'Horizon negative probe', amountPi: 1 }, base: hzBase })).json?.invoice;
+    const hzIntent2 = (await req('/api/intents', { method: 'POST', cookie: hzPayer.cookie, body: { invoiceId: hzInvoice.id }, base: hzBase })).json?.intent;
+    const hzPaymentId2 = 'pi_pay_horizon2_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: hzPayer.cookie, body: { intentId: hzIntent2.id, paymentId: hzPaymentId2 }, base: hzBase });
+    const hzRefused = await req('/api/payments/complete', { method: 'POST', cookie: hzPayer.cookie, body: { intentId: hzIntent2.id, paymentId: hzPaymentId2 }, base: hzBase });
+    const hzCheck2 = hzRefused.json?.receipt?.checks?.find((check) => check.id === 'horizon_execution');
+    ok(
+      'a payment Horizon cannot confirm is UNKNOWN, never a false ALLOW',
+      hzRefused.json?.verdict === 'UNKNOWN' && hzCheck2?.pass === false,
+      `${hzRefused.json?.verdict} ${hzCheck2?.detail || ''}`
+    );
+  } finally {
+    await stopServer(hzChild);
+    horizonStub.closeAllConnections?.();
+    await new Promise((resolve) => horizonStub.close(resolve));
+    rmSync(hzDir, { recursive: true, force: true });
+  }
+
+  section('Native Ed25519 verification');
+  const nvDir = mkdtempSync(join(tmpdir(), 'cg-native-'));
+  const nvPort = 4600 + (process.pid % 400);
+  const nvBase = `http://127.0.0.1:${nvPort}`;
+  let nvChild = null;
+  try {
+    nvChild = startServer(nvPort, { PI_DATA_DIR: nvDir, PI_PIAR1: '1', PI_NATIVE_VERIFY: '1' });
+    ok('the native-verify store starts', await waitForServer(nvBase), nvChild.tail());
+    const nvPayer = await signIn('native_payer', nvBase);
+    const nvIntent = (await req('/api/intents', { method: 'POST', cookie: nvPayer.cookie, body: { invoiceId: 'inv_checkout_50' }, base: nvBase })).json?.intent;
+    const nvAuth = await req('/api/payments/authorize', {
+      method: 'POST',
+      cookie: nvPayer.cookie,
+      body: { intentId: nvIntent.id, paymentId: 'pi_pay_native_' + Date.now() },
+      base: nvBase,
+    });
+    ok('authorize still returns ALLOW with PIAR/1 attached', nvAuth.json?.verdict === 'ALLOW' && !!nvAuth.json?.piar1?.receipt, JSON.stringify(nvAuth.json?.reason));
+    const nvVerified = await req('/api/piar1/verify', {
+      method: 'POST',
+      base: nvBase,
+      body: { receipt: nvAuth.json?.piar1?.receipt, intent: nvAuth.json?.piar1?.intent, expectedPolicy: nvAuth.json?.piar1?.policy },
+    });
+    ok('the native verifier reaches the same PASS decision', nvVerified.json?.decision === 'PASS', JSON.stringify(nvVerified.json?.reasons));
+  } finally {
+    await stopServer(nvChild);
+    rmSync(nvDir, { recursive: true, force: true });
   }
 
   section('Clean up');

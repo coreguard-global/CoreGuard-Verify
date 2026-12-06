@@ -99,8 +99,9 @@ export function authorizeOperation({
   nowSeconds,
   spentToday = "0",
   ttlSeconds = 600,
+  signatureVerifier,
 } = {}) {
-  const checked = verifyCapabilityToken({ token, issuerPublicKeys, nowSeconds });
+  const checked = verifyCapabilityToken({ token, issuerPublicKeys, nowSeconds, signatureVerifier });
   if (checked.decision !== "PASS") {
     return fail(checked.code, `capability token refused: ${checked.reasons[0]?.message ?? checked.code}`);
   }
@@ -146,7 +147,7 @@ export function authorizeOperation({
     return fail("MALFORMED_INPUT", "sensorSignature must be 64 bytes of lowercase hex");
   }
   const core = measurementCore(task, measurement);
-  if (!verifySignatureHex(task.sensorPublicKeyHex, utf8Bytes(canonicalJson(core)), sensorSignature)) {
+  if (!(signatureVerifier || verifySignatureHex)(task.sensorPublicKeyHex, utf8Bytes(canonicalJson(core)), sensorSignature)) {
     return fail("SENSOR_SIGNATURE_INVALID", "measurement was not signed by the token's sensor key");
   }
 
@@ -181,7 +182,7 @@ export function authorizeOperation({
     return fail("MALFORMED_INPUT", e.message);
   }
 
-  const issued = issueReceipt({ network: task.network, intent, policy, issuer, nowSeconds, ttlSeconds });
+  const issued = issueReceipt({ network: task.network, intent, policy, issuer, nowSeconds, ttlSeconds, signatureVerifier });
   if (!issued.ok) return fail(issued.code, issued.error);
 
   const authorization = {
@@ -218,7 +219,7 @@ export function authorizeOperation({
  *
  * @returns {{decision:"PASS"|"BLOCK", code:string|null, reasons:Array, checks:Array, executionProof:string}}
  */
-export function verifyAuthorization({ authorization, issuerPublicKeys, nowSeconds } = {}) {
+export function verifyAuthorization({ authorization, issuerPublicKeys, nowSeconds, signatureVerifier } = {}) {
   const reasons = [];
   const checks = [];
   const add = (id, ok, detail = "") => {
@@ -259,6 +260,7 @@ export function verifyAuthorization({ authorization, issuerPublicKeys, nowSecond
     context: { network: task.network, intent },
     issuerPublicKeys,
     nowSeconds,
+    signatureVerifier,
   });
   for (const check of result.checks ?? []) add(check.id, check.ok, check.detail);
   if (result.decision !== "PASS") {
@@ -290,7 +292,7 @@ export function verifyAuthorization({ authorization, issuerPublicKeys, nowSecond
  *
  * @returns {{decision:"PASS"|"BLOCK", code:string|null, total:string, count:number, reasons:Array}}
  */
-export function auditChain({ authorizations, issuerPublicKeys, nowSeconds } = {}) {
+export function auditChain({ authorizations, issuerPublicKeys, nowSeconds, signatureVerifier } = {}) {
   const reasons = [];
   if (!Array.isArray(authorizations)) {
     return { decision: "BLOCK", code: "MALFORMED_INPUT", total: "0", count: 0,
@@ -299,7 +301,7 @@ export function auditChain({ authorizations, issuerPublicKeys, nowSeconds } = {}
   const amounts = [];
   let ceiling = null;
   for (const authorization of authorizations) {
-    const result = verifyAuthorization({ authorization, issuerPublicKeys, nowSeconds });
+    const result = verifyAuthorization({ authorization, issuerPublicKeys, nowSeconds, signatureVerifier });
     if (result.decision !== "PASS") {
       reasons.push({ code: result.code, message: `authorization ${authorization?.receiptId ?? "unknown"}: ${result.reasons[0]?.message ?? result.code}` });
     }

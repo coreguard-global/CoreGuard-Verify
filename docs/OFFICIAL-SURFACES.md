@@ -25,6 +25,7 @@ Status legend:
 | Pi Payments (U2A) | `Pi.createPayment` + Platform API approve/complete/cancel | **BUILT** — approve only after an ALLOW decision, completion requires platform evidence, cancel only before settlement, interrupted payments resume instead of double-charging | `server/index.mjs`, `server/pi.mjs` |
 | Incomplete payments | `onIncompletePaymentFound` + `GET /payments/incomplete_server_payments` | **BUILT** (transport) — the SDK callback resumes the payment; the server is idempotent | `server/pi.mjs`, `public/js/pay.js` |
 | App-to-user payments (A2U) | `POST /payments` | **BUILT** — transport plus `POST /api/payments/a2u` behind `PI_A2U_ENABLED=1`, store-owner session only, per-payment and per-day caps, sealed receipt | `server/pi.mjs`, `server/index.mjs` |
+| Horizon read-back | Pi Horizon (testnet) | **BUILT** — `PI_HORIZON_VERIFY=1` independently confirms txid, payee and amount after completion; unconfirmed payments become UNKNOWN, never ALLOW | `server/horizon.mjs`, `POST /api/payments/complete` |
 | Pi Developer Portal / Web Console | developers.minepi.com | **EXTERNAL** — app registration, domain validation and API keys live there; configured through env. The listing package is prepared in `submissions/pi-app/` | `docs/SUBMISSION.md` |
 | Pi Developer MCP server | announced by Pi for its Developer Web Console | **NOT_PUBLIC** — no public endpoint or tool list could be verified, so nothing was integrated or claimed | — |
 | Official Pi npm package | none | **NOT_PUBLIC** — the npm name `pi-sdk` belongs to an unrelated "Pay Insights SDK", so this repo uses only Pi's official browser script and Platform API | — |
@@ -35,7 +36,7 @@ Status legend:
 | --- | --- | --- | --- |
 | FABRIC REST/MCP conventions | `fabric-protocol/fabric` SDK | **BUILT** — webhook HMAC, recovery Ed25519, `ApiKey`/`Session` auth, idempotency, error envelopes, MCP JSON-RPC, event polling | `fabric/` |
 | FABRIC conformance | official SDK | **BUILT** — recorded official vectors plus a live cross-check that runs the official SDK and compares byte for byte | `fabric/scripts/conformance.mjs` |
-| Python robot verifier | ROS2/RoboPay-side Python | **BUILT** — stdlib-only verifier for capability tokens and completions (canonical JSON + pure-Python Ed25519), checked against JS-generated vectors | `python/robot_verify.py` |
+| Python robot verifier | ROS2/RoboPay-side Python | **BUILT** — stdlib-only verifier with full parity for capability tokens, completions, PIAR/1 receipts, delegation chains (with revocation) and offline bundles, checked against JS-generated vectors | `python/robot_verify.py` |
 | FABRIC live node | FABRIC network | **EXTERNAL** — needs an identity and an account on the network | `fabric/README.md` |
 | Offer → robot task | FABRIC marketplace | **BUILT** — an accepted PI-priced offer becomes a signed-ready RobotTask; provenance stays outside the signed task | `fabric/packages/core/src/offer-task.js` |
 | OM1 runtime | OpenMind OM1 | **EXTERNAL** — the register-tool adapter and the MCP servers (stdio and stateless HTTP) are built and tested; no OM1 runtime or robot is available here | `robot/packages/adapters/om1.js`, `robot/packages/mcp/` |

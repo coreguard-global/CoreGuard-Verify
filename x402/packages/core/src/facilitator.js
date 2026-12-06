@@ -84,7 +84,7 @@ export function sandboxSettler() {
  * @param {object} [args.replayStore]  createMemoryReplayStore()
  * @param {number} [args.nowSeconds]   defaults to Date.now()/1000
  */
-export function createFacilitator({ issuerPublicKeys, settler, replayStore = createMemoryReplayStore(), nowSeconds } = {}) {
+export function createFacilitator({ issuerPublicKeys, settler, replayStore = createMemoryReplayStore(), nowSeconds, signatureVerifier } = {}) {
   if (!settler || typeof settler.settle !== "function") throw new TypeError("a settler is required");
 
   const clock = () => (typeof nowSeconds === "function" ? nowSeconds() : nowSeconds ?? Math.floor(Date.now() / 1000));
@@ -140,6 +140,7 @@ export function createFacilitator({ issuerPublicKeys, settler, replayStore = cre
       context: { network: requirements.network, intent },
       issuerPublicKeys,
       nowSeconds: at,
+      signatureVerifier,
     });
     if (check.decision !== "PASS") {
       return invalid("invalid_pi_receipt", { detail: check.code, network: requirements.network });

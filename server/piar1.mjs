@@ -15,6 +15,7 @@
 // bytes of the SPKI DER for Ed25519, and `sign()` emits raw 64-byte hex.
 
 import { keypair } from './store.mjs';
+import { signatureVerifier } from './native-verify.mjs';
 import { issuerKeyHistory } from './kms.mjs';
 import { issueReceipt, verifyReceipt } from '../piar1/packages/core/src/receipt.js';
 import { createPaymentIntent, isPiAddress, normalizePiAmount } from '../piar1/packages/core/src/intent.js';
@@ -120,6 +121,7 @@ export function issueAuthorizationReceipt({
     issuer: piar1Issuer(),
     nowSeconds,
     ttlSeconds,
+    signatureVerifier: signatureVerifier(),
   });
   if (!issued.ok) {
     return { ok: false, code: issued.code, error: issued.error, receipt: null, intent, policy };
@@ -158,5 +160,6 @@ export function verifyAuthorizationReceipt({
     issuerPublicKeys: pinned,
     nowSeconds,
     expectedPolicy,
+    signatureVerifier: signatureVerifier(),
   });
 }
