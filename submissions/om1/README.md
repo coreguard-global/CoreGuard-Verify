@@ -5,10 +5,12 @@ JSON5 modes, extended through input/action plugins and **MCP servers**. This
 package is the guard's OM1 integration:
 
 - `coreguard_guard_modes.json5` — an OM1 mode that mounts the guard's MCP
-  server over stdio.
-- `robot/packages/mcp/server.mjs` — the MCP server it calls, with the tools
-  `authorize_robot_operation`, `verify_robot_completion`,
+  server over stdio, with the HTTP alternative documented inline.
+- `robot/packages/mcp/server.mjs` — the MCP server it calls (stdio), with the
+  tools `authorize_robot_operation`, `verify_robot_completion`,
   `verify_capability_token` and `audit_chain`.
+- `robot/packages/mcp/http-server.mjs` — the same tools over stateless HTTP
+  (`transport: "http"`), with optional Bearer auth.
 
 ## Install
 
@@ -26,7 +28,7 @@ The MCP server is fail-closed: if a path or key is missing, every tool answers
 - Not an OM1 app-store listing. The OM1 repository has no public app
   submission process, so no claim of being first in the OM1 ecosystem is made.
 - Not a partnership with OpenMind/FABRIC, and not a compatibility claim beyond
-  the documented MCP stdio transport and mode schema.
+  the documented MCP stdio/http transports and mode schema.
 - The sensor signing key stays on the robot in a real deployment. The
   `PI_ROBOT_SENSOR_SEED_FILE` option exists only for local demos and tests.
 

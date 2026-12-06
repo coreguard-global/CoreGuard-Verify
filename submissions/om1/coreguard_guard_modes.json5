@@ -32,6 +32,14 @@
 
       agent_actions: [],
 
+      // HTTP alternative (stateless POST /mcp, same tools). Run
+      // `npm --prefix robot run mcp:http` first, then swap the stdio entry for:
+      // {
+      //   name: "coreguard-guard",
+      //   transport: "http",
+      //   url: "http://127.0.0.1:3999/mcp",
+      //   headers: { Authorization: "Bearer ${PI_ROBOT_MCP_KEY}" },
+      // },
       mcp_servers: [
         {
           name: "coreguard-guard",

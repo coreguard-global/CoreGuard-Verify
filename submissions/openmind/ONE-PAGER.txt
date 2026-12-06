@@ -16,7 +16,7 @@ verifies that a payment happened. The missing question is:
 We answer it with two receipts anyone can check without calling our server.
 
 WHAT IS PROVEN
-- 213 end-to-end checks, 34 guard tests, 27 x402 tests, 25 FABRIC
+- 213 end-to-end checks, 40 guard tests, 27 x402 tests, 25 FABRIC
   conformance tests (byte-identical with the official SDK), 71 PIAR/1 tests.
 - Ten releases, v0.1.0 to v0.9.0, CI green; no required runtime
   dependencies (pg is optional, only for Postgres).
