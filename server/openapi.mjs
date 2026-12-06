@@ -1,0 +1,309 @@
+// OpenAPI description of the HTTP API, served at GET /api/openapi.json.
+//
+// The spec is hand-maintained next to the routes; the verification suite
+// extracts every route() call from server/index.mjs and fails if one is
+// missing here, so the two cannot drift apart silently.
+
+const json = (schema) => ({ description: 'OK', content: { 'application/json': { schema } } });
+const free = { type: 'object', additionalProperties: true };
+const error = { $ref: '#/components/schemas/Error' };
+const err = (description) => ({ description, content: { 'application/json': { schema: error } } });
+const body = (schema) => ({ required: true, content: { 'application/json': { schema } } });
+const param = (name, description) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string' },
+  description,
+});
+const query = (name, description) => ({ name, in: 'query', required: false, schema: { type: 'string' }, description });
+
+export const OPENAPI_SPEC = {
+  openapi: '3.1.0',
+  info: {
+    title: 'CoreGuard Verify API',
+    version: '0.1.0',
+    description:
+      'Verifiable Pi payments: sessions, price book, intents, authorization/completion with sealed receipts, ' +
+      'PIAR/1 pre-payment authorization, the x402/2 Pi payment leg, evidence anchors and the attack lab. ' +
+      'Fail-closed throughout: UNKNOWN is never success, and a refused authorization can never be completed later.',
+  },
+  servers: [{ url: '/' }],
+  components: {
+    securitySchemes: {
+      cookieAuth: { type: 'apiKey', in: 'cookie', name: 'cg_sid' },
+    },
+    schemas: {
+      Error: {
+        type: 'object',
+        required: ['error'],
+        properties: {
+          error: { type: 'string' },
+          code: { type: 'string' },
+          detail: { type: 'string' },
+        },
+        additionalProperties: true,
+      },
+      Verdict: { type: 'string', enum: ['ALLOW', 'BLOCK', 'UNKNOWN'] },
+      Receipt: { type: 'object', description: 'A sealed cg-pi-receipt/1 evidence receipt.', additionalProperties: true },
+      SessionUser: {
+        type: 'object',
+        properties: {
+          uid: { type: 'string' },
+          username: { type: 'string' },
+        },
+        additionalProperties: true,
+      },
+    },
+  },
+  paths: {
+    '/api/health': {
+      get: { summary: 'Liveness, mode, storage backend and lease', responses: { 200: json(free) } },
+    },
+    '/api/config': {
+      get: { summary: 'Public configuration (mode, network, capabilities, rate limits, storage, PIAR/1, x402, A2U)', responses: { 200: json(free) } },
+    },
+    '/api/pinet': {
+      get: { summary: 'PiNet readiness and domain validation state', responses: { 200: json(free) } },
+    },
+    '/api/issuer-key': {
+      get: { summary: 'Published Ed25519 issuer key, rotation history and provider', responses: { 200: json(free) } },
+    },
+    '/api/openapi.json': {
+      get: { summary: 'This OpenAPI document', responses: { 200: json(free) } },
+    },
+    '/api/session': {
+      post: {
+        summary: 'Sign in (Pi access token in live mode, sandbox token otherwise); sets a SameSite=Strict session cookie',
+        requestBody: body({ type: 'object', properties: { accessToken: { type: 'string' } }, additionalProperties: true }),
+        responses: { 200: json(free), 401: err('Identity could not be verified'), 403: err('Cross-site request refused') },
+      },
+      delete: { summary: 'Sign out', responses: { 200: json(free) } },
+    },
+    '/api/me': {
+      get: { summary: 'Current session user', responses: { 200: json(free) } },
+    },
+    '/api/invoices': {
+      get: { summary: 'Public price book', responses: { 200: json(free) } },
+      post: {
+        summary: 'Publish a price (store owner only)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['label', 'amountPi'], additionalProperties: true }),
+        responses: { 201: json(free), 401: err('Session required'), 403: err('Not the store owner') },
+      },
+    },
+    '/api/invoices/{id}': {
+      delete: {
+        summary: 'Retire an invoice (history kept)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Invoice id')],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not the store owner'), 404: err('Not found') },
+      },
+    },
+    '/api/intents': {
+      post: {
+        summary: 'Create a server-side payment intent from the price book',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['invoiceId'], properties: { invoiceId: { type: 'string' } } }),
+        responses: { 201: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/payments/authorize': {
+      post: {
+        summary: 'Authorize a payment (ALLOW/BLOCK/UNKNOWN). With PI_PIAR1=1 a PIAR/1 receipt is issued before approval',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['intentId', 'paymentId'], additionalProperties: true }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Intent belongs to another Pioneer') },
+      },
+    },
+    '/api/payments/complete': {
+      post: {
+        summary: 'Complete exactly as authorized; a refused authorization can never be completed',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['intentId', 'paymentId'], additionalProperties: true }),
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/payments/resume': {
+      post: {
+        summary: 'Resume an interrupted payment instead of charging twice',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['paymentId'], properties: { paymentId: { type: 'string' } } }),
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/payments/cancel': {
+      post: {
+        summary: 'Cancel an approved-but-unsettled payment (refused once PAID)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['paymentId'], properties: { paymentId: { type: 'string' } } }),
+        responses: { 200: json(free), 401: err('Session required'), 409: err('Already settled') },
+      },
+    },
+    '/api/payments/a2u': {
+      post: {
+        summary: 'App-to-user payout under operator policy (PI_A2U_ENABLED=1, store owner only, per-payment and per-day caps)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['toUid', 'amountPi'], additionalProperties: true }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Store owner required'), 422: err('Over a payout cap'), 503: err('A2U disabled') },
+      },
+    },
+    '/api/receipts': {
+      get: {
+        summary: 'Evidence receipts, newest first, with verdict/kind filters',
+        parameters: [query('limit', '1..200'), query('verdict', 'ALLOW|BLOCK|UNKNOWN'), query('kind', 'authorization|execution|attack|a2u')],
+        responses: { 200: json(free) },
+      },
+    },
+    '/api/receipts/{id}': {
+      get: { summary: 'One sealed receipt by id', parameters: [param('id', 'Receipt id')], responses: { 200: json(free), 404: err('Not found') } },
+    },
+    '/api/verify/receipt': {
+      post: {
+        summary: 'Verify an evidence receipt seal (VALID/TAMPERED/INCOMPLETE)',
+        requestBody: body({ type: 'object', additionalProperties: true, description: '{receipt} or {receiptId}' }),
+        responses: { 200: json(free), 404: err('Receipt not found') },
+      },
+    },
+    '/api/stats': {
+      get: { summary: 'Receipt counts by verdict and paid total', responses: { 200: json(free) } },
+    },
+    '/api/metrics': {
+      get: { summary: 'Aggregate operations counters (no payment data)', responses: { 200: json(free) } },
+    },
+    '/api/anchor': {
+      get: {
+        summary: 'Signed daily Merkle anchor over the day\u2019s receipts (leaves included)',
+        parameters: [query('date', 'YYYY-MM-DD, defaults to today (UTC)')],
+        responses: { 200: json(free), 400: err('Bad date') },
+      },
+    },
+    '/api/anchor/verify': {
+      post: {
+        summary: 'Verify an anchor: recompute root + digest, check the issuer signature',
+        requestBody: body({ type: 'object', required: ['anchor'], additionalProperties: true }),
+        responses: { 200: json(free), 400: err('Anchor required') },
+      },
+    },
+    '/api/anchor/publish': {
+      post: {
+        summary: 'Publish today\u2019s anchor to the configured external witness (PI_ANCHOR_WITNESS_URL)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', additionalProperties: true, properties: { date: { type: 'string', description: 'YYYY-MM-DD' } } }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Store owner required'), 503: err('No witness configured') },
+      },
+    },
+    '/api/piar1': {
+      get: { summary: 'PIAR/1 bridge state', responses: { 200: json(free) } },
+    },
+    '/api/piar1/verify': {
+      post: {
+        summary: 'Verify a PIAR/1 receipt offline against the intent it binds (PASS/BLOCK; executionProof NOT_INCLUDED)',
+        requestBody: body({ type: 'object', required: ['receipt', 'intent'], additionalProperties: true }),
+        responses: { 200: json(free), 400: err('Receipt and intent required'), 503: err('PIAR/1 disabled') },
+      },
+    },
+    '/api/x402': {
+      get: { summary: 'x402/2 Pi scheme state', responses: { 200: json(free) } },
+    },
+    '/api/x402/requirements/{invoiceId}': {
+      get: {
+        summary: '402 challenge priced from the server-side book (PAYMENT-REQUIRED header)',
+        parameters: [param('invoiceId', 'Invoice id')],
+        responses: { 402: { description: 'Payment required', content: { 'application/json': { schema: free } } }, 404: err('Not found'), 503: err('x402 disabled') },
+      },
+    },
+    '/api/x402/verify': {
+      post: {
+        summary: 'Verify an x402 Pi payment payload (PIAR/1-backed)',
+        requestBody: body({ type: 'object', required: ['paymentPayload', 'paymentRequirements'], additionalProperties: true }),
+        responses: { 200: json(free), 400: err('Payload and requirements required'), 503: err('x402 disabled') },
+      },
+    },
+    '/api/x402/settle': {
+      post: {
+        summary: 'Settle an x402 Pi payment (sandbox-only in this server; 501 on live)',
+        requestBody: body({ type: 'object', required: ['paymentPayload', 'paymentRequirements'], additionalProperties: true }),
+        responses: { 200: json(free), 400: err('Payload and requirements required'), 402: err('Settlement refused'), 501: err('Live settlement not configured'), 503: err('x402 disabled') },
+      },
+    },
+    '/api/merchant': {
+      get: { summary: 'Store identity (owner username only) and claim policy', responses: { 200: json(free) } },
+    },
+    '/api/merchant/claim': {
+      post: {
+        summary: 'One-way sandbox demo claim of an unowned store',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Claims disabled'), 409: err('Already owned') },
+      },
+    },
+    '/api/merchant/summary': {
+      get: {
+        summary: 'Payment ledger summary (store owner only)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not the store owner') },
+      },
+    },
+    '/api/badge/{invoiceId}': {
+      get: {
+        summary: 'Boolean verified badge for an invoice (fails closed)',
+        parameters: [param('invoiceId', 'Invoice id')],
+        responses: { 200: json(free) },
+      },
+    },
+    '/api/attack/scenarios': {
+      get: { summary: 'Attack lab scenarios', responses: { 200: json(free) } },
+    },
+    '/api/attack/{id}': {
+      post: {
+        summary: 'Run one attack scenario; sealed receipt returned',
+        parameters: [param('id', 'Scenario id')],
+        responses: { 200: json(free), 404: err('Unknown scenario') },
+      },
+    },
+    '/api/tenants': {
+      get: { summary: 'List merchant tenants (owner/admin surface)', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required') } },
+      post: { summary: 'Create a merchant tenant', security: [{ cookieAuth: [] }], requestBody: body(free), responses: { 201: json(free), 401: err('Session required') } },
+    },
+    '/api/audit': {
+      get: { summary: 'Tenant audit trail', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required'), 403: err('Not authorized') } },
+    },
+    '/api/mandates': {
+      get: { summary: 'List agent mandates (tenant or payer view)', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required') } },
+      post: { summary: 'Create an agent mandate (bounded spending authority)', security: [{ cookieAuth: [] }], requestBody: body(free), responses: { 201: json(free), 401: err('Session required') } },
+    },
+    '/api/mandates/{id}/revoke': {
+      post: { summary: 'Revoke an agent mandate', security: [{ cookieAuth: [] }], parameters: [param('id', 'Mandate id')], responses: { 200: json(free), 401: err('Session required'), 404: err('Not found') } },
+    },
+    '/api/mandates/{id}/charge': {
+      post: { summary: 'Charge against an agent mandate within its caps', security: [{ cookieAuth: [] }], parameters: [param('id', 'Mandate id')], requestBody: body(free), responses: { 200: json(free), 401: err('Session required'), 404: err('Not found') } },
+    },
+    '/api/refunds': {
+      get: { summary: 'List refunds', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required') } },
+      post: { summary: 'Create a refund', security: [{ cookieAuth: [] }], requestBody: body(free), responses: { 201: json(free), 401: err('Session required') } },
+    },
+    '/api/disputes': {
+      get: { summary: 'List disputes', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required') } },
+      post: { summary: 'Open a dispute', security: [{ cookieAuth: [] }], requestBody: body(free), responses: { 201: json(free), 401: err('Session required') } },
+    },
+    '/api/disputes/{id}/resolve': {
+      post: { summary: 'Resolve a dispute', security: [{ cookieAuth: [] }], parameters: [param('id', 'Dispute id')], requestBody: body(free), responses: { 200: json(free), 401: err('Session required'), 404: err('Not found') } },
+    },
+    '/api/webhooks': {
+      get: { summary: 'List outbound webhooks', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required') } },
+      post: { summary: 'Register an outbound webhook', security: [{ cookieAuth: [] }], requestBody: body(free), responses: { 201: json(free), 401: err('Session required') } },
+    },
+    '/api/webhooks/{id}/test': {
+      post: { summary: 'Send a test event to a webhook', security: [{ cookieAuth: [] }], parameters: [param('id', 'Webhook id')], responses: { 200: json(free), 401: err('Session required'), 404: err('Not found') } },
+    },
+    '/api/exports/payments.csv': {
+      get: { summary: 'Payments CSV export', security: [{ cookieAuth: [] }], responses: { 200: { description: 'CSV', content: { 'text/csv': { schema: { type: 'string' } } } }, 401: err('Session required') } },
+    },
+    '/api/exports/refunds.csv': {
+      get: { summary: 'Refunds CSV export', security: [{ cookieAuth: [] }], responses: { 200: { description: 'CSV', content: { 'text/csv': { schema: { type: 'string' } } } }, 401: err('Session required') } },
+    },
+    '/api/kpi': {
+      get: { summary: 'Tenant KPIs', security: [{ cookieAuth: [] }], responses: { 200: json(free), 401: err('Session required') } },
+    },
+  },
+};

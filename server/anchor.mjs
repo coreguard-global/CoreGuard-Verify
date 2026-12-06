@@ -77,7 +77,7 @@ export function buildDailyAnchor(date, { issuedAt = new Date().toISOString() } =
  * Verify an anchor against its leaves and the published issuer key.
  * Pure check: recomputes the root and digest, then verifies the signature.
  */
-export function verifyDailyAnchor(anchor) {
+export function verifyDailyAnchor(anchor, { pinnedIssuers } = {}) {
   const fail = (reason) => ({ valid: false, reason });
   if (!anchor || typeof anchor !== 'object') return fail('anchor must be an object');
   const { v, date, count, root, issuedAt, issuer, leaves, digest, signature } = anchor;
@@ -99,7 +99,9 @@ export function verifyDailyAnchor(anchor) {
   if (merkleRoot(leaves) !== root) return fail('root does not match leaves');
 
   const pair = keypair('issuer');
-  const pinned = new Set([pair.publicKey, ...issuerKeyHistory().map((key) => key.spki)]);
+  const pinned = pinnedIssuers?.length
+    ? new Set(pinnedIssuers)
+    : new Set([pair.publicKey, ...issuerKeyHistory().map((key) => key.spki)]);
   if (!pinned.has(issuer)) return fail('anchor was not signed by a published issuer key');
   let issuerKey;
   try {

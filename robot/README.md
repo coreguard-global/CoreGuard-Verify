@@ -65,11 +65,14 @@ the window. Payment is released only on PASS.
 
 `auditChain()` verifies a whole day of authorizations and totals them against
 the daily ceiling, so an operator can prove a fleet stayed in budget.
+`createRedactedAuthorization()` shares a redacted copy (holder-signed
+manifest, salted commitments for hidden fields, full reveal for auditors) —
+attested redaction for sharing, not zero-knowledge privacy.
 
 ## Quick start
 
 ```bash
-npm --prefix robot test     # 61 tests (task, guard, replay, completion, delegation, sync, anchor, OM1 adapter, MCP stdio + HTTP/SSE, pilot, fuzz)
+npm --prefix robot test     # 67 tests (task, guard, replay, completion, delegation, sync, anchor, disclosure, OM1 adapter, MCP stdio + HTTP/SSE, pilot, fuzz)
 npm --prefix robot run demo # one task: authorize -> complete -> audit, offline
 ```
 
