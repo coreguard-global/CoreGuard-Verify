@@ -59,7 +59,7 @@ import {
   rateLimitHit,
 } from './storage.mjs';
 import { issuerKeyHistory, keyId } from './kms.mjs';
-import { readAudit, auditBytes } from './audit.mjs';
+import { readAudit, auditBytes, auditMode, auditStats, flushAudit } from './audit.mjs';
 import {
   createMandate,
   mandateById,
@@ -918,7 +918,14 @@ const ATTACKS = [
 async function runAttack(id) {
   const attack = ATTACKS.find((a) => a.id === id);
   if (!attack) return null;
-  const invoice = db().invoices.find((i) => i.id === 'inv_checkout_50') || openInvoices()[0];
+  // Pinned to the default tenant: its own invoice, its own wallet, its own
+  // evidence. A second merchant's price book is never an attack-lab input.
+  const labTenant = defaultTenant();
+  const labTenantId = labTenant?.id || DEFAULT_TENANT_ID;
+  const labWallet = labTenant?.wallet || db().wallet;
+  const labInvoices = openInvoices().filter((i) => i.tenantId === labTenantId);
+  const invoice = labInvoices.find((i) => i.id === 'inv_checkout_50') || labInvoices[0];
+  if (!invoice) throw new Error('the attack lab needs one open invoice in the default tenant');
   const uid = 'uid_attack_lab';
   const intent = {
     id: newId('int'),
@@ -927,7 +934,7 @@ async function runAttack(id) {
     uid,
     username: 'attack_lab',
     amountPi: invoice.amountPi,
-    payee: db().wallet,
+    payee: labWallet,
     nonce: randomBytes(12).toString('hex'),
     issuedAt: new Date().toISOString(),
     expiresAt: new Date(now() + 10 * 60 * 1000).toISOString(),
@@ -935,7 +942,7 @@ async function runAttack(id) {
     mode: 'sandbox',
   };
   const paymentId = newId('pi_pay');
-  const clean = { amount: invoice.amountPi, payee: db().wallet, txid: 'sbx' + randomBytes(8).toString('hex'), verified: true, status: 'approved', invoiceId: invoice.id };
+  const clean = { amount: invoice.amountPi, payee: labWallet, txid: 'sbx' + randomBytes(8).toString('hex'), verified: true, status: 'approved', invoiceId: invoice.id };
   const attackerWallet = 'GATTACKER' + randomBytes(20).toString('hex').toUpperCase();
 
   let decision;
@@ -953,7 +960,7 @@ async function runAttack(id) {
       invoice,
       paymentId,
       uid,
-      appWallet: db().wallet,
+      appWallet: labWallet,
       usedNonces: attack.id === 'replay' ? { [intent.nonce]: 'prior_intent' } : {},
       settledInvoiceIds: attack.id === 'duplicate' ? [invoice.id] : [],
       seenPaymentIds: [],
@@ -975,7 +982,7 @@ async function runAttack(id) {
       invoice,
       paymentId,
       uid,
-      appWallet: db().wallet,
+      appWallet: labWallet,
       usedNonces: {},
       settledInvoiceIds: [],
       seenPaymentIds: [],
@@ -1010,7 +1017,7 @@ async function runAttack(id) {
         checks: [{ id: 'transport', label: 'Platform reachable for verification', pass: false, detail: 'transport error' }],
       };
     } else {
-      decision = verifyExecution({ intent, invoice, observed, appWallet: db().wallet });
+      decision = verifyExecution({ intent, invoice, observed, appWallet: labWallet });
       steps.push({
         kind: 'execution',
         at: new Date().toISOString(),
@@ -1034,10 +1041,11 @@ async function runAttack(id) {
       invoiceId: invoice.id,
       invoiceLabel: invoice.label,
       paymentId,
+      tenantId: labTenantId,
       uid,
       username: 'attack_lab',
       amountPi: invoice.amountPi,
-      payee: db().wallet,
+      payee: labWallet,
       network: 'testnet',
       mode: 'sandbox',
     },
@@ -1365,6 +1373,9 @@ route('GET', '/api/health', async (req, res) => {
       lease: lease ? { owner: lease.owner, expiresInMs: Math.max(0, lease.expiresAt - Date.now()) } : null,
     },
     evidence: { format: EVIDENCE_FORMAT, receipts: allReceipts().length },
+    // How the audit trail reaches the disk, so an operator can see whether the
+    // payment path is fsyncing per event or batching (see server/audit.mjs).
+    audit: { ...auditMode(), stats: auditStats() },
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
   });
 });
@@ -1439,20 +1450,28 @@ route('GET', '/api/x402', async (req, res) =>
     schemes: ['exact', 'upto'],
     settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'NOT_CONFIGURED',
     payer: 'null until settlement (a Pi payer is known only to the Pi Platform)',
+    scope: 'per invoice',
+    payTo: 'the wallet of the invoice\'s tenant, resolved per challenge — never one global address',
     note: 'A settlement response is not on-chain evidence. executionProof: NOT_INCLUDED.',
   })
 );
 
 route('GET', '/api/x402/requirements/:invoiceId', async (req, res, ctx) => {
   if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED', hint: 'set PI_X402=1' });
-  const invoice = openInvoices().find((i) => i.id === ctx.params.invoiceId);
+  const url = new URL(req.url, 'http://localhost');
+  const asked = String(req.headers['x-tenant'] || url.searchParams.get('tenant') || '').trim();
+  const tenant = asked ? tenantByAny(asked) : defaultTenant();
+  if (!tenant) return json(res, 404, { error: 'tenant not found' });
+  const invoice = openInvoices().find((i) => i.id === ctx.params.invoiceId && i.tenantId === tenant.id);
   if (!invoice) return json(res, 404, { error: 'invoice not found or retired' });
   const requirements = createPaymentRequirements({
     scheme: 'exact',
     network: pi.network,
     // The amount is the server-side price, never client supplied.
     amount: piToStroops(String(invoice.amountPi)),
-    payTo: db().wallet,
+    // The payee is the invoice's own tenant wallet: paying tenant B's invoice must
+    // never route funds to whichever wallet happens to be the store default.
+    payTo: (tenantById(invoice.tenantId) || tenant).wallet || db().wallet,
     maxTimeoutSeconds: 300,
   });
   const challenge = createChallenge({
@@ -1491,7 +1510,12 @@ route('POST', '/api/x402/settle', async (req, res, ctx) => {
   }
   const settlement = await x402Facilitator.settle({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
   if (settlement.success) {
-    event('x402.settled', { transaction: settlement.transaction, network: settlement.network });
+    const paidTenant = tenants().find((t) => t.wallet === body.paymentRequirements?.payTo) || defaultTenant();
+    event('x402.settled', {
+      tenantId: paidTenant?.id || DEFAULT_TENANT_ID,
+      transaction: settlement.transaction,
+      network: settlement.network,
+    });
   }
   json(res, settlement.success ? 200 : 402, settlement, {
     'PAYMENT-RESPONSE': encodePaymentResponse(settlement),
@@ -1832,7 +1856,23 @@ route('GET', '/api/receipts', async (req, res, ctx) => {
 route('GET', '/api/receipts/:id', async (req, res, ctx) => {
   const receipt = findReceiptById(ctx.params.id);
   if (!receipt) return json(res, 404, { error: 'receipt not found' });
-  json(res, 200, { receipt });
+  // The PIAR/1 authorization behind this payment, when there is one. It is the
+  // other half of the proof: the evidence receipt says what happened, this says
+  // what was authorized before the wallet opened. Read-only, and the verifier UI
+  // re-checks it against the published key instead of trusting this response.
+  const paymentId = receipt.subject?.paymentId;
+  const payment = paymentId ? db().payments.find((candidate) => candidate.id === paymentId) : null;
+  const authorization = payment?.piar1 || null;
+  // The piar1 step lives in the authorization receipt (it is sealed before the
+  // payment), so the link is found there and the two receipts share a payment id.
+  const authorizationEvidence = paymentId ? findReceiptForPayment(paymentId, 'authorization') : null;
+  const linkStep = authorizationEvidence?.steps?.find((step) => step.kind === 'piar1') || null;
+  json(res, 200, {
+    receipt,
+    authorization,
+    linkStep,
+    authorizationEvidenceId: authorizationEvidence?.receiptId || null,
+  });
 });
 
 route('POST', '/api/verify/receipt', async (req, res, ctx) => {
@@ -1847,18 +1887,32 @@ route('POST', '/api/verify/receipt', async (req, res, ctx) => {
   json(res, 200, { status: result.status, checks: result.checks, receiptId: result.receiptId, verdict: result.verdict });
 });
 
+// Counters are per tenant: a merchant dashboard must not be able to infer another
+// merchant's volume from a number. `?tenant=`/`X-Tenant` picks one, an unknown
+// value is a 404 rather than a silent fallback, and the one deliberately global
+// number (the shared evidence file's size) says so in its own field.
 route('GET', '/api/stats', async (req, res) => {
-  const counts = receiptCounts();
-  const receipts = allReceipts();
+  const url = new URL(req.url, 'http://localhost');
+  const asked = String(req.headers['x-tenant'] || url.searchParams.get('tenant') || '').trim();
+  const tenant = asked ? tenantByAny(asked) : defaultTenant();
+  if (!tenant) return json(res, 404, { error: 'tenant not found' });
+  const receipts = allReceipts().filter((r) => tenantOfReceipt(r)?.id === tenant.id);
+  const counts = receipts.reduce((acc, r) => {
+    acc[r.verdict] = (acc[r.verdict] || 0) + 1;
+    return acc;
+  }, {});
   json(res, 200, {
+    scope: 'tenant',
+    tenant: { id: tenant.id, slug: tenant.slug },
     receipts: receipts.length,
-    allow: counts[VERDICT.ALLOW],
-    block: counts[VERDICT.BLOCK],
-    unknown: counts[VERDICT.UNKNOWN],
+    allow: counts[VERDICT.ALLOW] || 0,
+    block: counts[VERDICT.BLOCK] || 0,
+    unknown: counts[VERDICT.UNKNOWN] || 0,
     evidenceFormat: EVIDENCE_FORMAT,
     evidenceBytes: evidenceFileBytes(),
+    evidenceBytesScope: 'global — every tenant shares one append-only evidence file',
     paidPi: db()
-      .payments.filter((p) => p.status === 'PAID')
+      .payments.filter((p) => p.tenantId === tenant.id && p.status === 'PAID')
       .reduce((sum, p) => sum + Number(p.amountPi || 0), 0),
     mode: pi.mode,
     network: pi.network,
@@ -2078,33 +2132,60 @@ route('GET', '/api/audit', async (req, res, ctx) => {
   });
 });
 
+// The badge is public proof for one invoice, not a window into a merchant's
+// ledger. The invoice must belong to the requested tenant (default otherwise) and
+// a foreign id answers 404 like every other cross-tenant read, so a badge probe
+// cannot be used to learn what another merchant is charging or whether it sold.
 route('GET', '/api/badge/:invoiceId', async (req, res, ctx) => {
-  const invoice = db().invoices.find((i) => i.id === ctx.params.invoiceId);
-  const settled = db().payments.filter((p) => p.invoiceId === ctx.params.invoiceId && p.status === 'PAID');
+  const url = new URL(req.url, 'http://localhost');
+  const asked = String(req.headers['x-tenant'] || url.searchParams.get('tenant') || '').trim();
+  const tenant = asked ? tenantByAny(asked) : defaultTenant();
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  if (!tenant) return json(res, 404, { error: 'tenant not found' }, cors);
+  const invoice = db().invoices.find((i) => i.id === ctx.params.invoiceId && i.tenantId === tenant.id);
+  if (!invoice) {
+    return json(res, 404, { invoiceId: ctx.params.invoiceId, verified: false, error: 'invoice not found', code: 'NOT_FOUND' }, cors);
+  }
+  const settled = db().payments.filter((p) => p.invoiceId === invoice.id && p.tenantId === tenant.id && p.status === 'PAID');
   const verified = settled.length > 0;
   json(
     res,
     200,
     {
-      invoiceId: ctx.params.invoiceId,
+      invoiceId: invoice.id,
+      tenant: tenant.slug,
+      scope: 'invoice',
       verified, // fails closed: no settled receipt, no badge
       payments: settled.length,
       amountPi: Math.round(settled.reduce((sum, p) => sum + Number(p.amountPi || 0), 0) * 100) / 100,
-      label: invoice?.label || null,
+      label: invoice.label || null,
       basis: verified ? 'settled receipts only' : 'no settled receipt — badge withheld',
     },
-    { 'Access-Control-Allow-Origin': '*' }
+    cors
   );
 });
 
+// The attack lab is a teaching surface for the demo tenant, not a per-merchant
+// tool: it writes receipts into the default tenant and never touches another
+// merchant's payment. It says so instead of quietly reading whatever is first.
 route('GET', '/api/attack/scenarios', async (req, res) =>
   json(res, 200, {
     scenarios: ATTACKS.map(({ id, title, tag, expected, naive, explain, stage }) => ({ id, title, tag, expected, naive, explain, stage })),
     lane: 'sandbox',
+    scope: 'default-tenant-only',
+    tenant: defaultTenant()?.id || DEFAULT_TENANT_ID,
   })
 );
 
 route('POST', '/api/attack/:id', async (req, res, ctx) => {
+  const asked = requestedTenant(req, ctx);
+  if (asked && asked.id !== (defaultTenant()?.id || DEFAULT_TENANT_ID)) {
+    return json(res, 400, {
+      error: 'the attack lab writes into the default tenant only',
+      code: 'ATTACK_LAB_DEFAULT_ONLY',
+      tenant: defaultTenant()?.slug || 'default',
+    });
+  }
   const result = await runAttack(ctx.params.id);
   if (!result) return json(res, 404, { error: 'unknown scenario' });
   json(res, 200, result);
@@ -2713,6 +2794,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     server.close(async () => {
       if (leaseTimer) clearInterval(leaseTimer);
       await releaseLease(INSTANCE);
+      // Audit lines may still be buffered; a clean stop must not lose them.
+      flushAudit();
       releaseDataLock();
       process.exit(0);
     });

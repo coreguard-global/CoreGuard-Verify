@@ -78,11 +78,25 @@ refuses private addresses.
 
 Business events (tenant created, invoice created/retired, intent created, receipt
 issued, merchant claimed) are appended to `audit.ndjson` next to the evidence, one
-JSON object per line, fsynced before the response is sent. It is separate from
-evidence on purpose: receipts are public proof about payments, audit lines are a
-merchant's private "who changed what". `GET /api/audit?tenant=` returns the
-caller's own tenant trail (owner only); the file is append-only and safe to ship
-to a log pipeline. It never contains secrets, cookies or full uids.
+JSON object per line. It is separate from evidence on purpose: receipts are public
+proof about payments, audit lines are a merchant's private "who changed what".
+`GET /api/audit?tenant=` returns the caller's own tenant trail (owner only); the
+file is append-only and safe to ship to a log pipeline. It never contains secrets,
+cookies or full uids.
+
+When the line reaches the disk is a deployment choice, because an `fsync` per
+event is a synchronous disk wait on the payment path:
+
+| `PI_AUDIT_MODE` | behaviour |
+|---|---|
+| `batched` (default) | one descriptor per process; lines buffered, written every `PI_AUDIT_FLUSH_MS` (25) or `PI_AUDIT_BATCH` (200) lines, `fsync` on the flush. A SIGKILL can lose the last flush window — audit is observability, evidence is not affected. |
+| `sync` | write + `fsync` before the response, the original behaviour, for a deployment that must keep the last line through a hard kill. |
+
+`PI_AUDIT_FSYNC=0` writes without syncing (benchmarks only). Reads flush first and
+shutdown flushes, so a normal stop never drops the tail. `/api/health` reports the
+active mode and the writer's own cost counters (`audit.stats`), and
+`npm run bench:audit` measures the modes on this machine — see
+docs/CODE-REVIEW.md for the recorded numbers.
 
 ## Evidence retention
 

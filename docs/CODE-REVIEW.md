@@ -2,7 +2,7 @@
 
 **Date:** 5 December 2026 · **Scope:** `server/*.mjs`, `public/js/*.js`, `public/sdk/pi-verify.mjs`,
 `public/embed-badge.js`, `scripts/*.mjs` · **Method:** full read of each file, then every claim turned
-into a check in `scripts/verify-all.mjs` (233 assertions) and run twice from a clean store.
+into a check in `scripts/verify-all.mjs` (252 assertions) and run twice from a clean store.
 
 Nothing below is a claim about production readiness. `VERIFIED != SAFE`, `PASS != SAFE`,
 `UNKNOWN != success`.
@@ -179,7 +179,7 @@ until the session is the owner; the publish button stays disabled and says why, 
 store offers the claim as an explicit button instead of doing it silently on sign-in.
 
 **Proof.** Five new checks at the time: anonymous `401`, non-owner `403` (summary, publish, retire),
-a second claim `409`, and the public book/badge still answering `200`. The suite stands at 233 checks,
+a second claim `409`, and the public book/badge still answering `200`. The suite stands at 252 checks,
 0 failed; #22 below added the fourteen that cover who may become the owner in the first place.
 
 ### 22. A fresh store handed itself to the first visitor who signed in
@@ -244,12 +244,33 @@ limiter, which is listed as an accepted risk rather than implied away.
 fourth call from one session and the seventh per IP, the receipt count does not move on either refusal,
 the `429` carries `Retry-After`, payment intents are capped per session while another session keeps its
 own budget, sign-in is capped per IP, a read flood is refused, and `/api/config` publishes the policy —
-233 checks, 0 failed.
+252 checks, 0 failed.
+
+## Audit write cost on the payment path
+
+The audit line was written with `fsync` inside the request, and that disk wait sat on `authorize` and
+`complete`. It is now buffered by default (`PI_AUDIT_MODE=batched`, flush every 25ms or 200 lines,
+`fsync` on the flush) with `PI_AUDIT_MODE=sync` kept for deployments that need the line through a hard
+kill. `npm run bench:audit` runs the same 120 authorize+complete cycles against three servers that
+differ only in how the audit line is written, interleaved and with the order swapped each round:
+
+| mode | authorize p50 | complete p50 | writer time per cycle (its own counters) |
+| --- | --- | --- | --- |
+| `sync` | 2.99ms | 2.99ms | 3.58ms (1.69ms of it `fsync`, ~8 flushes) |
+| `batched` (default) | 2.89ms | 2.87ms | 0.53ms (0.25ms `fsync`, ~0.8 flushes) |
+| `sync`, `PI_AUDIT_FSYNC=0` | 2.82ms | 2.82ms | 0.41ms |
+
+What the numbers say, and what they do not: the writer's own `write`+`fsync` time drops by roughly
+3ms per payment cycle (a direct measurement of `audit()` puts a synced line at ~140µs versus ~1–2µs
+buffered on this VM's 9p `/tmp`), but the end-to-end p50 difference measured here is 0.1–0.2ms and
+inside the run-to-run noise. **No latency win is claimed.** The change is justified by removing a
+synchronous disk wait from the request path and by the measured per-event cost, not by a headline
+number; re-run `npm run bench:audit` on the target host before quoting any figure.
 
 ## Hardening pass (follow-up review)
 
 These items were fixed after the first review and merge. Each one is covered by
-the suite; the count grew from 123 to 233 checks.
+the suite; the count grew from 123 to 252 checks.
 
 | priority | item | what changed | proof |
 | --- | --- | --- | --- |
@@ -282,7 +303,7 @@ the suite; the count grew from 123 to 233 checks.
 | P1 | PIAR/1 bridge | `PI_PIAR1=1` issues a PIAR/1 receipt from the server-side intent before approval; `GET /api/piar1`, `POST /api/piar1/verify`; no receipt means no approval | authorize stays `ALLOW`, receipt verifies `PASS`, tampered intent `BLOCK`s, disabled server answers `503` |
 | P1 | Multi-tenant isolation | A tenant owns a price book, a receiving wallet and its payments; invoices/intents/payments/receipts carry `tenantId`; `?tenant=` / `X-Tenant` selects one; cross-tenant ids answer `404`, merchant routes require the tenant owner; `/api/metrics` reports `tenants.byTenant` | `npm run verify:p1`: two tenants, price books exclude each other, cross-tenant retire/intent 404, per-tenant summary/metrics/payee |
 | P1 | Restart + JSON → SQLite migration | `normalizeState` backfills tenant ids for rows written before tenancy; `PI_STORE=sqlite` imports an existing JSON ledger (state + evidence) on first start and leaves the old files untouched | verify:p1 pays, restarts on the same directory and re-verifies the receipt, then migrates a JSON ledger and re-verifies VALID |
-| P1 | Structured audit | `audit.ndjson` next to the evidence: append-only, fsynced, one JSON object per line, written for every business event; `GET /api/audit?tenant=` is owner-only and never contains secrets | verify:p1: alpha sees its own tenant/invoice/receipt lines, beta and anonymous get 403 |
+| P1 | Structured audit | `audit.ndjson` next to the evidence: append-only, one JSON object per line, written for every business event; batched by default (`PI_AUDIT_MODE=sync` restores fsync per event); `GET /api/audit?tenant=` is owner-only and never contains secrets | verify:p1: alpha sees its own tenant/invoice/receipt lines, beta and anonymous get 403 |
 | P1 | kid / key rotation | `kid` is derived (first 16 hex of SHA-256 over the raw key), never assigned; `/api/issuer-key` publishes the active kid plus a kid per rotated key, and every receipt's `seal.kid` names the key that sealed it | verify:p1 asserts the kid shape, the receipt↔key match and kids on rotated keys |
 | P1 | Agent mandates | `server/mandates.mjs`: payer-granted, tenant-bound, total + daily caps, expiry ≤ 90d, optional invoice allowlist, revocation; `POST /api/mandates/:id/charge` judges the mandate before the wallet opens and records usage only on `ALLOW` | `verify:p3p4`: charge inside caps, daily cap `402`, total cap `402`, invoice not allowed `402`, revoked `402`, expired `402`, stranger `403`, and no charge recorded on refusal |
 | P1 | Refunds | `server/refunds.mjs`: `REQUESTED -> SETTLED`, only a `PAID` payment of the same tenant, cumulative ≤ paid, idempotent `requestKey`, own sealed receipt, `SANDBOX_RECORDED` label | partial refund VALID receipt, over-refund `409 REFUND_EXCEEDS_PAYMENT`, retry returns the same record, unpaid payment refused, other tenant refused |
@@ -314,5 +335,5 @@ the suite; the count grew from 123 to 233 checks.
 
 ```bash
 npm start                 # terminal 1
-npm run verify            # terminal 2 — 233 checks, exits non-zero on any disagreement
+npm run verify            # terminal 2 — 252 checks, exits non-zero on any disagreement
 ```

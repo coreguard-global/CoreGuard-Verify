@@ -22,6 +22,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { decodePaymentRequired } from '../x402/packages/core/src/headers.js';
+
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const HAS_SQLITE = Number(process.versions.node.split('.')[0]) >= 22;
 
@@ -207,6 +209,62 @@ try {
   ok('alpha’s audit records the receipt', auditTypes.includes('receipt.issued'));
   ok('client-bob cannot read alpha’s audit', (await req(server.base, '/api/audit?tenant=alpha', { cookie: bob.cookie })).status === 403);
   ok('anonymous cannot read any audit', (await req(server.base, '/api/audit?tenant=alpha')).status >= 400);
+
+  section('Global-looking surfaces are tenant-scoped or say so');
+  const alphaStats = (await req(server.base, '/api/stats?tenant=alpha')).json;
+  const betaStats = (await req(server.base, '/api/stats?tenant=beta')).json;
+  ok('stats are scoped to the requested tenant', alphaStats?.scope === 'tenant' && alphaStats?.tenant?.id === alphaId, JSON.stringify(alphaStats?.tenant));
+  ok('alpha’s stats count alpha’s paid volume', alphaStats?.paidPi === 2 && alphaStats?.allow >= 1, JSON.stringify({ paidPi: alphaStats?.paidPi, allow: alphaStats?.allow }));
+  ok('beta’s stats do not see alpha’s payment', betaStats?.paidPi === 0 && betaStats?.receipts === 0, JSON.stringify(betaStats));
+  ok('stats with no tenant are the default tenant, not the whole store', (await req(server.base, '/api/stats')).json?.tenant?.slug === 'default');
+  ok('an unknown tenant is a 404, not a quiet fallback', (await req(server.base, '/api/stats?tenant=nope')).status === 404);
+  ok('the one shared number is labelled global', /global/.test((await req(server.base, '/api/stats')).json?.evidenceBytesScope || ''));
+
+  const alphaBadge = await req(server.base, `/api/badge/${invA.id}?tenant=alpha`);
+  ok(
+    'the badge is public and scoped to the invoice’s tenant',
+    alphaBadge.status === 200 && alphaBadge.json?.tenant === 'alpha' && alphaBadge.json?.verified === true && alphaBadge.json?.amountPi === 2,
+    JSON.stringify(alphaBadge.json)
+  );
+  ok('beta cannot probe alpha’s badge (404)', (await req(server.base, `/api/badge/${invA.id}?tenant=beta`)).status === 404);
+  ok('an unknown badge id is a 404, never a false badge', (await req(server.base, '/api/badge/inv_does_not_exist')).status === 404);
+
+  const alphaReceiptsBefore = (await req(server.base, '/api/stats?tenant=alpha')).json?.receipts;
+  const labRefused = await req(server.base, '/api/attack/amount_tamper?tenant=alpha', { method: 'POST' });
+  ok('the attack lab refuses another tenant (400)', labRefused.status === 400 && labRefused.json?.code === 'ATTACK_LAB_DEFAULT_ONLY', `got ${labRefused.status}`);
+  const labScenarios = (await req(server.base, '/api/attack/scenarios')).json;
+  ok(
+    'the attack lab says it is default-tenant-only',
+    labScenarios?.scope === 'default-tenant-only' && labScenarios?.tenant === 'tnt_default',
+    JSON.stringify({ scope: labScenarios?.scope, tenant: labScenarios?.tenant })
+  );
+  const defaultWallet = (await req(server.base, '/api/me')).json?.wallet;
+  const labRun = await req(server.base, '/api/attack/amount_tamper', { method: 'POST' });
+  ok('a lab run is sealed into the default tenant', labRun.status === 200 && labRun.json?.receipt?.subject?.tenantId === 'tnt_default', JSON.stringify(labRun.json?.receipt?.subject?.tenantId));
+  ok('and binds the default tenant’s wallet, never a second merchant’s', labRun.json?.receipt?.subject?.payee === defaultWallet, `${labRun.json?.receipt?.subject?.payee} vs ${defaultWallet}`);
+  ok('the lab receipt does not land in alpha’s counters', (await req(server.base, '/api/stats?tenant=alpha')).json?.receipts === alphaReceiptsBefore);
+  ok('it lands in the default tenant’s counters', (await req(server.base, '/api/stats')).json?.receipts >= 1);
+
+  section('x402 pays the invoice’s tenant wallet');
+  const x402Dir = mkdtempSync(join(tmpdir(), 'cg-p1-x402-'));
+  let x402Server = null;
+  try {
+    x402Server = await startServer(x402Dir, { env: { PI_X402: '1', PI_KMS_PROVIDER: 'store' } });
+    const gammaUser = await signIn(x402Server.base, 'gamma_owner');
+    await createTenant(x402Server.base, gammaUser.cookie, 'Gamma Pay', 'gamma', WALLET_A);
+    const gammaInv = (await createInvoice(x402Server.base, gammaUser.cookie, 'gamma', 'Gamma — 4 Pi', 4)).json?.invoice;
+    ok('gamma owns a priced invoice', gammaInv?.tenantId && gammaInv?.amountPi === 4);
+
+    ok('x402 says the payee is resolved per invoice', (await req(x402Server.base, '/api/x402')).json?.scope === 'per invoice');
+    const challenge = await req(x402Server.base, `/api/x402/requirements/${gammaInv?.id}?tenant=gamma`);
+    const decoded = decodePaymentRequired(challenge.headers.get('payment-required') || '');
+    const payTo = decoded.ok ? decoded.value.accepts[0]?.payTo : null;
+    ok('the challenge pays gamma’s wallet, not the store default', challenge.status === 402 && payTo === WALLET_A, `${challenge.status} ${payTo}`);
+    ok('another tenant cannot request payment for that invoice (404)', (await req(x402Server.base, `/api/x402/requirements/${gammaInv?.id}?tenant=default`)).status === 404);
+  } finally {
+    if (x402Server) await stopServer(x402Server);
+    rmSync(x402Dir, { recursive: true, force: true });
+  }
 
   section('kid and rotation are published, not guessed');
   const keyInfo = (await req(server.base, '/api/issuer-key')).json;

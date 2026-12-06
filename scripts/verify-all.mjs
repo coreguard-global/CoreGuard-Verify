@@ -1389,6 +1389,113 @@ const main = async () => {
     rmSync(nvDir, { recursive: true, force: true });
   }
 
+  section('PIAR/1 authorization path');
+  // The one path the product rests on, run against a scratch store with the
+  // integration switched on and an explicit StrKey payee, so it is proven here
+  // rather than assumed from the unit suite. The demo store is never touched.
+  const PIAR1_WALLET = 'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD';
+  const azDir = mkdtempSync(join(tmpdir(), 'cg-piar1-'));
+  const azPort = 4700 + (process.pid % 400);
+  const azBase = `http://127.0.0.1:${azPort}`;
+  let azChild = null;
+  try {
+    azChild = startServer(azPort, { PI_DATA_DIR: azDir, PI_PIAR1: '1', PI_APP_WALLET: PIAR1_WALLET });
+    ok('the PIAR/1 store starts with an explicit StrKey payee', await waitForServer(azBase), azChild.tail());
+
+    const azInfo = await req('/api/piar1', { base: azBase });
+    ok('the server announces PIAR/1 as enabled', azInfo.json?.enabled === true && azInfo.json?.binding === 'PAYMENT', JSON.stringify(azInfo.json));
+    ok('it pins a 32-byte issuer key before any payment', /^[0-9a-f]{64}$/.test(azInfo.json?.issuerPublicKey || ''), azInfo.json?.issuerPublicKey);
+
+    const azMerchant = await signIn('merchant', azBase);
+    await req('/api/merchant/claim', { method: 'POST', cookie: azMerchant.cookie, base: azBase });
+    const azInvoice = (
+      await req('/api/invoices', { method: 'POST', cookie: azMerchant.cookie, body: { label: 'PIAR/1 path probe', amountPi: 2 }, base: azBase })
+    ).json?.invoice;
+    const azPayer = await signIn('piar1_payer', azBase);
+    const azIntent = (await req('/api/intents', { method: 'POST', cookie: azPayer.cookie, body: { invoiceId: azInvoice.id }, base: azBase })).json?.intent;
+    ok('the probe intent is priced from the book', azIntent?.amountPi === 2, JSON.stringify(azIntent));
+
+    const azPaymentId = 'pi_pay_piar1_' + Date.now();
+    const azAuth = await req('/api/payments/authorize', {
+      method: 'POST',
+      cookie: azPayer.cookie,
+      body: { intentId: azIntent.id, paymentId: azPaymentId },
+      base: azBase,
+    });
+    const authz = azAuth.json?.piar1;
+    ok('authorize returns ALLOW with a PIAR/1 receipt attached', azAuth.json?.verdict === 'ALLOW' && !!authz?.receipt, `${azAuth.json?.verdict} ${azAuth.json?.reason || ''}`);
+    ok('the receipt authorizes this exact payment id', authz?.receipt?.scope === 'PI_PAYMENT_AUTHORIZATION' && authz?.intent?.paymentId === azPaymentId && authz?.intent?.amount === '2', JSON.stringify(authz?.intent));
+    ok('it binds the configured StrKey, not a substitute address', authz?.receipt?.policy?.destination === PIAR1_WALLET, authz?.receipt?.policy?.destination);
+    ok('it is issued on testnet and expires', authz?.receipt?.network === 'pinet:testnet' && Number(authz?.receipt?.expiresAt) > Number(authz?.receipt?.issuedAt), `${authz?.receipt?.network} ${authz?.receipt?.expiresAt}`);
+
+    const authEvidence = azAuth.json?.receipt;
+    const linkStep = authEvidence?.steps?.find((step) => step.kind === 'piar1');
+    ok('authorize seals an evidence receipt carrying the piar1 step', !!authEvidence?.receiptId && !!linkStep, JSON.stringify(authEvidence?.steps?.map((s) => s.kind)));
+    ok('that step carries exactly the authorization digest', linkStep?.payload?.receiptDigest === authz?.receipt?.digest, `${linkStep?.payload?.receiptDigest} vs ${authz?.receipt?.digest}`);
+    ok('the two records name the same payment', authEvidence?.subject?.paymentId === azPaymentId && authz?.intent?.paymentId === azPaymentId);
+
+    const azVerified = await req('/api/piar1/verify', { method: 'POST', base: azBase, body: { receipt: authz?.receipt, intent: authz?.intent } });
+    ok('the authorization re-verifies PASS against the pinned key', azVerified.json?.decision === 'PASS', JSON.stringify(azVerified.json?.reasons));
+
+    const wrongAmount = await req('/api/piar1/verify', {
+      method: 'POST',
+      base: azBase,
+      body: { receipt: authz?.receipt, intent: { ...authz?.intent, amount: '1' } },
+    });
+    ok('a different amount than the one authorized is BLOCK', wrongAmount.json?.decision === 'BLOCK', JSON.stringify(wrongAmount.json?.reasons));
+    const wrongPayee = await req('/api/piar1/verify', {
+      method: 'POST',
+      base: azBase,
+      body: { receipt: { ...authz?.receipt, policy: { ...authz?.receipt?.policy, destination: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5' } }, intent: authz?.intent },
+    });
+    ok('editing the receipt is BLOCK, not a quiet PASS', wrongPayee.json?.decision === 'BLOCK', JSON.stringify(wrongPayee.json?.reasons));
+
+    const azDone = await req('/api/payments/complete', {
+      method: 'POST',
+      cookie: azPayer.cookie,
+      body: { intentId: azIntent.id, paymentId: azPaymentId },
+      base: azBase,
+    });
+    ok('the authorized payment settles ALLOW', azDone.json?.verdict === 'ALLOW', JSON.stringify(azDone.json?.reason));
+
+    const linked = await req(`/api/receipts/${encodeURIComponent(azDone.json?.receipt?.receiptId || 'none')}`, { base: azBase });
+    ok('the evidence endpoint returns the authorization beside the receipt', linked.json?.authorization?.receipt?.digest === authz?.receipt?.digest, JSON.stringify(linked.json?.authorization?.receipt?.digest));
+    ok(
+      'and the link step it reports matches that digest',
+      linked.json?.linkStep?.payload?.receiptDigest === authz?.receipt?.digest && linked.json?.authorizationEvidenceId === authEvidence?.receiptId,
+      `${linked.json?.authorizationEvidenceId} / ${linked.json?.linkStep?.payload?.receiptDigest}`
+    );
+
+    await stopServer(azChild);
+    azChild = null;
+
+    // The honest half: an unusable payee must fail closed, never sign a fake one.
+    const badDir = mkdtempSync(join(tmpdir(), 'cg-piar1-bad-'));
+    const badChild = startServer(azPort, { PI_DATA_DIR: badDir, PI_PIAR1: '1', PI_APP_WALLET: 'GCGUARD7XQK4ZP2M3VJ5T2YHWPNU8LCRCOREGUARDPI2K9M4TA6QXWALLET' });
+    try {
+      ok('a store with an unusable payee still starts', await waitForServer(azBase), badChild.tail());
+      const badPayer = await signIn('piar1_payer', azBase);
+      const badIntent = (await req('/api/intents', { method: 'POST', cookie: badPayer.cookie, body: { invoiceId: 'inv_checkout_50' }, base: azBase })).json?.intent;
+      const badAuth = await req('/api/payments/authorize', {
+        method: 'POST',
+        cookie: badPayer.cookie,
+        body: { intentId: badIntent?.id, paymentId: 'pi_pay_piar1_bad_' + Date.now() },
+        base: azBase,
+      });
+      ok(
+        'an invalid payee is refused before approval (UNKNOWN, no receipt)',
+        badAuth.json?.verdict === 'UNKNOWN' && !badAuth.json?.piar1 && /PIAR1_DESTINATION_INVALID/.test(badAuth.json?.reason || ''),
+        `${badAuth.json?.verdict} ${badAuth.json?.reason || ''}`
+      );
+    } finally {
+      await stopServer(badChild);
+      rmSync(badDir, { recursive: true, force: true });
+    }
+  } finally {
+    await stopServer(azChild);
+    rmSync(azDir, { recursive: true, force: true });
+  }
+
   section('Daily evidence anchor');
   const anchorRes = await req('/api/anchor');
   const anchor = anchorRes.json?.anchor;
