@@ -6,3 +6,7 @@
 export * from "./robot-task.js";
 export * from "./robot-guard.js";
 export * from "./robot-completion.js";
+export * from "./robot-delegation.js";
+export * from "./robot-sync.js";
+export * from "./robot-anchor.js";
+export * from "./robot-disclosure.js";

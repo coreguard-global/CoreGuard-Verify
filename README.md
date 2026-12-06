@@ -127,7 +127,7 @@ in `docs/OPERATIONS.md`.
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 252 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 265 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
 npm run verify:p3p4                              # mandates, refunds, disputes, webhooks, CSV, KPIs
@@ -214,7 +214,7 @@ completion receipt linked to that authorization. Payment is released only when
 both verify — offline, on the robot, with no server in the loop.
 
 ```bash
-npm run test:robot     # 61 offline tests: task, guard, replay, completion, delegation, sync, anchor, MCP stdio + HTTP + SSE, pilot, fuzz
+npm run test:robot     # 67 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure, MCP stdio + HTTP + SSE, pilot, fuzz
 npm run demo:robot     # one task: authorize -> complete -> audit
 ```
 
@@ -386,14 +386,14 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            storage.mjs (JSON/SQLite + lease) · kms.mjs (key providers) · paths.mjs ·
            lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
 public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
-scripts/   verify-all.mjs (252 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+scripts/   verify-all.mjs (265 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
 supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 74-test suite and docs
 robot/     Robot Payment Guard: capability tokens, authorization + completion
-           receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor, 61 tests
+           receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor/disclosure, 67 tests
 x402/      x402/2 Pi scheme + facilitator + middleware + clients + vectors, 29 tests
 fabric/    FABRIC conformance: webhooks, recovery, auth, MCP, offer -> task
            with official-SDK vectors and a live cross-check, 25 tests

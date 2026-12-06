@@ -110,6 +110,8 @@ import { encodePaymentRequired, encodePaymentResponse, decodePaymentSignature } 
 import { createFacilitator, sandboxSettler } from '../x402/packages/core/src/facilitator.js';
 import { signatureVerifier } from './native-verify.mjs';
 import { buildDailyAnchor, verifyDailyAnchor } from './anchor.mjs';
+import { createAnchorPublisher } from './witness.mjs';
+import { OPENAPI_SPEC } from './openapi.mjs';
 import { createHorizonVerifier } from './horizon.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -150,6 +152,12 @@ const A2U_MAX_PER_DAY = a2uNumber('PI_A2U_MAX_PER_DAY', 100);
 // execution receipt to UNKNOWN (never a false ALLOW).
 const HORIZON_VERIFY_ENABLED = String(process.env.PI_HORIZON_VERIFY || '').trim() === '1';
 const horizonVerifier = createHorizonVerifier({ baseUrl: process.env.PI_HORIZON_BASE || undefined });
+
+// External anchor witness: when configured, today\'s anchor can be published
+// to an independent second copy. Publishing is owner-only and never blocks
+// the payment flow.
+const ANCHOR_WITNESS_URL = String(process.env.PI_ANCHOR_WITNESS_URL || '').replace(/\/+$/, '');
+const anchorPublisher = createAnchorPublisher();
 
 // Origins explicitly trusted beyond this server's own Host. A deployment behind a
 // proxy whose public host differs can name it here (comma separated). Same-origin is
@@ -1328,6 +1336,7 @@ const publicConfig = () => ({
     maxPerDay: A2U_MAX_PER_DAY,
     operator: 'store owner only',
   },
+  anchorWitness: { configured: !!ANCHOR_WITNESS_URL },
   rateLimits: { windowSeconds: RATE_WINDOW_MS / 1000, trustProxy: TRUST_PROXY, shared: RATE_SHARED, buckets: RATE_LIMITS },
   storage: {
     backend: STORE_BACKEND,
@@ -1401,6 +1410,8 @@ route('GET', '/api/issuer-key', async (req, res) => {
 });
 
 route('GET', '/api/config', async (req, res) => json(res, 200, publicConfig()));
+
+route('GET', '/api/openapi.json', async (req, res) => json(res, 200, OPENAPI_SPEC));
 
 // PIAR/1 is the portable authorization layer in `piar1/`. These endpoints are
 // additive: the existing receipt API above is untouched. The verify endpoint is
@@ -1994,6 +2005,29 @@ route('POST', '/api/anchor/verify', async (req, res, ctx) => {
   }
   const result = verifyDailyAnchor(anchor);
   json(res, 200, { valid: result.valid, reason: result.reason });
+});
+
+route('POST', '/api/anchor/publish', async (req, res, ctx) => {
+  if (!ANCHOR_WITNESS_URL) {
+    return json(res, 503, { error: 'no anchor witness is configured', code: 'ANCHOR_WITNESS_NOT_CONFIGURED', hint: 'set PI_ANCHOR_WITNESS_URL' });
+  }
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!isStoreOwner(ctx.session)) {
+    return json(res, 403, { error: 'only the store owner can publish anchors', code: 'ANCHOR_PUBLISH_FORBIDDEN' });
+  }
+  const date = String(ctx.body?.date || new Date().toISOString().slice(0, 10));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return json(res, 400, { error: 'date must be YYYY-MM-DD', code: 'MALFORMED_INPUT' });
+  }
+  const anchor = buildDailyAnchor(date);
+  let witness;
+  try {
+    witness = await anchorPublisher.publish({ url: ANCHOR_WITNESS_URL, anchor });
+  } catch (err) {
+    return json(res, 502, { error: 'the witness did not accept the anchor', code: 'ANCHOR_PUBLISH_FAILED', detail: String(err?.payload?.reason || err?.message || err) });
+  }
+  event('anchor.published', { date, root: anchor.root, count: anchor.count });
+  json(res, 200, { ok: true, witness, anchor });
 });
 
 // The public half of the store identity: who owns it (username only) and whether
