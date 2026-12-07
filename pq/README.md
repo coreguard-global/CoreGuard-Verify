@@ -10,7 +10,7 @@ audited; see `docs/POST-QUANTUM.md` for exactly what is and is not built.
 ## Quick start
 
 ```sh
-npm --prefix pq test    # 60 tests: XMSS, ML-KEM + ML-DSA + SLH-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
+npm --prefix pq test    # 63 tests: XMSS, ML-KEM + ML-DSA + SLH-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
 npm --prefix pq run demo
 ```
 

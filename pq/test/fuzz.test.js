@@ -27,8 +27,13 @@ import {
   sealHybrid,
   signHybrid,
   signHybridMlDsa,
+  signHybridSlhDsa,
+  slhdsaKeyGen,
+  slhdsaSign,
+  slhdsaVerify,
   verifyHybrid,
   verifyHybridMlDsa,
+  verifyHybridSlhDsa,
   x25519KeyPairFromSeedHex,
   xmssSign,
   xmssVerify,
@@ -164,5 +169,46 @@ test("fuzz: mutated hybrid envelopes BLOCK (XMSS and ML-DSA halves)", () => {
     }
     const r = verifyHybridMlDsa({ envelope: forged, message: "hybrid-fuzz", classicalPublicKeys: [classical.publicKeyHex], mldsaPublicKey: mldsaKeys.publicKey });
     assert.equal(r.decision, "BLOCK", `mldsa hybrid mutation ${i}`);
+  }
+});
+
+test("fuzz: mutated SLH-DSA signatures never verify", () => {
+  const rng = mulberry32(0x51d15ea);
+  const parameterSet = "SLH-DSA-SHA2-128f";
+  const kp = slhdsaKeyGen({ parameterSet, skSeedHex: "11".repeat(16), skPrfHex: "22".repeat(16), pkSeedHex: "33".repeat(16) });
+  const message = "slh fuzz target";
+  const { signature } = slhdsaSign({ secretKey: kp.secretKey, message, parameterSet });
+  assert.equal(slhdsaVerify({ publicKey: kp.publicKey, message, signature, parameterSet }), true);
+  for (let i = 0; i < 120; i++) {
+    const forged = mutated(rng, signature);
+    assert.equal(slhdsaVerify({ publicKey: kp.publicKey, message, signature: forged, parameterSet }), false, `slh mutation ${i}`);
+  }
+});
+
+test("fuzz: mutated SLH-DSA hybrid envelopes BLOCK", () => {
+  const rng = mulberry32(0x1b21d5);
+  const parameterSet = "SLH-DSA-SHA2-128f";
+  const classical = ed25519IssuerFromSeedHex("44".repeat(32));
+  const kp = slhdsaKeyGen({ parameterSet, skSeedHex: "11".repeat(16), skPrfHex: "22".repeat(16), pkSeedHex: "33".repeat(16) });
+  const envelope = signHybridSlhDsa({
+    classicalIssuer: classical,
+    slhdsaSecretKey: kp.secretKey,
+    slhdsaParameterSet: parameterSet,
+    message: "hybrid-fuzz",
+  });
+  for (let i = 0; i < 40; i++) {
+    const forged = structuredClone(envelope);
+    if (rng() < 0.5) {
+      forged.classical.signatureHex = mutated(rng, Buffer.from(forged.classical.signatureHex, "hex")).toString("hex");
+    } else {
+      forged.slhdsa.signatureHex = mutated(rng, Buffer.from(forged.slhdsa.signatureHex, "hex")).toString("hex");
+    }
+    const r = verifyHybridSlhDsa({
+      envelope: forged,
+      message: "hybrid-fuzz",
+      classicalPublicKeys: [classical.publicKeyHex],
+      slhdsaPublicKey: kp.publicKey,
+    });
+    assert.equal(r.decision, "BLOCK", `slh hybrid mutation ${i}`);
   }
 });
