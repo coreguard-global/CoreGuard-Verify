@@ -46,12 +46,14 @@ Status: **registered on Pi Testnet, service ID 588, Active** (registered
 - Registration is on-chain and the service is subscribable. Income starts
   only when real subscribers subscribe and renew; nothing here claims
   revenue, customers, or a mainnet price.
-- **Server-side gating is not yet wired.** The features above exist in the
-  product today (attestation issuance and signing are tenant-scoped, the
-  badge renders from verified receipts), but the hosted server does not yet
-  check subscription status before issuing them. Wiring that check — and
-  failing closed for non-subscribers — is the next engineering step, and
-  this document will be updated when it lands.
+- **Server-side gating is wired behind a flag.** With
+  `PI_SUBSCRIPTION_GATE=1`, attestation issuance requires an active
+  entitlement (14-day trial from first use, or a verified 5 Pi subscription
+  payment claimed by txid — Horizon read-back, 7-day recency, single-use),
+  and refuses with `402 SUBSCRIPTION_REQUIRED` otherwise. The gate is off by
+  default, so existing deployments are unchanged. Reading entitlement
+  directly from the subscription contract (`is_subscription_active` via
+  Soroban RPC) is the next hardening step and is not claimed yet.
 - Hosted storage on the free Vercel tier is ephemeral (`/tmp`); a paid
   subscription launch needs the durable storage lane (Postgres) first.
 

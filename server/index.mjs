@@ -116,6 +116,13 @@ import { buildMerchantAttestation, verifyMerchantAttestation } from './attestati
 import { createAnchorPublisher } from './witness.mjs';
 import { OPENAPI_SPEC } from './openapi.mjs';
 import { createHorizonVerifier } from './horizon.mjs';
+import {
+  SUBSCRIPTION_SERVICE,
+  subscriptionGateEnabled,
+  evaluateEntitlement,
+  ensureTrial,
+  verifySubscriptionClaim,
+} from './subscription.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -2090,6 +2097,21 @@ route('POST', '/api/attestations', async (req, res, ctx) => {
   if (!tenantOwner(ctx.session, tenant)) {
     return json(res, 403, { error: 'only the tenant owner can issue attestations', code: 'ATTESTATION_FORBIDDEN' });
   }
+  if (subscriptionGateEnabled()) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    db().subscriptions ??= {};
+    const subRecord = ensureTrial(db().subscriptions[tenant.id], nowSec);
+    db().subscriptions[tenant.id] = subRecord;
+    const entitlement = evaluateEntitlement(subRecord, nowSec);
+    save();
+    if (!entitlement.entitled) {
+      return json(res, 402, {
+        error: 'an active CoreGuard Verify Pro subscription is required to issue attestations',
+        code: 'SUBSCRIPTION_REQUIRED',
+        serviceId: SUBSCRIPTION_SERVICE.id,
+      });
+    }
+  }
   const receiptRefs = [];
   for (const receipt of allReceipts()) {
     if (tenantOfReceipt(receipt)?.id !== tenant.id) continue;
@@ -2133,6 +2155,60 @@ route('POST', '/api/attestations/verify', async (req, res, ctx) => {
   }
   const result = verifyMerchantAttestation(attestation);
   json(res, 200, { valid: result.valid, reason: result.reason });
+});
+
+// CoreGuard Verify Pro subscription (Developer Portal service ID 588, Pi
+// Testnet). Entitlement is checked fail-closed; see server/subscription.mjs.
+const subscriptionStatusPayload = (tenant) => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  db().subscriptions ??= {};
+  const record = ensureTrial(db().subscriptions[tenant.id], nowSec);
+  db().subscriptions[tenant.id] = record;
+  save();
+  return {
+    service: { ...SUBSCRIPTION_SERVICE },
+    gateEnabled: subscriptionGateEnabled(),
+    entitlement: evaluateEntitlement(record, nowSec),
+  };
+};
+
+route('GET', '/api/subscriptions/me', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const tenant = defaultTenant();
+  if (!tenant) return json(res, 404, { error: 'tenant not found', code: 'TENANT_NOT_FOUND' });
+  if (!tenantOwner(ctx.session, tenant)) {
+    return json(res, 403, { error: 'only the tenant owner can view this subscription', code: 'SUBSCRIPTION_FORBIDDEN' });
+  }
+  json(res, 200, subscriptionStatusPayload(tenant));
+});
+
+route('POST', '/api/subscriptions/claim', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const tenant = defaultTenant();
+  if (!tenant) return json(res, 404, { error: 'tenant not found', code: 'TENANT_NOT_FOUND' });
+  if (!tenantOwner(ctx.session, tenant)) {
+    return json(res, 403, { error: 'only the tenant owner can claim a subscription', code: 'SUBSCRIPTION_FORBIDDEN' });
+  }
+  const txid = typeof ctx.body?.txid === 'string' ? ctx.body.txid.trim().toLowerCase() : '';
+  const nowSec = Math.floor(Date.now() / 1000);
+  db().subscriptions ??= {};
+  const record = ensureTrial(db().subscriptions[tenant.id], nowSec);
+  db().subscriptions[tenant.id] = record;
+  if (record.usedTxids.includes(txid)) {
+    return json(res, 409, { error: 'this subscription payment was already claimed', code: 'SUBSCRIPTION_TXID_USED' });
+  }
+  const verdict = await verifySubscriptionClaim({ txid, payee: db().wallet, horizonVerifier, nowSec });
+  if (!verdict.ok) {
+    return json(res, 400, {
+      error: verdict.detail || 'subscription payment could not be verified',
+      code: verdict.code || 'SUBSCRIPTION_PAYMENT_INVALID',
+    });
+  }
+  record.paidUntil = Math.max(nowSec, Number(record.paidUntil) || 0) + SUBSCRIPTION_SERVICE.periodSeconds;
+  record.usedTxids.push(txid);
+  save();
+  event('subscription.extended', { tenantId: tenant.id, txid, paidUntil: record.paidUntil });
+  json(res, 200, subscriptionStatusPayload(tenant));
 });
 
 // The public half of the store identity: who owns it (username only) and whether

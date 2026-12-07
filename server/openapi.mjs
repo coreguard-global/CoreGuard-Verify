@@ -215,6 +215,21 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 400: err('Attestation required') },
       },
     },
+    '/api/subscriptions/me': {
+      get: {
+        summary: 'CoreGuard Verify Pro status for the signed-in tenant owner (trial or paid entitlement, fail-closed)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Tenant owner required') },
+      },
+    },
+    '/api/subscriptions/claim': {
+      post: {
+        summary: 'Claim a verified 5 Pi subscription payment by txid (Horizon read-back, 7-day recency, single-use)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['txid'], additionalProperties: true }),
+        responses: { 200: json(free), 400: err('Payment could not be verified'), 401: err('Session required'), 403: err('Tenant owner required'), 409: err('Txid already claimed') },
+      },
+    },
     '/api/piar1': {
       get: { summary: 'PIAR/1 bridge state', responses: { 200: json(free) } },
     },
