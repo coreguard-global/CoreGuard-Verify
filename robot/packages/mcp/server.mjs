@@ -6,6 +6,7 @@
 //
 //   authorize_robot_operation   pre-payment gate -> PIAR/1 authorization
 //   verify_robot_completion     verify the outcome before releasing payment
+//   verify_robot_ack            verify the robot's signed dispatch acknowledgement
 //   verify_capability_token     check a token offline
 //   audit_chain                 verify a day of authorizations and their total
 //
@@ -31,6 +32,7 @@ import {
 } from '../core/src/robot-task.js';
 import { authorizeOperation, auditChain, verifyAuthorization } from '../core/src/robot-guard.js';
 import { issueCompletion, verifyCompletion } from '../core/src/robot-completion.js';
+import { verifyRoboPayAck } from '../adapters/robopay.js';
 import { signatureVerifier as nativeSignatureVerifier } from '../../../server/native-verify.mjs';
 
 export const MCP_SERVER_NAME = 'coreguard-robot-guard';
@@ -70,6 +72,20 @@ export const TOOLS = Object.freeze([
       additionalProperties: false,
       required: ['completion', 'authorization'],
       properties: { completion: { type: 'object' }, authorization: { type: 'object' } },
+    },
+  },
+  {
+    name: 'verify_robot_ack',
+    description: 'Verify a RoboPay tunnel acknowledgement against the dispatch it claims to receive (robot signature, dispatch-digest binding, freshness).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['dispatch', 'ack'],
+      properties: {
+        dispatch: { type: 'object' },
+        ack: { type: 'object' },
+        robotPublicKeyHex: { type: 'string', description: 'pinned robot Ed25519 key (hex); defaults to the configured sensor key' },
+      },
     },
   },
   {
@@ -181,6 +197,26 @@ export function createGuardTools(env = process.env) {
         decision: allowed ? 'ALLOW' : 'BLOCK',
         code: allowed ? null : result.code ?? auth.code,
         error: allowed ? null : result.reasons[0]?.message ?? auth.reasons[0]?.message ?? 'verification failed',
+        checks: result.checks,
+        executionProof: 'NOT_INCLUDED',
+      };
+    },
+
+    verify_robot_ack(params = {}) {
+      const ctx = context();
+      const robotPublicKeyHex = params.robotPublicKeyHex || ctx.sensor?.publicKeyHex || null;
+      const result = verifyRoboPayAck({
+        ack: params.ack,
+        dispatch: params.dispatch,
+        robotPublicKeyHex,
+        nowSeconds: ctx.now,
+      });
+      const allowed = result.decision === 'PASS';
+      return {
+        allowed,
+        decision: allowed ? 'ALLOW' : 'BLOCK',
+        code: allowed ? null : result.code,
+        error: allowed ? null : result.reasons[0]?.message ?? 'ack verification failed',
         checks: result.checks,
         executionProof: 'NOT_INCLUDED',
       };

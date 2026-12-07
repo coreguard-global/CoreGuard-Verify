@@ -21,6 +21,7 @@ const sensor = createIssuer({ seedHex: seed("sensor") });
 const merchant = createIssuer({ seedHex: seed("merchant") });
 const destination = publicKeyToStrKey(merchant.publicKeyHex);
 
+const delivered = [];
 const result = await runFabricRoboticsPipeline({
   offer: { id: "offer_demo_1" },
   unit: { id: "unit_demo_1", categoryId: "delivery" },
@@ -41,6 +42,12 @@ const result = await runFabricRoboticsPipeline({
     robotPublicKeyHex: sensor.publicKeyHex,
     acknowledge: (dispatch) => signRoboPayAck({ dispatch, robotIssuer: sensor, receivedAt: NOW }).ack,
   },
+  // Simulated FABRIC webhook endpoint: records deliveries, accepts all.
+  fabricDeliveryUrl: "https://fabric.example.test/webhooks/coreguard",
+  fabricFetchImpl: async (url, opts) => {
+    delivered.push({ url, signature: opts.headers["x-fabric-signature"] });
+    return { ok: true, status: 200 };
+  },
 });
 
 for (const step of result.steps) {
@@ -50,4 +57,5 @@ for (const entry of result.events) {
   console.log(`event ${entry.event.type} verified=${entry.verified}`);
 }
 console.log("decision:", result.decision, "| dispatch:", result.robopayDispatch ? "built (gate passed)" : "none");
+console.log(`fabric delivery (simulated endpoint): ${delivered.length} events accepted`);
 if (!result.ok) process.exit(1);

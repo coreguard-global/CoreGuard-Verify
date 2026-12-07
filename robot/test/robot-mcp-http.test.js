@@ -55,6 +55,7 @@ test("initialize and tools/list over HTTP", async () => {
     assert.deepEqual(list.json.result.tools.map((tool) => tool.name), [
       "authorize_robot_operation",
       "verify_robot_completion",
+      "verify_robot_ack",
       "verify_capability_token",
       "audit_chain",
     ]);
@@ -178,7 +179,7 @@ test("a JSON-RPC batch answers each message", async () => {
     ]);
     assert.equal(batch.status, 200);
     assert.equal(batch.json.length, 2);
-    assert.equal(batch.json[1].result.tools.length, 4);
+    assert.equal(batch.json[1].result.tools.length, 5);
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

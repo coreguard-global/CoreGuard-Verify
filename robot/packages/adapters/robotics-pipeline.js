@@ -55,6 +55,8 @@ const digestOf = (value) => sha256Hex(canonicalJson(value));
  *        optional RoboPay tunnel: when present, its signed acknowledgement
  *        must verify before any completion is accepted
  * @param {string} [args.fabricWebhookSecret] when set, events are HMAC-signed and re-verified
+ * @param {string} [args.fabricDeliveryUrl] when set, signed events are POSTed there after completion
+ * @param {Function} [args.fabricFetchImpl] injectable fetch for delivery (tests)
  * @param {string} [args.network="testnet"]
  */
 export async function runFabricRoboticsPipeline({
@@ -74,6 +76,8 @@ export async function runFabricRoboticsPipeline({
   startedAt,
   finishedAt,
   tunnel = null,
+  fabricDeliveryUrl = null,
+  fabricFetchImpl = null,
   fabricWebhookSecret = null,
   network = "testnet",
 } = {}) {
@@ -96,6 +100,7 @@ export async function runFabricRoboticsPipeline({
     authorization: null,
     robopayDispatch: null,
     robopayAck: null,
+    delivery: null,
     completion: null,
     ...extra,
   });
@@ -228,6 +233,32 @@ export async function runFabricRoboticsPipeline({
   record("completion_verify", "PASS", "completion verified before release");
   emit("task.completed", { robotId: task.robotId, completionDigest: digestOf(completed.completion), authorizationDigest: authorization.receipt.digest });
 
+  // 7 · FABRIC event delivery (only when configured): signed events are
+  // POSTed to the configured endpoint; any failure surfaces honestly.
+  let delivery = null;
+  if (fabricDeliveryUrl) {
+    delivery = await deliverFabricEvents(events, { url: fabricDeliveryUrl, fetchImpl: fabricFetchImpl });
+    if (!delivery.ok) {
+      record("fabric_delivery", "BLOCK", `${delivery.results.filter((r) => !r.ok).length}/${delivery.results.length} events failed delivery`);
+      return {
+        ok: false,
+        decision: "BLOCK",
+        code: "FABRIC_DELIVERY_FAILED",
+        error: "one or more FABRIC events failed delivery",
+        steps,
+        events,
+        delivery,
+        task,
+        provenance,
+        authorization,
+        robopayDispatch: built.dispatch,
+        robopayAck: ack,
+        completion: completed.completion,
+      };
+    }
+    record("fabric_delivery", "PASS", `${delivery.results.length} events delivered`);
+  }
+
   return {
     ok: events.every((e) => e.verified !== false),
     decision: "ALLOW",
@@ -240,6 +271,33 @@ export async function runFabricRoboticsPipeline({
     authorization,
     robopayDispatch: built.dispatch,
     robopayAck: ack,
+    delivery,
     completion: completed.completion,
   };
+}
+
+/**
+ * Deliver signed pipeline events to a FABRIC webhook endpoint, in order.
+ * Each event is POSTed with its HMAC signature headers; a non-2xx or a
+ * thrown fetch marks that event failed (never silently dropped).
+ */
+export async function deliverFabricEvents(events, { url, fetchImpl = fetch } = {}) {
+  if (!url) throw new TypeError("deliverFabricEvents requires a url");
+  const results = [];
+  for (const entry of events) {
+    const type = entry.event?.type ?? null;
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { ...(entry.headers ?? {}), "content-type": "application/json" },
+        body: entry.rawBody,
+      });
+      const status = typeof res?.status === "number" ? res.status : 0;
+      const ok = typeof res?.ok === "boolean" ? res.ok : status >= 200 && status < 300;
+      results.push({ type, ok, status });
+    } catch (e) {
+      results.push({ type, ok: false, status: 0, error: e.message });
+    }
+  }
+  return { ok: results.every((r) => r.ok), results };
 }

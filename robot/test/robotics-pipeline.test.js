@@ -160,3 +160,38 @@ test("a forged tunnel ack BLOCKs before completion (dispatch kept for inspection
   assert.equal(result.steps.at(-1).name, "robopay_ack");
   assert.equal(result.events.some((e) => e.event.type === "task.completed"), false);
 });
+
+test("signed FABRIC events are delivered to the configured endpoint after completion", async () => {
+  const calls = [];
+  const fabricFetchImpl = async (url, opts) => {
+    calls.push({ url, opts });
+    return { ok: true, status: 200 };
+  };
+  const { args } = setup({ fabricDeliveryUrl: "https://fabric.example.test/webhooks/coreguard", fabricFetchImpl });
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.delivery.ok, true);
+  assert.equal(result.delivery.results.length, result.events.length);
+  assert.equal(calls.length, result.events.length);
+  assert.equal(result.steps.at(-1).name, "fabric_delivery");
+  assert.equal(result.steps.at(-1).pass, true);
+  for (const [index, call] of calls.entries()) {
+    assert.equal(call.url, "https://fabric.example.test/webhooks/coreguard");
+    assert.equal(call.opts.method, "POST");
+    assert.ok(call.opts.headers["x-fabric-signature"], "signed headers present");
+    assert.equal(JSON.parse(call.opts.body).type, result.events[index].event.type);
+  }
+});
+
+test("FABRIC delivery failure surfaces honestly (completion kept, decision BLOCK)", async () => {
+  const fabricFetchImpl = async () => ({ ok: false, status: 500 });
+  const { args } = setup({ fabricDeliveryUrl: "https://fabric.example.test/webhooks/coreguard", fabricFetchImpl });
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, false);
+  assert.equal(result.decision, "BLOCK");
+  assert.equal(result.code, "FABRIC_DELIVERY_FAILED");
+  assert.notEqual(result.completion, null, "completion evidence is retained for inspection");
+  assert.equal(result.steps.at(-1).name, "fabric_delivery");
+  assert.equal(result.steps.at(-1).pass, false);
+  assert.equal(result.delivery.results.every((r) => !r.ok && r.status === 500), true);
+});
