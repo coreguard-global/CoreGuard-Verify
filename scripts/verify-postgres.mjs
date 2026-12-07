@@ -111,7 +111,11 @@ function waitExit(child) {
 }
 
 const main = async () => {
-  const blocked = new Set([5060, 5061, 6000]);
+  // Full WHATWG bad-port list; see scripts/verify-all.mjs.
+  const blocked = new Set([
+    2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
+    6669, 6697, 10080,
+  ]);
   const safePort = (port) => {
     let candidate = port;
     while (blocked.has(candidate)) candidate += 1;
