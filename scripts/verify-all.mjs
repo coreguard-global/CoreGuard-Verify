@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
 import { createWitnessHandler } from '../server/witness.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
+import { evaluateEntitlement, verifySubscriptionClaim } from '../server/subscription.mjs';
 import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
 import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
 import { decodePaymentRequired } from '../x402/packages/core/src/headers.js';
@@ -1595,6 +1596,52 @@ const main = async () => {
     'attesting to an empty track record is refused (409)',
     emptyAttest.status === 409 && emptyAttest.json?.code === 'INSUFFICIENT_EVIDENCE',
     `got ${emptyAttest.status} ${JSON.stringify(emptyAttest.json?.code || '')}`
+  );
+
+  section('Subscription service (CoreGuard Verify Pro)');
+  const SUB_NOW = 1_800_000_000;
+  ok('a paid entitlement is active', evaluateEntitlement({ paidUntil: SUB_NOW + 100 }, SUB_NOW).basis === 'paid');
+  ok(
+    'an expired payment falls back to a live trial',
+    evaluateEntitlement({ paidUntil: SUB_NOW - 5, trialStartedAt: SUB_NOW - 100 }, SUB_NOW).basis === 'trial'
+  );
+  ok(
+    'an expired trial and payment is refused',
+    evaluateEntitlement({ paidUntil: SUB_NOW - 5, trialStartedAt: SUB_NOW - 15 * 86400 }, SUB_NOW).entitled === false
+  );
+  ok(
+    'a malformed entitlement record is refused',
+    evaluateEntitlement(null, SUB_NOW).entitled === false && evaluateEntitlement({ paidUntil: 'soon' }, SUB_NOW).entitled === false
+  );
+  const claimOk = await verifySubscriptionClaim({
+    txid: 'a'.repeat(64),
+    payee: 'G'.padEnd(56, 'A'),
+    horizonVerifier: { verifyPayment: async () => ({ ok: true, code: null, detail: 'ok', record: { createdAt: new Date(SUB_NOW * 1000).toISOString() } }) },
+    nowSec: SUB_NOW,
+  });
+  ok('a recent verified subscription payment is accepted', claimOk.ok === true, JSON.stringify(claimOk));
+  const claimOld = await verifySubscriptionClaim({
+    txid: 'a'.repeat(64),
+    payee: 'G'.padEnd(56, 'A'),
+    horizonVerifier: {
+      verifyPayment: async () => ({ ok: true, code: null, detail: 'ok', record: { createdAt: new Date((SUB_NOW - 8 * 86400) * 1000).toISOString() } }),
+    },
+    nowSec: SUB_NOW,
+  });
+  ok('a stale subscription payment is refused', claimOld.ok === false && claimOld.code === 'SUBSCRIPTION_TX_TOO_OLD', JSON.stringify(claimOld));
+  const subAnon = await req('/api/subscriptions/me');
+  ok('subscription status requires a session (401)', subAnon.status === 401, `got ${subAnon.status}`);
+  const subMe = await req('/api/subscriptions/me', { cookie: merchant.cookie });
+  ok(
+    'the owner sees service 588 with a trial entitlement',
+    subMe.status === 200 && subMe.json?.service?.id === 588 && subMe.json?.entitlement?.entitled === true && subMe.json?.entitlement?.basis === 'trial',
+    `got ${subMe.status} ${JSON.stringify(subMe.json)?.slice(0, 160)}`
+  );
+  const subBadClaim = await req('/api/subscriptions/claim', { method: 'POST', cookie: merchant.cookie, body: { txid: 'b'.repeat(64) } });
+  ok(
+    'an unverifiable subscription payment is refused',
+    subBadClaim.status === 400 && !!subBadClaim.json?.code,
+    `got ${subBadClaim.status} ${JSON.stringify(subBadClaim.json?.code || '')}`
   );
 
   section('OpenAPI spec');

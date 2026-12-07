@@ -105,6 +105,7 @@ export function createHorizonVerifier({
         amount: match.amount,
         asset: match.asset_code || 'native',
         txid,
+        createdAt: tx.json.created_at ?? null,
       },
     };
   }
