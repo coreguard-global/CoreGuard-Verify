@@ -13,7 +13,7 @@ import http from 'node:http';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   db,
@@ -2737,7 +2737,7 @@ async function serveStatic(req, res, pathname) {
 
 /* ------------------------------------------------------------------ server */
 
-const server = http.createServer(async (req, res) => {
+export const requestHandler = async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
   const started = Date.now();
@@ -2820,7 +2820,9 @@ const server = http.createServer(async (req, res) => {
     log('error', 'http.error', { requestId, path: pathname, message: String(err?.message || err) });
     if (!res.headersSent) json(res, err.status || 500, { error: 'request failed', detail: String(err.message || err), requestId });
   }
-});
+};
+
+const server = http.createServer(requestHandler);
 
 const INSTANCE = instanceId();
 const LEASE_TTL_MS = (() => {
@@ -2884,7 +2886,11 @@ try {
 // Boot may have generated a key or secrets: persist them before serving.
 await flushStorage();
 
-server.listen(PORT, HOST, () => {
+// Only listen when run directly (`node server/index.mjs`). When imported
+// (e.g. the Vercel serverless entry in api/), the same requestHandler
+// serves requests without binding a port.
+const isMainModule = process.argv[1] ? import.meta.url === pathToFileURL(process.argv[1]).href : false;
+if (isMainModule) server.listen(PORT, HOST, () => {
   if (WEBHOOK_DISPATCH_MS > 0) {
     webhookDispatcher = startDispatcher({
       intervalMs: WEBHOOK_DISPATCH_MS,
