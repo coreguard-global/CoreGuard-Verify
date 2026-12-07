@@ -452,6 +452,7 @@ verifiable during rotation.
 - `docs/PI-NET-INTEGRATION.md` — PiNet rules, what is implemented, what is still blocked.
 - `docs/THIRD-PARTY-LICENSES.md` — Pi SDK / Platform API terms, PiOS, and dependency licensing.
 - `docs/PI-INTEGRATION.md` — developer quickstart and error/state contract.
+- `docs/SUBSCRIPTION.md` — CoreGuard Verify Pro: registered terms, pricing decision, and honest gating status.
 - `docs/PI-NEXT-*.md`, `docs/PI-INTEGRATION-ARCHITECTURE.md` — the original plan, P0→P6, still the
   source of truth for what comes after the prototype.
 
