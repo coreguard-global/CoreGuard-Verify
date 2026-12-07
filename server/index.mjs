@@ -118,6 +118,7 @@ import { OPENAPI_SPEC } from './openapi.mjs';
 import { createHorizonVerifier } from './horizon.mjs';
 import {
   SUBSCRIPTION_SERVICE,
+  SUBSCRIPTION_TIERS,
   subscriptionGateEnabled,
   evaluateEntitlement,
   ensureTrial,
@@ -2167,6 +2168,7 @@ const subscriptionStatusPayload = (tenant) => {
   save();
   return {
     service: { ...SUBSCRIPTION_SERVICE },
+    services: SUBSCRIPTION_TIERS.map((tier) => ({ ...tier })),
     gateEnabled: subscriptionGateEnabled(),
     entitlement: evaluateEntitlement(record, nowSec),
   };
@@ -2197,17 +2199,26 @@ route('POST', '/api/subscriptions/claim', async (req, res, ctx) => {
   if (record.usedTxids.includes(txid)) {
     return json(res, 409, { error: 'this subscription payment was already claimed', code: 'SUBSCRIPTION_TXID_USED' });
   }
-  const verdict = await verifySubscriptionClaim({ txid, payee: db().wallet, horizonVerifier, nowSec });
-  if (!verdict.ok) {
+  let grantedTier = null;
+  let lastVerdict = null;
+  for (const tier of SUBSCRIPTION_TIERS) {
+    const verdict = await verifySubscriptionClaim({ txid, payee: db().wallet, horizonVerifier, nowSec, amountPi: tier.pricePi });
+    if (verdict.ok) {
+      grantedTier = tier;
+      break;
+    }
+    lastVerdict = verdict;
+  }
+  if (!grantedTier) {
     return json(res, 400, {
-      error: verdict.detail || 'subscription payment could not be verified',
-      code: verdict.code || 'SUBSCRIPTION_PAYMENT_INVALID',
+      error: lastVerdict?.detail || 'subscription payment could not be verified',
+      code: lastVerdict?.code || 'SUBSCRIPTION_PAYMENT_INVALID',
     });
   }
-  record.paidUntil = Math.max(nowSec, Number(record.paidUntil) || 0) + SUBSCRIPTION_SERVICE.periodSeconds;
+  record.paidUntil = Math.max(nowSec, Number(record.paidUntil) || 0) + grantedTier.periodSeconds;
   record.usedTxids.push(txid);
   save();
-  event('subscription.extended', { tenantId: tenant.id, txid, paidUntil: record.paidUntil });
+  event('subscription.extended', { tenantId: tenant.id, txid, serviceId: grantedTier.id, paidUntil: record.paidUntil });
   json(res, 200, subscriptionStatusPayload(tenant));
 });
 

@@ -16,6 +16,17 @@ Status: **registered on Pi Testnet, service ID 588, Active** (registered
 | Merchant wallet | The app's connected wallet (portal-masked, starts `GA3RG`) |
 | Network | Pi Testnet — prices are in Test-Pi until a mainnet launch |
 
+Second registered tier — **CoreGuard Verify Sprint** (service ID 590,
+Active): 2.5 Test-Pi/week, 7-day free trial, approval length 4 periods.
+The Developer Portal offers a Weekly cadence (no biweekly option as of
+December 2026), so Sprint is weekly by construction: about 10 Test-Pi
+per 4 weeks against Pro's 5/month. That makes Sprint the
+short-commitment option — enter and leave weekly, align billing with a
+weekly market rhythm — not a discount tier; merchants who stay switch
+to Pro. The claim endpoint recognizes both amounts (5 Pi monthly grants
+30 days, 2.5 Pi weekly grants 7 days); see `SUBSCRIPTION_TIERS` in
+`server/subscription.mjs`.
+
 ## What subscribers get
 
 - **Merchant attestations** — signed, replayable `CG-ATTEST/1` track-record
@@ -48,8 +59,9 @@ Status: **registered on Pi Testnet, service ID 588, Active** (registered
   revenue, customers, or a mainnet price.
 - **Server-side gating is wired behind a flag.** With
   `PI_SUBSCRIPTION_GATE=1`, attestation issuance requires an active
-  entitlement (14-day trial from first use, or a verified 5 Pi subscription
-  payment claimed by txid — Horizon read-back, 7-day recency, single-use),
+  entitlement (14-day trial from first use, or a verified subscription
+  payment claimed by txid — 5 Pi monthly or 2.5 Pi weekly; Horizon
+  read-back, 7-day recency, single-use),
   and refuses with `402 SUBSCRIPTION_REQUIRED` otherwise. The gate is off by
   default, so existing deployments are unchanged. Reading entitlement
   directly from the subscription contract (`is_subscription_active` via
