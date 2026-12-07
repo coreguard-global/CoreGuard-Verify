@@ -140,3 +140,24 @@ test("malformed keys/ciphertexts fail closed with typed codes", () => {
   );
   assert.throws(() => mlkemKeyGen({ parameterSet: "ML-KEM-999" }), (err) => err.code === "MALFORMED_INPUT");
 });
+
+const otherVectors = JSON.parse(readFileSync(new URL("./mlkem-acvp-other.json", import.meta.url), "utf8"));
+
+test("NIST ACVP vectors for ML-KEM-512 and ML-KEM-1024 (keygen/encaps/decaps byte-for-byte)", () => {
+  for (const [parameterSet, sel] of Object.entries(otherVectors)) {
+    for (const t of sel.keyGen) {
+      const kp = mlkemKeyGenInternal({ parameterSet, d: t.d, z: t.z });
+      assert.equal(hexEq(kp.encapsulationKey, t.ek), true, `${parameterSet} tc ${t.tcId} ek`);
+      assert.equal(hexEq(kp.decapsulationKey, t.dk), true, `${parameterSet} tc ${t.tcId} dk`);
+    }
+    for (const t of sel.encapsulation) {
+      const e = mlkemEncapsInternal({ encapsulationKey: t.ek, message: t.m });
+      assert.equal(hexEq(e.ciphertext, t.c), true, `${parameterSet} tc ${t.tcId} ct`);
+      assert.equal(hexEq(e.sharedSecret, t.k), true, `${parameterSet} tc ${t.tcId} ss`);
+    }
+    for (const t of sel.decapsulation) {
+      const d = mlkemDecaps({ decapsulationKey: t.dk, ciphertext: t.c });
+      assert.equal(hexEq(d.sharedSecret, t.k), true, `${parameterSet} tc ${t.tcId} (${t.reason})`);
+    }
+  }
+});

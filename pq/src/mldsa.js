@@ -9,7 +9,7 @@
  * XMSS, and/or ML-DSA.
  *
  * Scope: all three FIPS 204 parameter sets (44/65/87), defaulting to
- * ML-DSA-65 (NIST category 3). Construction follows FIPS 204
+ * ML-DSA-65 (NIST category 3) — every set ACVP-validated byte-for-byte. Construction follows FIPS 204
  * (algorithms for KeyGen/Sign/Verify, ExpandA/ExpandS/ExpandMask,
  * SampleInBall, NTT, Power2Round/Decompose/MakeHint/UseHint, and the
  * section 7 encoders) and is validated byte-for-byte against NIST ACVP

@@ -130,3 +130,33 @@ test("tampering (challenge, z, hint, wrong key/message) fails closed without thr
   assert.equal(mldsaVerify({ publicKey: kp.publicKey, message: null, signature }), false);
   assert.equal(mldsaVerify({}), false);
 });
+
+const otherVectors = JSON.parse(readFileSync(new URL("./mldsa-acvp-other.json", import.meta.url), "utf8"));
+
+test("NIST ACVP vectors for ML-DSA-44 and ML-DSA-87 (keygen/sign/verify byte-for-byte)", () => {
+  for (const [parameterSet, sel] of Object.entries(otherVectors)) {
+    for (const t of sel.keyGen) {
+      const kp = mldsaKeyGenInternal({ parameterSet, seed: t.seed });
+      assert.equal(hexEq(kp.publicKey, t.pk), true, `${parameterSet} tc ${t.tcId} pk`);
+      assert.equal(hexEq(kp.secretKey, t.sk), true, `${parameterSet} tc ${t.tcId} sk`);
+    }
+    for (const t of sel.sigGen) {
+      const s = mldsaSign({
+        secretKey: t.sk,
+        message: fromHex(t.message),
+        context: fromHex(t.context),
+        rndHex: "00".repeat(32),
+      });
+      assert.equal(hexEq(s.signature, t.signature), true, `${parameterSet} tc ${t.tcId} signature`);
+    }
+    for (const t of sel.sigVer) {
+      const ok = mldsaVerify({
+        publicKey: t.pk,
+        message: fromHex(t.message),
+        context: fromHex(t.context),
+        signature: t.signature,
+      });
+      assert.equal(ok, t.testPassed, `${parameterSet} tc ${t.tcId} (${t.reason})`);
+    }
+  }
+});

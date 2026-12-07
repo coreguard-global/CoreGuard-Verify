@@ -80,7 +80,7 @@ XMSS security collapses if one index signs twice. Therefore:
 
 ## Tests
 
-`pq/test/` (42 tests): XMSS cases as before, plus ML-KEM ACVP vectors (keygen, encapsulation, valid and modified-ciphertext decapsulation), parameter-set sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal round-trip/tamper/wrong-key, and the QKD fail-closed contract. Robot sidecar tests cover hybrid attestation and sealed authorizations (`robot/test/robot-pq-seal.test.js`). The remaining 13 signature-side cases: deterministic regression vectors (pinned root and
+`pq/test/` (49 tests): XMSS cases as before, plus ML-KEM ACVP vectors (keygen, encapsulation, valid and modified-ciphertext decapsulation), parameter-set sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal round-trip/tamper/wrong-key, and the QKD fail-closed contract. Robot sidecar tests cover hybrid attestation and sealed authorizations (`robot/test/robot-pq-seal.test.js`). The remaining 13 signature-side cases: deterministic regression vectors (pinned root and
 signature digest for fixed seeds, plus the XMSS-SHA2_10_256 REQUIRED-set
 root/OID/signature size), successive-index behaviour, tamper matrix
 (message, r, WOTS, auth, wrong key, truncation → all `false`, never
@@ -88,6 +88,10 @@ throws), exhaustion refusal, state MAC tamper/rollback detection, state
 file persist-before-release across reloads, hybrid PASS and BLOCK paths
 (each half forged alone still BLOCKs), and the runtime probe.
 `robot/test/robot-pq.test.js` covers the authorization sidecar end to end.
+`pq/test/fuzz.test.js` adds seeded mutation fuzzing across every PQ
+parser/verifier (XMSS, ML-KEM, ML-DSA, hybrids, seals): mutated inputs
+must verify BLOCK/false, decapsulate to a different secret, or throw
+only typed seal errors — never crash, never accept.
 
 No security audit of the XMSS, ML-KEM, or ML-DSA implementations has been
 performed; the constructions follow RFC 8391, FIPS 203, and FIPS 204

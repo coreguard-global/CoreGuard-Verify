@@ -9,7 +9,7 @@ No quantum hardware, no QKD, and no ML-KEM/ML-DSA claim — see
 ## Quick start
 
 ```sh
-npm --prefix pq test    # 42 tests: XMSS, ML-KEM + ML-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
+npm --prefix pq test    # 49 tests: XMSS, ML-KEM + ML-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
 npm --prefix pq run demo
 ```
 
