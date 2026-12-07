@@ -25,8 +25,8 @@ Offline equivalents:
 ```sh
 npm run test:sdk             # SDK: verify, replay determinism, tamper BLOCK
 npm --prefix sdk run demo
-npm run test:robot           # guard, ZK, PQ signatures/seals (92 tests)
-npm run test:pq              # XMSS + ML-KEM + ML-DSA (60 tests)
+npm run test:robot           # guard, ZK, PQ signatures/seals (98 tests)
+npm run test:pq              # XMSS + ML-KEM + ML-DSA + SLH-DSA (60 tests)
 npm run verify               # 269 end-to-end checks (server on :3000)
 ```
 
@@ -36,7 +36,7 @@ npm run verify               # 269 end-to-end checks (server on :3000)
 | --- | --- | --- | --- |
 | Pi transaction verification: deterministic replay before settlement, fail-closed | **BUILT** | `sdk/src/index.js` (`verifyPiTransaction`, `replayPiVerification`), server authorize path | SDK tests (PASS, replay digest identical, tampered amount BLOCK, unpinned/expired/malformed BLOCK); 269-check suite incl. duplicate-payment replay |
 | Pi wallet DApp execution proof | **BUILT (authorization half)** | PIAR/1 receipts (`executionProof: NOT_INCLUDED` is explicit), completion receipts + Horizon read-back (`PI_HORIZON_VERIFY=1`) | PIAR/1 suite 80/0; suite checks unconfirmed → UNKNOWN, never ALLOW |
-| Pi agent transactions proof | **BUILT** | Robot Payment Guard: capability tokens, sensor-bound authorization, chained completion receipts, delegated fleet chain | Robot suite 86/0 incl. replay, delegation attenuation/revocation, offline sync |
+| Pi agent transactions proof | **BUILT** | Robot Payment Guard: capability tokens, sensor-bound authorization, chained completion receipts, delegated fleet chain | Robot suite 98/0 incl. replay, delegation attenuation/revocation, offline sync, guard-signed ZK binding |
 | Pi mainnet anchor (prepared for mainnet opening) | **PREPARED, not posted** | Daily signed Merkle anchor (`GET /api/anchor`, witness publish), bundle script `scripts/mainnet-anchor.mjs`, runbook `docs/MAINNET-ANCHOR.md` | Anchor verify checks in main suite; bundle script refuses malformed anchors. Posting to mainnet needs mainnet opening + owner wallet — EXTERNAL |
 | Pi ecosystem apps use the CoreGuard SDK | **BUILT** | `sdk/` — zero-dep `verifyPiTransaction` / `replayPiVerification`, browser + Node | SDK tests 4/0 + demo; PIAR/1 core is the shared verifier, so app and server agree byte-for-byte |
 | Pi Browser DApps / wallet apps integrate | **BUILT (transport)** | Official Pi SDK wrapper (`public/js/pi-sdk.js`, `sdk.minepi.com`), full Platform transport (authenticate, payments, incomplete-payment resume, A2U), judge demo page | Suite covers sandbox lane end-to-end; live lane needs a registered app + Pi Browser — EXTERNAL (see `docs/SUBMISSION.md`) |

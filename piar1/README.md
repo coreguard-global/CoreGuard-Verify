@@ -66,7 +66,7 @@ See [docs/STATUS.md](docs/STATUS.md) for the precise honesty ledger.
 ## Quickstart
 
 ```bash
-npm test          # 71 tests: core, adapters, CLI, merchant API
+npm test          # 80 tests: core, adapters, CLI, merchant API
 npm run demo      # deterministic offline PASS/BLOCK demo
 npm run claims    # refuses unsupported marketing claims
 npm run live:testnet  # read-only real Pi Testnet read-back (needs network)

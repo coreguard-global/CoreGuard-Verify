@@ -193,7 +193,7 @@ issuer key. It does not read, write or replace the evidence receipts above
 | binds | steps, subject, verdict | payment intent (amount, destination, memo) or exact XDR |
 
 ```bash
-npm run test:piar1     # 71 node:test cases, zero dependencies
+npm run test:piar1     # 80 node:test cases, zero dependencies
 npm run demo:piar1     # deterministic offline PASS/BLOCK walkthrough
 npm run claims:piar1   # claim guard for the module's docs
 npm run serve:piar1    # offline browser verifier on http://127.0.0.1:8080
@@ -216,7 +216,7 @@ both verify — offline, on the robot, with no server in the loop.
 
 ```bash
 npm run test:robot     # 98 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure (attested + Merkle + ZK range + issuer-attested + guard-signed ZK binding + PQ hybrid), MCP stdio + HTTP + SSE, pilot, fuzz
-npm run test:pq        # 60 tests: XMSS-SHA2 (RFC 8391), ML-KEM (FIPS 203) + ML-DSA (FIPS 204) ACVP vectors, hybrid seal/sign, QKD fail-closed probe
+npm run test:pq        # 60 tests: XMSS-SHA2 (RFC 8391), ML-KEM (FIPS 203), ML-DSA (FIPS 204) + SLH-DSA (FIPS 205) ACVP vectors, hybrid seal/sign, QKD fail-closed probe
 npm run test:sdk       # 4 tests: verifyPiTransaction, deterministic replay, fail-closed BLOCK paths
 npm run demo:robot     # one task: authorize -> complete -> audit
 ```
@@ -439,7 +439,7 @@ scripts/   verify-all.mjs (269 end-to-end checks) · verify-receipt.mjs (standal
            set-merchant.mjs (operator-only owner setup and handover)
 supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
-           offline verifier, CLI, its own 74-test suite and docs
+           offline verifier, CLI, its own 80-test suite and docs
 robot/     Robot Payment Guard: capability tokens, authorization + completion
            receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor/disclosure/zkp, 98 tests
 x402/      x402/2 Pi scheme + facilitator + middleware + clients + vectors + batch, 32 tests

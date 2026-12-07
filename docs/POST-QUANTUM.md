@@ -82,13 +82,21 @@ XMSS security collapses if one index signs twice. Therefore:
 
 ## Tests
 
-`pq/test/` (60 tests): XMSS cases as before, plus ML-KEM ACVP vectors (keygen, encapsulation, valid and modified-ciphertext decapsulation), parameter-set sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal round-trip/tamper/wrong-key, and the QKD fail-closed contract. Robot sidecar tests cover hybrid attestation and sealed authorizations (`robot/test/robot-pq-seal.test.js`). The remaining 13 signature-side cases: deterministic regression vectors (pinned root and
-signature digest for fixed seeds, plus the XMSS-SHA2_10_256 REQUIRED-set
-root/OID/signature size), successive-index behaviour, tamper matrix
-(message, r, WOTS, auth, wrong key, truncation → all `false`, never
-throws), exhaustion refusal, state MAC tamper/rollback detection, state
-file persist-before-release across reloads, hybrid PASS and BLOCK paths
-(each half forged alone still BLOCKs), and the runtime probe.
+`pq/test/` (60 tests) covers every family: XMSS deterministic regression
+vectors (pinned root and signature digest for fixed seeds, plus the
+XMSS-SHA2_10_256 REQUIRED-set root/OID/signature size), successive-index
+behaviour, the tamper matrix (message, r, WOTS, auth, wrong key, truncation →
+all `false`, never throws), exhaustion refusal, state MAC tamper/rollback
+detection, state-file persist-before-release across reloads, hybrid PASS and
+BLOCK paths (each half forged alone still BLOCKs), the runtime probe; ML-KEM
+ACVP vectors (keygen, encapsulation, valid and modified-ciphertext
+decapsulation); ML-DSA ACVP vectors; SLH-DSA (all 12 sets, ACVP keygen for
+every set, deterministic sign/verify for 128s in both families); parameter-set
+sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal
+round-trip/tamper/wrong-key, the QKD fail-closed contract, and seeded mutation
+fuzzing across the parsers. Robot sidecar tests cover hybrid attestation,
+sealed authorizations and the SLH-DSA attestation
+(`robot/test/robot-pq-seal.test.js`, `robot/test/robot-pq-slhdsa.test.js`).
 `robot/test/robot-pq.test.js` covers the authorization sidecar end to end.
 `pq/test/fuzz.test.js` adds seeded mutation fuzzing across every PQ
 parser/verifier (XMSS, ML-KEM, ML-DSA, hybrids, seals): mutated inputs

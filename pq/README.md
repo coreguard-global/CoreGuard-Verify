@@ -3,13 +3,14 @@
 Real post-quantum **signatures** for CoreGuard receipts and robot
 authorizations: the existing Ed25519 signature **and** an XMSS-SHA2
 signature (RFC 8391, hash-based), AND-combined so a verifier requires both.
-No quantum hardware, no QKD, and no ML-KEM/ML-DSA claim — see
-`docs/POST-QUANTUM.md` for exactly what is and is not built.
+No quantum hardware and no QKD. ML-KEM, ML-DSA and SLH-DSA are pure-JS,
+ACVP-validated implementations — not platform FIPS-validated modules and not
+audited; see `docs/POST-QUANTUM.md` for exactly what is and is not built.
 
 ## Quick start
 
 ```sh
-npm --prefix pq test    # 60 tests: XMSS, ML-KEM + ML-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
+npm --prefix pq test    # 60 tests: XMSS, ML-KEM + ML-DSA + SLH-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
 npm --prefix pq run demo
 ```
 
