@@ -64,6 +64,9 @@ is an offline verifier. They are complementary, not interchangeable.
 
 ## Explorer cross-check
 
-Horizon read-back has not been cross-checked against a second, independent
-explorer yet: `pi-explorer`, `ExplorePi` and `door` would need a running
-instance or a documented public API. `NOT_EXERCISED`.
+Investigated 2026-12-07. `pi-apps/pi-explorer` is a steexp frontend that
+reads Horizon itself, so it is not an independent source. `ExplorePi` runs
+its own crawler/database and `door` its own analytics, but neither documents
+a public API or a hosted demo endpoint in its README. A genuine second-source
+check would require self-hosting their crawler. Still `NOT_EXERCISED`, now
+with the reason pinned down instead of assumed.

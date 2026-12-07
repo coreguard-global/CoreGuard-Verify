@@ -17,6 +17,8 @@ the inventory changes.
 | pi-apps/pi-platform-docs | Issue #651 (verify before complete) | open |
 | fabricfoundation/RoboPay | Issue #133 (signed dispatch/ack) | open |
 | fabricfoundation/skills | Issue #2 (authorize before paying) | open |
+| fabricfoundation/XRPL-robot-communication | Issue #1 (pre-settlement authorization gate) | open |
+| fabricfoundation/Aeon-robot-communication | Issue #1 (pre-settlement authorization gate) | open |
 | Fabric-Protocol/fabric | Issue #5 (execution attestations) | open |
 | OpenMind/OM1 | none possible | archived since Nov 2026 |
 
@@ -29,15 +31,15 @@ Discussions are disabled in every target except `pi-apps/pailot-for-pi`
 | --- | --- | --- |
 | RoboPay | Robot/simulator/camera tunnel client for the Fabric network | Issue #133: signed `TASK_DISPATCH` / `TASK_ACK` contract |
 | skills | Agent Skill that teaches an agent to pay an x402 challenge and trigger a robot | Issue #2: bounded authorization before payment |
-| XRPL-robot-communication | XRPL x402 robot gateway; fail-closed payment → action envelope | Read-only reference; their safety framing matches ours |
-| Aeon-robot-communication | AEON/BNB x402 robot gateway, same shape | Read-only reference |
+| XRPL-robot-communication | XRPL x402 robot gateway; fail-closed payment → action envelope | Issue #1: pre-settlement authorization gate |
+| Aeon-robot-communication | AEON/BNB x402 robot gateway, same shape | Issue #1: pre-settlement authorization gate |
 
 What is genuinely valuable there: both robot gateways state the same safety
 property we do ("missing, failed, expired, mismatched or replayed payment → no
 action"). Their `skills` package also defines the Agent Skill format
 (`SKILL.md` + `references/`) that agents load on demand.
 
-## pi-apps (about 50 repositories)
+## pi-apps (56 repositories)
 
 Grouped by what matters to us:
 
@@ -89,5 +91,29 @@ Priority order, all local to this repository:
 - No pull request without an invited change or a maintainer request.
 - No claim of partnership, endorsement, funding or inclusion in any of these
   projects. Being listed or merged is a decision those maintainers make.
+
+## Refresh — second pass, 2026-12-07
+
+Inventory re-run: `fabricfoundation` still has 4 repositories and `pi-apps`
+has 56. Discussions remain disabled everywhere except the stale, unrelated
+`pi-apps/pailot-for-pi` (2024). All seven earlier posts (PiOS PR #374, PiRC
+#414, SmartContracts #17, docs #651, RoboPay #133, skills #2, FABRIC #5)
+were still open with zero maintainer replies at refresh time.
+
+New targeted posts from this pass: pre-settlement authorization-gate
+proposals in `fabricfoundation/XRPL-robot-communication#1` and
+`fabricfoundation/Aeon-robot-communication#1` — both gateways verify that a
+payment happened, neither yet shows the payment was permitted for the exact
+action within operator limits.
+
+Explorer cross-check investigated and closed as not-yet-possible:
+`pi-explorer` reads Horizon itself (not independent); `ExplorePi` and
+`door` publish no public API or hosted demo endpoint. See
+`docs/PLATFORM-CLIENT-AUDIT.md`.
+
+A scan of open threads in `pi-nodejs`, `pi-python` and `demo` found no
+verification-gap thread where a comment would add value without hijacking
+someone else's issue, so no new pi-apps post was made: the docs issue and
+the PiOS PR already cover the organisation.
 
 Pi, Pi Network and the Pi logo are trademarks of the Pi Community Company.
