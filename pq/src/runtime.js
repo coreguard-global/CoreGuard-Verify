@@ -33,6 +33,7 @@ export function probePostQuantumRuntime() {
   if (cached) return cached;
   const mlDsa = tryKeyType(["ml-dsa-65", "ML-DSA-65", "ml-dsa-87", "ml-dsa-44"]);
   const mlKem = tryKeyType(["ml-kem-768", "ML-KEM-768", "ml-kem-1024", "ml-kem-512"]);
+  const slhDsa = tryKeyType(["slh-dsa-sha2-128s", "SLH-DSA-SHA2-128s", "slh-dsa-shake-128s"]);
 
   cached = Object.freeze({
     node: process.version,
@@ -50,6 +51,13 @@ export function probePostQuantumRuntime() {
       nativeRuntimeSupported: mlKem.supported,
       implementation: "pure JS FIPS 203 in pq/src/mlkem.js (NIST ACVP-validated) — available regardless of native support",
       ...(mlKem.supported ? { via: mlKem.via } : { nativeTried: mlKem.tried }),
+    }),
+    slhDsa: Object.freeze({
+      standard: "FIPS 205 (SLH-DSA)",
+      supported: true,
+      nativeRuntimeSupported: slhDsa.supported,
+      implementation: "pure JS FIPS 205 in pq/src/slhdsa.js (NIST ACVP-validated) — available regardless of native support",
+      ...(slhDsa.supported ? { via: slhDsa.via } : { nativeTried: slhDsa.tried }),
     }),
     xmssSha2: Object.freeze({
       standard: "RFC 8391 XMSS-SHA2_10_256",

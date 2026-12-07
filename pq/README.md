@@ -9,7 +9,7 @@ No quantum hardware, no QKD, and no ML-KEM/ML-DSA claim — see
 ## Quick start
 
 ```sh
-npm --prefix pq test    # 49 tests: XMSS, ML-KEM + ML-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
+npm --prefix pq test    # 60 tests: XMSS, ML-KEM + ML-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
 npm --prefix pq run demo
 ```
 
@@ -42,9 +42,10 @@ const result = verifyHybrid({
 // result.decision === "PASS" only if BOTH signatures validate.
 ```
 
-Post-quantum *signatures* now come in two families: XMSS (hash-based,
-stateful) and ML-DSA (FIPS 204 lattice, stateless, ACVP-validated pure
-JS in `pq/src/mldsa.js`), each AND-combinable with Ed25519.
+Post-quantum *signatures* now come in three families: XMSS (hash-based,
+stateful), ML-DSA (FIPS 204 lattice, stateless, ACVP-validated pure
+JS in `pq/src/mldsa.js`), and SLH-DSA (FIPS 205 hash-only, stateless,
+all 12 sets in `pq/src/slhdsa.js`), each AND-combinable with Ed25519.
 
 Post-quantum *encryption* (confidentiality) is also here: ML-KEM
 (FIPS 203, ACVP-validated pure JS) AND-combined with X25519 into an

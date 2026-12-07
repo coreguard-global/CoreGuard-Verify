@@ -25,8 +25,8 @@ Offline equivalents:
 ```sh
 npm run test:sdk             # SDK: verify, replay determinism, tamper BLOCK
 npm --prefix sdk run demo
-npm run test:robot           # guard, ZK, PQ signatures/seals (87 tests)
-npm run test:pq              # XMSS + ML-KEM + ML-DSA (49 tests)
+npm run test:robot           # guard, ZK, PQ signatures/seals (88 tests)
+npm run test:pq              # XMSS + ML-KEM + ML-DSA (60 tests)
 npm run verify               # 269 end-to-end checks (server on :3000)
 ```
 
@@ -44,8 +44,9 @@ npm run verify               # 269 end-to-end checks (server on :3000)
 | Customers: wallets, DApps, ecosystem services | **addressable, not claimed** | x402 facilitator + batch settlement, OpenAPI (48 paths, drift-tested), MCP servers (stdio/HTTP) for agents | x402 32/0; OpenAPI drift test in suite. No customer is claimed before one exists |
 
 Post-quantum layer (differentiator, honestly scoped): XMSS-SHA2 hybrid
-signatures (RFC 8391), ML-DSA lattice signatures (FIPS 204), and ML-KEM
-hybrid seals (FIPS 203) — all NIST ACVP-validated — in `pq/` — see `docs/POST-QUANTUM.md`. QKD is reported as
+signatures (RFC 8391), ML-DSA lattice signatures (FIPS 204), SLH-DSA hash-only signatures
+(FIPS 205), and ML-KEM hybrid seals (FIPS 203) — all NIST
+ACVP-validated — in `pq/` — see `docs/POST-QUANTUM.md`. QKD is reported as
 hardware-only, never simulated.
 
 ## What a reviewer can break (please try)
