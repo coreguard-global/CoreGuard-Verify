@@ -49,7 +49,9 @@
     "zk:prove": "node zk/scripts/prove.mjs",
     "zk:verify": "node zk/scripts/verify.mjs",
     "zk:demo": "node zk/scripts/demo.mjs",
-    "verify:python-slhdsa": "python3 python/test_slhdsa_verify.py"
+    "verify:python-slhdsa": "python3 python/test_slhdsa_verify.py",
+    "test:attestation": "npm --prefix attestation test",
+    "demo:attestation": "npm --prefix attestation run demo"
   },
   "license": "MIT"
 }

@@ -1,0 +1,19 @@
+{
+  "name": "coreguard-attestation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "B2B attestation service core for Pi merchants, wallet operators and DApp publishers: signed, replayable, fail-closed attestations over verified PIAR/1 receipts.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo.mjs"
+  },
+  "license": "MIT"
+}
