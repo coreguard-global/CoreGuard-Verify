@@ -195,6 +195,30 @@ jobs:
       - name: Python robot verifier (stdlib only)
         run: python3 ../python/test_robot_verify.py
 
+  # The receipt-amount SNARK is a separate build-time project: the circuit is
+  # compiled from source, its constraint count and R1CS digest are checked
+  # against the committed manifest, and the committed Groth16 proof vector must
+  # verify. The ceremony is deliberately NOT run here (it is slow and its trust
+  # is dev-only); proving is reproducible locally with `npm run zk:setup`.
+  zk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: zk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Circuit toolchain (dev-only: circom2, circomlib, snarkjs)
+        run: npm ci --no-audit --no-fund
+
+      - name: Compile check and committed proof vector
+        run: npm test
+
   # x402/2 Pi scheme + facilitator and FABRIC conformance: pure offline tests.
   x402:
     runs-on: ubuntu-latest

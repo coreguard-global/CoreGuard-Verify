@@ -7,3 +7,4 @@ node_modules/
 .review/
 __pycache__/
 *.pyc
+zk/build/

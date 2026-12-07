@@ -1,0 +1,33 @@
+{
+  "v": "RZKB/1",
+  "circuit": "receipt_amount_binding",
+  "curve": "bn-128",
+  "protocol": "groth16",
+  "constraints": 30549,
+  "publicSignals": 65,
+  "r1csSha256": "fd3d699babb02596905bcdf3d2783cd2f4a94a6fc7c31a21fe0baf1b5cb46f27",
+  "verificationKeySha256": "af7c4dfafea71b9a62a42dcfe4c79b805812a23963ed5bb69bf291c97f4923a2",
+  "proofSha256": "f4174518a30c67c5a8693b919af6c5637ca0c8bbadfad04da165b0d88e13adac",
+  "publicSha256": "52fa58cdcb4a0d79d677948c7e5604878395df0a71842da1205228bfc242a126",
+  "bindingSha256": "a71d5481a347bd562d832ea8b68dc942df37d63be5bc594ff4dfc8a10cb779ee",
+  "setup": {
+    "status": "DEV_SETUP_NOT_AUDITED",
+    "warning": "Phase 2 (the circuit-specific zkey) is a single-party contribution: its toxic waste is known to whoever ran it, so forged proofs are possible. Phase 1 is the supplied ptau file, whose provenance and hash are recorded here but not audited. The circuit has not been audited.",
+    "power": 15,
+    "phase1": {
+      "type": "prepared-ptau",
+      "file": {
+        "path": "build/powersOfTau28_hez_final_15.ptau",
+        "sha256": "3ef2ecc5b75d687048cf2d59195119b42fb07c5af639c5f283d84bfa69829e7f",
+        "bytes": 37831832
+      },
+      "blake2b": "982372c867d229c236091f767e703253249a9b432c1710b4f326306bfa2428a17b06240359606cfe4d580b10a5a1f63fbed499527069c18ae17060472969ae6e",
+      "pinned": true,
+      "note": "A phase-1 powers-of-tau file supplied by the operator. Verify its provenance and hash before using it."
+    },
+    "phase2": "single-party local zkey contribution (not a ceremony)",
+    "contribution": "bcc16d94df1cbc3ca891d56bd2c981eeb139fed9f245d16127a1c1a0cfacb364"
+  },
+  "regeneratedAt": "2026-12-07T10:06:35.540Z",
+  "note": "A dev-setup vector. It proves the circuit and the verifier work; it does not make the setup trusted."
+}

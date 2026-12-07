@@ -1,0 +1,10 @@
+{
+  "v": "RZKB/1",
+  "kind": "RECEIPT_AMOUNT_BINDING",
+  "receiptDigest": "5b4c7b52ee85536f38ff766985c41315f8c0d5808d7613e6868db1aa960917c5",
+  "bindingDigest": "e4e471fcfaeb8e33e1b250fbef744efc5ec21423adae1ca9e448d82f2d3941de",
+  "issuedAt": 1800000000,
+  "expiresAt": 1800000900,
+  "digest": "d8866d533e3b43b513969e8cb9de045e7e353c565b52b3f3a4c858ffc344462c",
+  "signature": "2422ee35cb82a3a28828763c79314762cf2c1e2bf7ed4dd02733b4525cacf6a1021cab606ae85dce6d42914c3d19339a7762ad31115b273e5e442d31c98e0504"
+}

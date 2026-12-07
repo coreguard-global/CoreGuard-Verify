@@ -215,7 +215,7 @@ completion receipt linked to that authorization. Payment is released only when
 both verify — offline, on the robot, with no server in the loop.
 
 ```bash
-npm run test:robot     # 92 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure (attested + Merkle + ZK range + issuer-attested + PQ hybrid), MCP stdio + HTTP + SSE, pilot, fuzz
+npm run test:robot     # 98 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure (attested + Merkle + ZK range + issuer-attested + guard-signed ZK binding + PQ hybrid), MCP stdio + HTTP + SSE, pilot, fuzz
 npm run test:pq        # 60 tests: XMSS-SHA2 (RFC 8391), ML-KEM (FIPS 203) + ML-DSA (FIPS 204) ACVP vectors, hybrid seal/sign, QKD fail-closed probe
 npm run test:sdk       # 4 tests: verifyPiTransaction, deterministic replay, fail-closed BLOCK paths
 npm run demo:robot     # one task: authorize -> complete -> audit
@@ -227,6 +227,39 @@ only — no OpenMind/FABRIC partnership or compatibility is claimed; see
 guard over MCP stdio, and `submissions/om1/coreguard_guard_modes.json5` mounts
 it in an OM1 mode. `docs/SUBMISSION.md` is the exact listing runbook for Pi and
 OM1, and `submissions/pi-app/` holds the prepared Pi listing.
+
+## Receipt-amount SNARK (`zk/`)
+
+`zk/` is the separate circuit project `docs/ZK-DISCLOSURE.md` used to defer. A
+Groth16 circuit proves that the amount a pinned guard bound to a receipt digest
+is within a ceiling, without revealing the amount or the salt:
+
+```
+public:  receiptDigest[32]  bindingDigest[32]  ceiling
+private: amount (stroops)   salt[15]
+proof:   SHA256(receiptDigest || amount || salt) = bindingDigest && amount <= ceiling
+```
+
+The guard signs the binding (`robot-zk-binding.js`, `RZKB/1`); the verifier
+checks that signature, the proof, and that the public signals carry its own
+ceiling. The circuit is 30,549 constraints (one SHA-256 block, 65 public
+signals), with a committed proof vector re-verified in CI. It is not a full
+receipt-SNARK: Ed25519 and the receipt's canonical bytes are not in the circuit,
+so the pinned guard still attests the receipt-hash link. Phase 1 is the Hermez
+public ptau (blake2b pinned); the circuit-specific phase 2 is a single-party dev
+contribution and the whole setup is explicitly `DEV_SETUP_NOT_AUDITED`. The
+exact boundary is in `docs/ZK-DISCLOSURE.md`.
+
+```bash
+npm --prefix zk ci
+npm run test:zk        # compile check + committed proof vector, no ceremony
+npm run zk:compile     # 30,549 constraints, 65 public signals
+npm run zk:setup       # dev ceremony (slow); zk/build is git-ignored
+npm run zk:prove -- --ceiling=500000000
+npm run zk:verify -- --binding=zk/vectors/binding.json --ceiling=500000000
+```
+
+`PASS` there is about the circuit and the vector, not production readiness.
 
 ## Official Pi SDK
 
@@ -408,8 +441,10 @@ supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 74-test suite and docs
 robot/     Robot Payment Guard: capability tokens, authorization + completion
-           receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor/disclosure/zkp, 92 tests
+           receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor/disclosure/zkp, 98 tests
 x402/      x402/2 Pi scheme + facilitator + middleware + clients + vectors + batch, 32 tests
 fabric/    FABRIC conformance: webhooks, recovery, auth, MCP, offer -> task
            with official-SDK vectors and a live cross-check, 25 tests
+zk/        receipt-amount SNARK: Groth16 circuit (30,549 constraints), dev
+           ceremony, committed proof vector and its CI check
 ```
