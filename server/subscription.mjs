@@ -27,6 +27,21 @@ export const SUBSCRIPTION_SERVICE = Object.freeze({
   network: 'pinet:testnet',
 });
 
+// Second registered tier (portal cadence is Weekly; there is no biweekly
+// option in the Developer Portal as of 2026-12-07): 2.5 Test-Pi per week.
+export const SUBSCRIPTION_TIERS = Object.freeze([
+  SUBSCRIPTION_SERVICE,
+  Object.freeze({
+    id: 590,
+    name: 'CoreGuard Verify Sprint',
+    pricePi: '2.5',
+    cadence: 'weekly',
+    periodSeconds: 7 * 86_400,
+    trialSeconds: 7 * 86_400,
+    network: 'pinet:testnet',
+  }),
+]);
+
 // A subscription payment older than this is not accepted as a claim, even
 // if it is otherwise valid: entitlement is bought in the present, not
 // harvested from history.
@@ -77,14 +92,14 @@ export function ensureTrial(record, nowSec) {
  *
  * @returns {Promise<{ok:boolean, code:string|null, detail:string}>}
  */
-export async function verifySubscriptionClaim({ txid, payee, horizonVerifier, nowSec }) {
+export async function verifySubscriptionClaim({ txid, payee, horizonVerifier, nowSec, amountPi = SUBSCRIPTION_SERVICE.pricePi }) {
   if (!horizonVerifier || typeof horizonVerifier.verifyPayment !== 'function') {
     return { ok: false, code: 'HORIZON_UNAVAILABLE', detail: 'no Horizon verifier configured' };
   }
   const result = await horizonVerifier.verifyPayment({
     txid,
     payee,
-    amountPi: SUBSCRIPTION_SERVICE.pricePi,
+    amountPi,
   });
   if (!result.ok) return { ok: false, code: result.code || 'SUBSCRIPTION_PAYMENT_INVALID', detail: result.detail };
 

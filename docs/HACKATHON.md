@@ -27,7 +27,7 @@ npm run test:sdk             # SDK: verify, replay determinism, tamper BLOCK, wa
 npm --prefix sdk run demo
 npm run test:robot           # guard, ZK, PQ signatures/seals (110 tests)
 npm run test:pq              # XMSS + ML-KEM + ML-DSA + SLH-DSA (63 tests)
-npm run verify               # 286 end-to-end checks (server on :3000)
+npm run verify               # 287 end-to-end checks (server on :3000)
 ```
 
 ## Claim → evidence

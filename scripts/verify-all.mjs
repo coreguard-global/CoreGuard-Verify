@@ -1629,6 +1629,19 @@ const main = async () => {
     nowSec: SUB_NOW,
   });
   ok('a stale subscription payment is refused', claimOld.ok === false && claimOld.code === 'SUBSCRIPTION_TX_TOO_OLD', JSON.stringify(claimOld));
+  const claimSprint = await verifySubscriptionClaim({
+    txid: 'c'.repeat(64),
+    payee: 'G'.padEnd(56, 'A'),
+    amountPi: '2.5',
+    horizonVerifier: {
+      verifyPayment: async ({ amountPi }) =>
+        amountPi === '2.5'
+          ? { ok: true, code: null, detail: 'ok', record: { createdAt: new Date(SUB_NOW * 1000).toISOString() } }
+          : { ok: false, code: 'HORIZON_PAYMENT_NOT_FOUND', detail: 'no match', record: null },
+    },
+    nowSec: SUB_NOW,
+  });
+  ok('a Sprint-tier (2.5 Pi) payment is accepted at its own amount', claimSprint.ok === true, JSON.stringify(claimSprint));
   const subAnon = await req('/api/subscriptions/me');
   ok('subscription status requires a session (401)', subAnon.status === 401, `got ${subAnon.status}`);
   const subMe = await req('/api/subscriptions/me', { cookie: merchant.cookie });
