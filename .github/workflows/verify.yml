@@ -303,6 +303,27 @@ jobs:
       - name: CoreGuard Verify SDK demo
         run: npm run demo
 
+  # B2B attestation service core: signed attestations over verified
+  # receipt sets, offline replayable verification. Offline only.
+  attestation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: attestation
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Attestation service tests
+        run: npm test
+
+      - name: Attestation service demo
+        run: npm run demo
+
   # The Pi / OM1 submission packages are external claims: validate their fields,
   # their referenced files and that no forbidden claim slipped into the copy.
   submission:

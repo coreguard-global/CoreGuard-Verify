@@ -18,7 +18,7 @@ partnership, listing, or prize.
 | 4 | **Execution-truth layer** — intent → policy → commitment → receipt → verifier → anchor | **BUILT (testnet/sandbox), PREPARED for mainnet** | The judge demo (`/demo.html`) runs the ladder live; anchor + bundle script prepared. No Pi mainnet TX verified yet — that step is Pi's opening, not ours to claim. |
 | 5 | **Pi Browser verification overlay** | **PROTOTYPE** | `public/js/overlay.js` floating verification-state chip (fail-closed UNKNOWN until `/api/config` answers), embedded on the demo page. Third-party DApp embedding awaits partner rollout. |
 | 6 | **Pi mainnet commitment anchor** | **PREPARED_NOT_POSTED** | `scripts/mainnet-anchor.mjs` + `docs/MAINNET-ANCHOR.md` runbook; daily signed root + external witness shipping today. Posting waits for mainnet opening + owner wallet. |
-| 7 | **Attestation service** (B2B for merchants, wallet operators, DApp publishers) | **PARTIAL → PLANNED** | Building blocks shipped: signed receipts, daily anchor + witness, PQ attestations (XMSS/ML-DSA/SLH-DSA hybrids + sealed authorizations). A standalone hosted attestation API/service is **not** shipped yet. |
+| 7 | **Attestation service** (B2B for merchants, wallet operators, DApp publishers) | **BUILT (service core)** | `attestation/` package: signed attestations over sets of PIAR-viewed receipts (each verified PASS at issuance; empty/tampered sets refuse), offline replayable verification with pinned keys. Hosting (HTTP endpoints, multi-tenant accounts) is deployment work on top of this core — stated in `attestation/README.md`, not claimed as shipped here. |
 
 ## Extensions beyond the seven
 
