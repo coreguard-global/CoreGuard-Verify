@@ -23,7 +23,7 @@ drives the same server calls and the page says so.
 Offline equivalents:
 
 ```sh
-npm run test:sdk             # SDK: verify, replay determinism, tamper BLOCK
+npm run test:sdk             # SDK: verify, replay determinism, tamper BLOCK, wallet guard
 npm --prefix sdk run demo
 npm run test:robot           # guard, ZK, PQ signatures/seals (106 tests)
 npm run test:pq              # XMSS + ML-KEM + ML-DSA + SLH-DSA (63 tests)
@@ -42,6 +42,12 @@ npm run verify               # 269 end-to-end checks (server on :3000)
 | Pi Browser DApps / wallet apps integrate | **BUILT (transport)** | Official Pi SDK wrapper (`public/js/pi-sdk.js`, `sdk.minepi.com`), full Platform transport (authenticate, payments, incomplete-payment resume, A2U), judge demo page | Suite covers sandbox lane end-to-end; live lane needs a registered app + Pi Browser — EXTERNAL (see `docs/SUBMISSION.md`) |
 | Applications reference CoreGuard for execution auditability | **BUILT** | Append-only evidence receipts, daily anchor + external witness, offline Python verifier with JS parity, selective/ZK disclosure (incl. issuer-attested amount proof) | Main suite 269/0; Python 16/0; anchor verify; disclosure tests in robot suite |
 | Customers: wallets, DApps, ecosystem services | **addressable, not claimed** | x402 facilitator + batch settlement, OpenAPI (48 paths, drift-tested), MCP servers (stdio/HTTP) for agents | x402 32/0; OpenAPI drift test in suite. No customer is claimed before one exists |
+
+The seven-rung Pi killer ladder (Commerce Shield → Wallet guard →
+Verified badge → Execution-truth → Browser overlay → Mainnet anchor →
+Attestation service) is pinned with honest per-rung statuses in
+`docs/PI-KILLER-FEATURES.md` — BUILT rungs ship with tests, unshipped
+rungs stay DRY_RUN/PLAN_ONLY.
 
 Post-quantum layer (differentiator, honestly scoped): XMSS-SHA2 hybrid
 signatures (RFC 8391), ML-DSA lattice signatures (FIPS 204), SLH-DSA hash-only signatures

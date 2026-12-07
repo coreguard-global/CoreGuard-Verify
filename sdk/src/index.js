@@ -26,6 +26,7 @@
  */
 
 import { verifyReceipt } from "../../piar1/packages/core/src/receipt.js";
+import { normalizePaymentIntent, normalizePiAmount, piAmountToStroops } from "../../piar1/packages/core/src/intent.js";
 import { canonicalJson } from "../../piar1/packages/core/src/canonical.js";
 import { sha256Hex, utf8Bytes } from "../../piar1/packages/core/src/sha256.js";
 
@@ -96,4 +97,73 @@ export function replayPiVerification(args = {}) {
     first,
     second,
   };
+}
+
+/**
+ * Pi Wallet / Browser DApp guard: evaluate a local firewall policy over a
+ * payment intent BEFORE the DApp asks the wallet to sign. Fail-closed:
+ * a malformed intent, an invalid policy, an over-cap amount, an unpinned
+ * destination, a network mismatch, or an over-long memo all BLOCK_SIGN.
+ * This is a pure local check — it moves no money and contacts no server;
+ * pair it with verifyPiTransaction for the server-side authorization.
+ *
+ * @param {object} args
+ * @param {object} args.intent   PIAR/1 payment intent
+ * @param {object} args.policy   { network?, maxAmountPi?, allowedDestinations?, maxMemoLength? }
+ * @returns {{decision: "ALLOW_SIGN"|"BLOCK_SIGN", code: string|null, reasons: Array, checks: Array}}
+ */
+export function evaluateWalletSignPolicy({ intent, policy } = {}) {
+  const reasons = [];
+  const checks = [];
+  const add = (id, valid, detail = "") => {
+    checks.push({ id, ok: Boolean(valid), detail });
+    if (!valid) reasons.push({ code: id, message: detail || id });
+  };
+  const finish = () => ({ decision: reasons.length ? "BLOCK_SIGN" : "ALLOW_SIGN", code: reasons.length ? reasons[0].code : null, reasons, checks });
+
+  let policyMaxStroops = null;
+  let policyValid = true;
+  try {
+    if (!policy || typeof policy !== "object" || Array.isArray(policy)) policyValid = false;
+    else {
+      if (policy.maxAmountPi !== undefined) policyMaxStroops = piAmountToStroops(normalizePiAmount(policy.maxAmountPi));
+      if (policy.network !== undefined && typeof policy.network !== "string") policyValid = false;
+      if (policy.allowedDestinations !== undefined
+        && (!Array.isArray(policy.allowedDestinations) || policy.allowedDestinations.some((d) => typeof d !== "string"))) policyValid = false;
+      if (policy.maxMemoLength !== undefined && (!Number.isSafeInteger(policy.maxMemoLength) || policy.maxMemoLength < 0)) policyValid = false;
+    }
+  } catch {
+    policyValid = false;
+  }
+  add("POLICY_VALID", policyValid, "policy shape and amounts are usable");
+  if (!policyValid) return finish();
+
+  let normalized = null;
+  try {
+    normalized = normalizePaymentIntent(intent);
+    add("INTENT_VALID", true, "intent has the exact PIAR/1 field set and valid values");
+  } catch (e) {
+    add("INTENT_VALID", false, e.message);
+    return finish();
+  }
+
+  if (policy.network !== undefined) {
+    add("NETWORK_MATCH", normalized.network === policy.network, `intent network ${normalized.network} matches policy`);
+  }
+  if (policyMaxStroops !== null) {
+    add(
+      "AMOUNT_WITHIN_POLICY",
+      piAmountToStroops(normalized.amount) <= policyMaxStroops,
+      `amount ${normalized.amount} PI within policy cap ${policy.maxAmountPi} PI`,
+    );
+  }
+  add(
+    "DESTINATION_PINNED",
+    Array.isArray(policy.allowedDestinations) && policy.allowedDestinations.includes(normalized.destination),
+    "destination is pinned by policy",
+  );
+  if (policy.maxMemoLength !== undefined) {
+    add("MEMO_WITHIN_LIMIT", (normalized.memo ?? "").length <= policy.maxMemoLength, "memo within policy limit");
+  }
+  return finish();
 }

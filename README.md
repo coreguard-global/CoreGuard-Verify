@@ -226,7 +226,7 @@ both verify — offline, on the robot, with no server in the loop.
 ```bash
 npm run test:robot     # 106 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure (attested + Merkle + ZK range + issuer-attested + guard-signed ZK binding + PQ hybrid), MCP stdio + HTTP + SSE, pilot, fuzz
 npm run test:pq        # 63 tests: XMSS-SHA2 (RFC 8391), ML-KEM (FIPS 203), ML-DSA (FIPS 204) + SLH-DSA (FIPS 205) ACVP vectors, hybrid seal/sign, Python parity, QKD fail-closed probe
-npm run test:sdk       # 4 tests: verifyPiTransaction, deterministic replay, fail-closed BLOCK paths
+npm run test:sdk       # 7 tests: verifyPiTransaction, deterministic replay, fail-closed BLOCK paths
 npm run demo:robot     # one task: authorize -> complete -> audit
 ```
 
