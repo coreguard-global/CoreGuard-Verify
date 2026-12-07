@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { runFabricRoboticsPipeline } from "../packages/adapters/robotics-pipeline.js";
+import { buildRoboPayDispatch, verifyRoboPayDispatch } from "../packages/adapters/robopay.js";
+import { verifyAuthorization } from "../packages/core/src/robot-guard.js";
+import { NOW, makeRobotKeys } from "./fixtures.js";
+
+function setup(overrides = {}) {
+  const keys = makeRobotKeys();
+  return {
+    keys,
+    args: {
+      offer: { id: "offer_1" },
+      unit: { id: "unit_1", categoryId: "delivery" },
+      price: { amount: "1.5", currency: "PI" },
+      robot: { robotId: "robot-7", payee: keys.destination, sensorPublicKeyHex: keys.sensor.publicKeyHex },
+      limits: { operation: "deliver.parcel", amountMaxPerOperation: "2", amountMaxPerDay: "10", maxTtlSeconds: "3600" },
+      operatorIssuer: keys.operator,
+      guardIssuer: keys.guard,
+      sensorIssuer: keys.sensor,
+      operatorPublicKeys: keys.operatorPublicKeys,
+      guardPublicKeys: keys.guardPublicKeys,
+      measurement: { value: "42", unit: "cm", timestamp: NOW - 10 },
+      nowSeconds: NOW,
+      fabricWebhookSecret: "pipeline-test-secret",
+      ...overrides,
+    },
+  };
+}
+
+test("FABRIC offer → OM1 authorize → RoboPay dispatch → verified completion, with signed events", async () => {
+  const { args } = setup();
+  const result = await runFabricRoboticsPipeline(args);
+
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.decision, "ALLOW");
+  assert.deepEqual(
+    result.steps.map((s) => s.name),
+    ["offer_to_task", "capability_token", "om1_authorize", "robopay_dispatch", "completion_issue", "completion_verify"],
+  );
+  assert.equal(result.steps.every((s) => s.pass), true);
+
+  assert.deepEqual(
+    result.events.map((e) => e.event.type),
+    ["offer.accepted", "payment.authorized", "task.dispatched", "task.completed"],
+  );
+  assert.equal(result.events.every((e) => e.verified === true && e.headers["x-fabric-signature"]), true);
+
+  assert.equal(result.provenance.offerId, "offer_1");
+  assert.equal(result.robopayDispatch.kind, "TASK_DISPATCH");
+  assert.equal(result.robopayDispatch.amountPi, "1.5");
+  assert.equal(result.robopayDispatch.authorizationDigest, result.authorization.receipt.digest);
+  assert.equal(result.robopayDispatch.safety.gate, "PAYMENT_AUTHORIZED_BEFORE_DISPATCH");
+  assert.equal(result.robopayDispatch.safety.executionProof, "NOT_INCLUDED");
+
+  const dispatchCheck = verifyRoboPayDispatch({
+    dispatch: result.robopayDispatch,
+    authorization: result.authorization,
+    issuerPublicKeys: args.guardPublicKeys,
+    nowSeconds: NOW,
+  });
+  assert.equal(dispatchCheck.decision, "PASS", JSON.stringify(dispatchCheck.reasons));
+  assert.equal(result.completion.kind, "COMPLETION");
+});
+
+test("over-cap price BLOCKs at OM1 authorization: no dispatch, no completion", async () => {
+  const { args } = setup({ price: { amount: "99", currency: "PI" } });
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, false);
+  assert.equal(result.decision, "BLOCK");
+  assert.equal(result.robopayDispatch, null);
+  assert.equal(result.completion, null);
+  assert.equal(result.steps.at(-1).name, "om1_authorize");
+  assert.deepEqual(result.events.map((e) => e.event.type), ["offer.accepted"]);
+});
+
+test("non-PI price is refused at the offer seam", async () => {
+  const { args } = setup({ price: { amount: "1.5", currency: "USD" } });
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "OFFER_REJECTED");
+  assert.equal(result.events.length, 0);
+  assert.equal(result.task, null);
+});
+
+test("RoboPay gate refuses tampered authorizations and mismatched dispatches", async () => {
+  const { keys, args } = setup();
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, true, result.error);
+
+  const tamperedAuth = structuredClone(result.authorization);
+  tamperedAuth.amount = "0.01";
+  const built = buildRoboPayDispatch({ authorization: tamperedAuth, issuerPublicKeys: args.guardPublicKeys, nowSeconds: NOW });
+  assert.equal(built.ok, false);
+  assert.equal(built.dispatch, null);
+
+  const tamperedDispatch = structuredClone(result.robopayDispatch);
+  tamperedDispatch.amountPi = "0.01";
+  const checked = verifyRoboPayDispatch({
+    dispatch: tamperedDispatch,
+    authorization: result.authorization,
+    issuerPublicKeys: args.guardPublicKeys,
+    nowSeconds: NOW,
+  });
+  assert.equal(checked.decision, "BLOCK");
+  assert.ok(checked.reasons.some((r) => r.code === "AMOUNT_MATCH"));
+
+  // Expired authorization refuses dispatch too.
+  const expired = buildRoboPayDispatch({
+    authorization: result.authorization,
+    issuerPublicKeys: args.guardPublicKeys,
+    nowSeconds: result.authorization.expiresAt + 3600,
+  });
+  assert.equal(expired.ok, false);
+  assert.equal(expired.dispatch, null);
+
+  // Sanity: the untouched authorization still verifies through the guard.
+  assert.equal(verifyAuthorization({ authorization: result.authorization, issuerPublicKeys: keys.guardPublicKeys, nowSeconds: NOW }).decision, "PASS");
+});

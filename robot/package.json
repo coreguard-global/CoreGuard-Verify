@@ -14,7 +14,8 @@
     "bench": "node scripts/bench.mjs",
     "guard": "node scripts/guard.mjs",
     "mcp": "node packages/mcp/server.mjs",
-    "mcp:http": "node packages/mcp/http-server.mjs"
+    "mcp:http": "node packages/mcp/http-server.mjs",
+    "robotics": "node scripts/robotics-demo.mjs"
   },
   "license": "MIT"
 }
