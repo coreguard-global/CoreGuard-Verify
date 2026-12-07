@@ -92,3 +92,46 @@ test("OM1 verify_robot_ack tool gates on the same checks", async () => {
   assert.equal(bad.allowed, false);
   assert.equal(bad.decision, "BLOCK");
 });
+
+test("MCP verify_robot_ack tool gates on the same checks", async () => {
+  const { createHash } = await import("node:crypto");
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { handleRpc, createGuardTools } = await import("../packages/mcp/server.mjs");
+
+  const { keys, token, dispatch } = await setup();
+  const { ack } = signRoboPayAck({ dispatch, robotIssuer: keys.sensor, receivedAt: NOW + 40 });
+
+  const dir = mkdtempSync(join(tmpdir(), "cg-mcp-ack-"));
+  try {
+    const tokenFile = join(dir, "token.json");
+    const guardSeedFile = join(dir, "guard.seed");
+    writeFileSync(tokenFile, JSON.stringify(token));
+    writeFileSync(guardSeedFile, createHash("sha256").update("coreguard-robot-test:guard-mcp-ack").digest("hex"));
+    const tools = createGuardTools({
+      PI_ROBOT_TOKEN_FILE: tokenFile,
+      PI_ROBOT_OPERATOR_PUBLIC_KEYS: keys.operator.publicKeyHex,
+      PI_ROBOT_GUARD_SEED_FILE: guardSeedFile,
+      PI_ROBOT_NOW_SECONDS: String(NOW + 50),
+    });
+
+    const listed = handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { tools });
+    assert.ok(listed.result.tools.some((tool) => tool.name === "verify_robot_ack"));
+
+    const call = (ackValue) => handleRpc(
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "verify_robot_ack", arguments: { dispatch, ack: ackValue, robotPublicKeyHex: keys.sensor.publicKeyHex } } },
+      { tools },
+    );
+    const goodPayload = JSON.parse(call(ack).result.content[0].text);
+    assert.equal(goodPayload.allowed, true, JSON.stringify(goodPayload));
+
+    const forged = structuredClone(ack);
+    forged.signature = "00".repeat(64);
+    const badPayload = JSON.parse(call(forged).result.content[0].text);
+    assert.equal(badPayload.allowed, false);
+    assert.equal(badPayload.decision, "BLOCK");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
