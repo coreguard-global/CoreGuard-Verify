@@ -5,6 +5,7 @@
 // test fixtures). Re-run: node robot/scripts/gen-python-vectors.mjs
 
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createPrivateKey, createPublicKey, sign as cryptoSign } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +15,7 @@ import { issueCompletion } from "../packages/core/src/robot-completion.js";
 import { createDelegation, createRevocationList } from "../packages/core/src/robot-delegation.js";
 import { createBundle } from "../packages/core/src/robot-sync.js";
 import { buildRoboPayDispatch, signRoboPayAck } from "../packages/adapters/robopay.js";
+import { buildMerchantAttestation, verifyMerchantAttestation } from "../../server/attestation.mjs";
 import { NOW, makeRobotKeys, makeTask, signMeasurement, seed } from "../test/fixtures.js";
 
 const outPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "python", "vectors.json");
@@ -121,6 +123,41 @@ const forgedAck = signRoboPayAck({ dispatch, robotIssuer: keys.operator, receive
 const otherDispatch = structuredClone(dispatch);
 otherDispatch.amountPi = "0.01";
 const otherAck = signRoboPayAck({ dispatch: otherDispatch, robotIssuer: keys.sensor, receivedAt: NOW + 40 }).ack;
+
+// --- Merchant attestation (parity with server/attestation.mjs).
+// Deterministic issuer: the generator must never touch the store's keypair().
+const attestSeed = seed("attestation-issuer");
+const attestPrivate = createPrivateKey({
+  key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.from(attestSeed, "hex")]),
+  format: "der",
+  type: "pkcs8",
+});
+const attestSpki = createPublicKey(attestPrivate).export({ format: "der", type: "spki" });
+const attestIssuer = {
+  publicKey: attestSpki.toString("base64"),
+  publicKeyHex: attestSpki.subarray(attestSpki.length - 32).toString("hex"),
+  privateKeyObject: attestPrivate,
+  sign: (bytes) => cryptoSign(null, Buffer.from(bytes), attestPrivate).toString("base64"),
+};
+const attestationRefs = [
+  { receiptId: authorized.authorization.receiptId, chainHead: authorized.authorization.receipt.digest },
+  { receiptId: `cmp_${completionIssued.completion.digest.slice(0, 12)}`, chainHead: completionIssued.completion.digest },
+];
+const attestationArgs = {
+  tenantId: "tnt_default",
+  tenantName: "CoreGuard demo store",
+  receiptRefs: attestationRefs,
+  anchorRoot: "ab".repeat(32),
+  issuedAt: "2026-12-07T00:00:00.000Z",
+  ttlSeconds: 86400,
+  issuer: attestIssuer,
+};
+const attestation = buildMerchantAttestation(attestationArgs);
+const attestIssuerPublicKey = attestIssuer.publicKey;
+const tamperedAttestation = structuredClone(attestation);
+tamperedAttestation.tenantId = "tnt_forged";
+const tamperedRefsAttestation = structuredClone(attestation);
+tamperedRefsAttestation.receiptRefs[0].chainHead = "0".repeat(64);
 
 const file = {
   generatedWith: "robot/scripts/gen-python-vectors.mjs (JavaScript reference implementation)",
@@ -237,6 +274,26 @@ const file = {
       { name: "stale", ack, dispatch, nowSeconds: NOW + 40 + 301, expected: { decision: "BLOCK", code: "ACK_FRESH" } },
       { name: "other-dispatch", ack: otherAck, dispatch, nowSeconds: NOW + 50, expected: { decision: "BLOCK", code: "DISPATCH_DIGEST_MATCH" } },
     ],
+  },
+  attestationCases: {
+    pinnedIssuers: [attestIssuerPublicKey],
+    nowSeconds: Math.floor(Date.parse("2026-12-07T00:05:00.000Z") / 1000),
+    // Expected results come from the JS verifier itself: the Python side is
+    // checked against the reference implementation, not against assumptions.
+    cases: [
+      { name: "valid", attestation },
+      { name: "tampered-tenant", attestation: tamperedAttestation },
+      { name: "tampered-refs", attestation: tamperedRefsAttestation },
+      { name: "expired", attestation, nowSeconds: Math.floor(Date.parse("2026-12-08T00:00:01.000Z") / 1000) },
+      { name: "unpinned-issuer", attestation, pinnedIssuers: ["A".repeat(44)] },
+      { name: "malformed", attestation: { v: "cg-attest/1" } },
+    ].map((entry) => ({
+      ...entry,
+      expected: verifyMerchantAttestation(entry.attestation, {
+        pinnedIssuers: entry.pinnedIssuers ?? [attestIssuerPublicKey],
+        now: new Date((entry.nowSeconds ?? Math.floor(Date.parse("2026-12-07T00:05:00.000Z") / 1000)) * 1000),
+      }),
+    })),
   },
 };
 

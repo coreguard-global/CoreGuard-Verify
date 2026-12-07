@@ -1389,5 +1389,187 @@
         }
       }
     ]
+  },
+  "attestationCases": {
+    "pinnedIssuers": [
+      "MCowBQYDK2VwAyEAKU6Z6wR423TEwPIuyB0Ib5BW/rOmH0K0rGB51VxbYoY="
+    ],
+    "nowSeconds": 1796601900,
+    "cases": [
+      {
+        "name": "valid",
+        "attestation": {
+          "v": "cg-attest/1",
+          "kind": "MERCHANT_ATTESTATION",
+          "tenantId": "tnt_default",
+          "tenantName": "CoreGuard demo store",
+          "receiptRefs": [
+            {
+              "receiptId": "cmp_2a82acd7124f",
+              "chainHead": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444"
+            },
+            {
+              "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+              "chainHead": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6"
+            }
+          ],
+          "receiptCount": 2,
+          "receiptsDigest": "f8f156a97e57ce91543711cbf52bdc0d2c2a0365611c40933cfaafbf467d0004",
+          "anchorRoot": "abababababababababababababababababababababababababababababababab",
+          "issuedAt": "2026-12-07T00:00:00.000Z",
+          "expiresAt": "2026-12-08T00:00:00.000Z",
+          "issuer": "MCowBQYDK2VwAyEAKU6Z6wR423TEwPIuyB0Ib5BW/rOmH0K0rGB51VxbYoY=",
+          "id": "att_6636bdc3778c3ee141cebbef",
+          "digest": "6636bdc3778c3ee141cebbef468e8f8553401ab78ed9cc352f1fc6564ec1a54e",
+          "signature": "AsAAFUQ0cfS0T0Um29P6rrYRh6xZvxDSZb7uAL0M4pXRL636Nx7ya7diBCJrP8OOtX1AhOd9bPDvnAgD0ShNAA=="
+        },
+        "expected": {
+          "valid": true,
+          "reason": "ok"
+        }
+      },
+      {
+        "name": "tampered-tenant",
+        "attestation": {
+          "v": "cg-attest/1",
+          "kind": "MERCHANT_ATTESTATION",
+          "tenantId": "tnt_forged",
+          "tenantName": "CoreGuard demo store",
+          "receiptRefs": [
+            {
+              "receiptId": "cmp_2a82acd7124f",
+              "chainHead": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444"
+            },
+            {
+              "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+              "chainHead": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6"
+            }
+          ],
+          "receiptCount": 2,
+          "receiptsDigest": "f8f156a97e57ce91543711cbf52bdc0d2c2a0365611c40933cfaafbf467d0004",
+          "anchorRoot": "abababababababababababababababababababababababababababababababab",
+          "issuedAt": "2026-12-07T00:00:00.000Z",
+          "expiresAt": "2026-12-08T00:00:00.000Z",
+          "issuer": "MCowBQYDK2VwAyEAKU6Z6wR423TEwPIuyB0Ib5BW/rOmH0K0rGB51VxbYoY=",
+          "id": "att_6636bdc3778c3ee141cebbef",
+          "digest": "6636bdc3778c3ee141cebbef468e8f8553401ab78ed9cc352f1fc6564ec1a54e",
+          "signature": "AsAAFUQ0cfS0T0Um29P6rrYRh6xZvxDSZb7uAL0M4pXRL636Nx7ya7diBCJrP8OOtX1AhOd9bPDvnAgD0ShNAA=="
+        },
+        "expected": {
+          "valid": false,
+          "reason": "digest does not match attestation core"
+        }
+      },
+      {
+        "name": "tampered-refs",
+        "attestation": {
+          "v": "cg-attest/1",
+          "kind": "MERCHANT_ATTESTATION",
+          "tenantId": "tnt_default",
+          "tenantName": "CoreGuard demo store",
+          "receiptRefs": [
+            {
+              "receiptId": "cmp_2a82acd7124f",
+              "chainHead": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            {
+              "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+              "chainHead": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6"
+            }
+          ],
+          "receiptCount": 2,
+          "receiptsDigest": "f8f156a97e57ce91543711cbf52bdc0d2c2a0365611c40933cfaafbf467d0004",
+          "anchorRoot": "abababababababababababababababababababababababababababababababab",
+          "issuedAt": "2026-12-07T00:00:00.000Z",
+          "expiresAt": "2026-12-08T00:00:00.000Z",
+          "issuer": "MCowBQYDK2VwAyEAKU6Z6wR423TEwPIuyB0Ib5BW/rOmH0K0rGB51VxbYoY=",
+          "id": "att_6636bdc3778c3ee141cebbef",
+          "digest": "6636bdc3778c3ee141cebbef468e8f8553401ab78ed9cc352f1fc6564ec1a54e",
+          "signature": "AsAAFUQ0cfS0T0Um29P6rrYRh6xZvxDSZb7uAL0M4pXRL636Nx7ya7diBCJrP8OOtX1AhOd9bPDvnAgD0ShNAA=="
+        },
+        "expected": {
+          "valid": false,
+          "reason": "receiptsDigest does not match receiptRefs"
+        }
+      },
+      {
+        "name": "expired",
+        "attestation": {
+          "v": "cg-attest/1",
+          "kind": "MERCHANT_ATTESTATION",
+          "tenantId": "tnt_default",
+          "tenantName": "CoreGuard demo store",
+          "receiptRefs": [
+            {
+              "receiptId": "cmp_2a82acd7124f",
+              "chainHead": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444"
+            },
+            {
+              "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+              "chainHead": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6"
+            }
+          ],
+          "receiptCount": 2,
+          "receiptsDigest": "f8f156a97e57ce91543711cbf52bdc0d2c2a0365611c40933cfaafbf467d0004",
+          "anchorRoot": "abababababababababababababababababababababababababababababababab",
+          "issuedAt": "2026-12-07T00:00:00.000Z",
+          "expiresAt": "2026-12-08T00:00:00.000Z",
+          "issuer": "MCowBQYDK2VwAyEAKU6Z6wR423TEwPIuyB0Ib5BW/rOmH0K0rGB51VxbYoY=",
+          "id": "att_6636bdc3778c3ee141cebbef",
+          "digest": "6636bdc3778c3ee141cebbef468e8f8553401ab78ed9cc352f1fc6564ec1a54e",
+          "signature": "AsAAFUQ0cfS0T0Um29P6rrYRh6xZvxDSZb7uAL0M4pXRL636Nx7ya7diBCJrP8OOtX1AhOd9bPDvnAgD0ShNAA=="
+        },
+        "nowSeconds": 1796688001,
+        "expected": {
+          "valid": false,
+          "reason": "attestation expired"
+        }
+      },
+      {
+        "name": "unpinned-issuer",
+        "attestation": {
+          "v": "cg-attest/1",
+          "kind": "MERCHANT_ATTESTATION",
+          "tenantId": "tnt_default",
+          "tenantName": "CoreGuard demo store",
+          "receiptRefs": [
+            {
+              "receiptId": "cmp_2a82acd7124f",
+              "chainHead": "2a82acd7124fae0c6aed6054f9aee0d67762d99e59689aa46ab11bdac2a07444"
+            },
+            {
+              "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+              "chainHead": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6"
+            }
+          ],
+          "receiptCount": 2,
+          "receiptsDigest": "f8f156a97e57ce91543711cbf52bdc0d2c2a0365611c40933cfaafbf467d0004",
+          "anchorRoot": "abababababababababababababababababababababababababababababababab",
+          "issuedAt": "2026-12-07T00:00:00.000Z",
+          "expiresAt": "2026-12-08T00:00:00.000Z",
+          "issuer": "MCowBQYDK2VwAyEAKU6Z6wR423TEwPIuyB0Ib5BW/rOmH0K0rGB51VxbYoY=",
+          "id": "att_6636bdc3778c3ee141cebbef",
+          "digest": "6636bdc3778c3ee141cebbef468e8f8553401ab78ed9cc352f1fc6564ec1a54e",
+          "signature": "AsAAFUQ0cfS0T0Um29P6rrYRh6xZvxDSZb7uAL0M4pXRL636Nx7ya7diBCJrP8OOtX1AhOd9bPDvnAgD0ShNAA=="
+        },
+        "pinnedIssuers": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ],
+        "expected": {
+          "valid": false,
+          "reason": "attestation was not signed by a published issuer key"
+        }
+      },
+      {
+        "name": "malformed",
+        "attestation": {
+          "v": "cg-attest/1"
+        },
+        "expected": {
+          "valid": false,
+          "reason": "wrong attestation kind"
+        }
+      }
+    ]
   }
 }
