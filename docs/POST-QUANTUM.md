@@ -37,6 +37,7 @@ authenticity layer gets a post-quantum half now, while migration is cheap.
 | Hybrid seal (PQ confidentiality) | `pq/src/seal.js` | ML-KEM + X25519 AND-combiner -> SHA-256 transcript-bound key -> AES-256-GCM. Tamper and wrong keys surface as one `UNSEAL_FAILED`, no oracle. |
 | Sealed authorizations | `robot/packages/core/src/robot-pq-seal.js` | `PQ_SEALED_AUTHORIZATION` carries the canonical authorization to the robot's hybrid key; the opened envelope still goes through ordinary `verifyAuthorization`. |
 | ML-DSA signatures (all FIPS 204 sets, default 65) | `pq/src/mldsa.js` | Pure JS lattice signatures (Fiat-Shamir with aborts): stateless alternative/complement to XMSS, validated byte-for-byte against NIST ACVP vectors (deterministic keygen/sign, valid + modified verification). Ed25519+ML-DSA hybrid in `pq/src/hybrid.js`. |
+| SLH-DSA signatures (all 12 FIPS 205 sets) | `pq/src/slhdsa.js` | Stateless hash-only signatures (SHA2 + SHAKE families): ACVP-validated keygen for every set and deterministic signing/verification for 128s in both families. Ed25519+SLH-DSA hybrid in `pq/src/hybrid.js`. Signing the -s sets takes seconds in pure JS (auth-path recomputation); -f sets are fast. |
 | QKD interface | `pq/src/qkd.js` | Fail-closed adapter contract: without quantum-optical hardware it throws `QKD_HARDWARE_UNAVAILABLE`. No simulation is offered as cryptography. |
 
 Sizes for the default set (XMSS-SHA2_10_256): public key 68 bytes
@@ -58,8 +59,9 @@ run demo` prints measured timings on the machine that runs it).
   (ACVP-validated), not a platform FIPS-validated module, and not
   side-channel hardened (the signer's rejection loop is the sensitive
   part; hedged signing is the default).
-- **SLH-DSA (FIPS 205)** — stateless hash-based; the natural successor
-  when state management hurts. Not implemented.
+- **Native SLH-DSA from the platform library** — same situation: the
+  implementation here is pure JS (ACVP-validated), not a platform
+  FIPS-validated module.
 - **XMSS^MT** — the multi-tree hypertree for 2^20+ signatures. Until it
   exists, the answer is rotation: 1,024 signatures per h=10 key, then a
   new key pair whose public key is published; old signatures still verify
@@ -80,7 +82,7 @@ XMSS security collapses if one index signs twice. Therefore:
 
 ## Tests
 
-`pq/test/` (49 tests): XMSS cases as before, plus ML-KEM ACVP vectors (keygen, encapsulation, valid and modified-ciphertext decapsulation), parameter-set sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal round-trip/tamper/wrong-key, and the QKD fail-closed contract. Robot sidecar tests cover hybrid attestation and sealed authorizations (`robot/test/robot-pq-seal.test.js`). The remaining 13 signature-side cases: deterministic regression vectors (pinned root and
+`pq/test/` (60 tests): XMSS cases as before, plus ML-KEM ACVP vectors (keygen, encapsulation, valid and modified-ciphertext decapsulation), parameter-set sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal round-trip/tamper/wrong-key, and the QKD fail-closed contract. Robot sidecar tests cover hybrid attestation and sealed authorizations (`robot/test/robot-pq-seal.test.js`). The remaining 13 signature-side cases: deterministic regression vectors (pinned root and
 signature digest for fixed seeds, plus the XMSS-SHA2_10_256 REQUIRED-set
 root/OID/signature size), successive-index behaviour, tamper matrix
 (message, r, WOTS, auth, wrong key, truncation → all `false`, never
@@ -93,7 +95,7 @@ parser/verifier (XMSS, ML-KEM, ML-DSA, hybrids, seals): mutated inputs
 must verify BLOCK/false, decapsulate to a different secret, or throw
 only typed seal errors — never crash, never accept.
 
-No security audit of the XMSS, ML-KEM, or ML-DSA implementations has been
+No security audit of the XMSS, ML-KEM, ML-DSA, or SLH-DSA implementations has been
 performed; the constructions follow RFC 8391, FIPS 203, and FIPS 204
 section by section and are validated against NIST vectors, which is a
 reason to audit them cheaply, not a reason to skip the audit.

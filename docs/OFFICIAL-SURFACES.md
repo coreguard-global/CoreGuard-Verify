@@ -67,7 +67,8 @@ Status legend:
 | Hybrid Ed25519+XMSS signing | this product (AND combiner) | **BUILT** — both signatures must validate over a key-bound preimage; robot authorizations carry it as a sidecar | `pq/src/hybrid.js`, `robot/packages/core/src/robot-pq.js` |
 | ML-KEM (FIPS 203) | NIST FIPS 203 | **BUILT** — pure-JS ML-KEM-512/768/1024 validated byte-for-byte against NIST ACVP vectors; hybrid seal AND-combines it with X25519 + AES-256-GCM for PQ confidentiality | `pq/src/mlkem.js`, `pq/src/seal.js` |
 | ML-DSA (FIPS 204) | NIST FIPS 204 | **BUILT** — pure-JS ML-DSA-44/65/87 validated byte-for-byte against NIST ACVP vectors; Ed25519+ML-DSA hybrid signer available; native runtime support still probed honestly | `pq/src/mldsa.js`, `pq/src/hybrid.js`, `pq/src/runtime.js` |
-| SLH-DSA (FIPS 205), XMSS^MT hypertree | NIST FIPS 205 / RFC 8391 | **NOT_IMPLEMENTED** — rotation bounds h=10 at 1,024 signatures until then | `docs/POST-QUANTUM.md` |
+| SLH-DSA (FIPS 205) | NIST FIPS 205 | **BUILT** — pure-JS SLH-DSA (SHA2 + SHAKE, all 12 sets): ACVP-validated keygen for every set, deterministic sign/verify for 128s; Ed25519+SLH-DSA hybrid available. -s signing takes seconds in pure JS | `pq/src/slhdsa.js`, `pq/src/hybrid.js` |
+| XMSS^MT hypertree | RFC 8391 | **NOT_IMPLEMENTED** — rotation bounds XMSS h=10 at 1,024 signatures until then | `docs/POST-QUANTUM.md` |
 | QKD ("quantum encryption" hardware) | quantum-optical systems | **NOT_CLAIMED** — physical photon channels/detectors; software cannot provide them. A fail-closed adapter contract refuses to run without hardware | `pq/src/qkd.js`, `pq/src/runtime.js` |
 
 ## What "everything official" would still require

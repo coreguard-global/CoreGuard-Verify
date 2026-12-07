@@ -25,6 +25,9 @@ test("runtime probe reports reality: XMSS available, QKD hardware-bound, ML-* pr
   assert.equal(probe.mlDsa.supported, true);
   assert.equal(typeof probe.mlDsa.nativeRuntimeSupported, "boolean");
   assert.match(probe.mlDsa.implementation, /pq\/src\/mldsa\.js/);
+  assert.equal(probe.slhDsa.supported, true);
+  assert.equal(typeof probe.slhDsa.nativeRuntimeSupported, "boolean");
+  assert.match(probe.slhDsa.implementation, /pq\/src\/slhdsa\.js/);
 
   assert.equal(probePostQuantumRuntime(), probe, "probe result is cached");
 });

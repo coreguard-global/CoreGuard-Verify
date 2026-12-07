@@ -24,6 +24,9 @@ import {
   mldsaKeyGen,
   mldsaSign,
   mldsaVerify,
+  slhdsaKeyGen,
+  slhdsaSign,
+  slhdsaVerify,
   openHybridSeal,
   openQkdSession,
   probePostQuantumRuntime,
@@ -117,6 +120,17 @@ try {
   mldsaTampered[100] ^= 0xff;
   console.log("ML-DSA tampered:", mldsaVerify({ publicKey: mldsaKeys.publicKey, message, signature: mldsaTampered }) ? "ACCEPTED (bug)" : "BLOCK");
   if (mldsaVerify({ publicKey: mldsaKeys.publicKey, message, signature: mldsaTampered })) process.exitCode = 1;
+
+  // --- Post-quantum signatures, hash-based stateless: SLH-DSA-128f ---
+  const slhKeys = await timed("SLH-DSA-SHA2-128f keygen (pure JS, FIPS 205)", () =>
+    slhdsaKeyGen({ parameterSet: "SLH-DSA-SHA2-128f" }));
+  const slhSig = await timed("SLH-DSA sign (hedged)", () =>
+    slhdsaSign({ secretKey: slhKeys.secretKey, message, parameterSet: "SLH-DSA-SHA2-128f" }));
+  const slhOk = await timed("SLH-DSA verify", () =>
+    slhdsaVerify({ publicKey: slhKeys.publicKey, message, signature: slhSig.signature, parameterSet: "SLH-DSA-SHA2-128f" }));
+  console.log("SLH-DSA sizes: pk", slhKeys.publicKey.length, "sk", slhKeys.secretKey.length, "sig", slhSig.signature.length);
+  console.log("SLH-DSA verify:", slhOk);
+  if (!slhOk) process.exitCode = 1;
 
   // --- QKD: hardware territory; software must refuse, not simulate ---
   console.log("QKD probe:", JSON.stringify(probeQkd()));

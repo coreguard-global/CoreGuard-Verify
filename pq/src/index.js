@@ -28,6 +28,9 @@ export {
   signHybridWithStateFile,
   verifyHybrid,
   verifyHybridMlDsa,
+  SLHDSA_HYBRID_DOMAIN,
+  signHybridSlhDsa,
+  verifyHybridSlhDsa,
 } from "./hybrid.js";
 
 export { probePostQuantumRuntime } from "./runtime.js";
@@ -75,3 +78,15 @@ export {
   mldsaVerify,
   mldsaVerifyInternal,
 } from "./mldsa.js";
+
+export {
+  SLHDSA_PARAMETER_SETS,
+  SlhDsaError,
+  slhdsaKeyGen,
+  slhdsaKeyGenInternal,
+  slhdsaSign,
+  slhdsaSignInternal,
+  slhdsaSizes,
+  slhdsaVerify,
+  slhdsaVerifyInternal,
+} from "./slhdsa.js";

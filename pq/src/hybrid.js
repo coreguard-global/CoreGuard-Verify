@@ -28,6 +28,11 @@
 import { createHash, createPrivateKey, createPublicKey, sign as cryptoSign, verify as cryptoVerify } from "node:crypto";
 
 import {
+  slhdsaSign,
+  slhdsaSizes,
+  slhdsaVerify,
+} from "./slhdsa.js";
+import {
   mldsaPublicKeyFromSecretKey,
   mldsaSign,
   mldsaVerify,
@@ -397,3 +402,128 @@ export function verifyHybridMlDsa({ envelope, message, classicalPublicKeys, mlds
 
   return finish();
 }
+
+/* ------------------------------------------------ Ed25519 + SLH-DSA hybrid */
+
+export const SLHDSA_HYBRID_DOMAIN = "COREGUARD-PQ-SLHDSA-HYBRID-v1";
+
+function slhdsaHybridPreimage(message, classicalPublicKeyHex, slhdsaPublicKeyBytes) {
+  return sha256(
+    Buffer.from(SLHDSA_HYBRID_DOMAIN, "utf8"),
+    Buffer.from([0]),
+    Buffer.from(classicalPublicKeyHex, "hex"),
+    slhdsaPublicKeyBytes,
+    messageBytes(message),
+  );
+}
+
+/**
+ * Sign with Ed25519 AND SLH-DSA over one key-bound preimage.
+ * `slhdsaParameterSet` is required (key lengths alone are ambiguous
+ * across sets). The SLH-DSA public key is read from the secret key's
+ * embedded pk part (pk.seed || pk.root), so no recomputation is needed.
+ */
+export function signHybridSlhDsa({ classicalIssuer, slhdsaSecretKey, slhdsaParameterSet, message } = {}) {
+  const issuer = validateClassicalIssuer(classicalIssuer);
+  if (!slhdsaParameterSet) throw fail("MALFORMED_INPUT", "slhdsaParameterSet is required (e.g. SLH-DSA-SHA2-128f)");
+  
+  const sizes = slhdsaSizes(slhdsaParameterSet);
+  const sk = slhdsaSecretKey instanceof Uint8Array ? Buffer.from(slhdsaSecretKey) : Buffer.from(String(slhdsaSecretKey), "hex");
+  if (sk.length !== sizes.secretKeyLength) throw fail("MALFORMED_INPUT", `secret key must be ${sizes.secretKeyLength} bytes for ${slhdsaParameterSet}`);
+  const n = sizes.publicKeyLength / 2;
+  const publicKey = sk.subarray(2 * n, 4 * n);
+  const msg = messageBytes(message);
+  const preimage = slhdsaHybridPreimage(msg, issuer.publicKeyHex, publicKey);
+
+  const pqSigned = slhdsaSign({ secretKey: sk, message: preimage, parameterSet: slhdsaParameterSet });
+  let classicalSignatureHex;
+  try {
+    const produced = issuer.sign(preimage);
+    classicalSignatureHex = Buffer.isBuffer(produced) || produced instanceof Uint8Array
+      ? Buffer.from(produced).toString("hex")
+      : produced;
+  } catch (e) {
+    throw fail("CLASSICAL_SIGN_FAILED", `classical sign failed; no envelope released: ${e.message}`);
+  }
+  if (typeof classicalSignatureHex !== "string" || !/^[0-9a-f]{128}$/.test(classicalSignatureHex)) {
+    throw fail("CLASSICAL_SIGN_FAILED", "classical issuer.sign must return 64 bytes of lowercase hex");
+  }
+  return {
+    v: HYBRID_VERSION,
+    algorithm: `Ed25519+${slhdsaParameterSet}`,
+    classical: { publicKeyHex: issuer.publicKeyHex, signatureHex: classicalSignatureHex },
+    slhdsa: {
+      parameterSet: slhdsaParameterSet,
+      publicKeyHex: publicKey.toString("hex"),
+      signatureHex: pqSigned.signature.toString("hex"),
+    },
+    messageDigestHex: sha256(msg).toString("hex"),
+  };
+}
+
+/** Verify an Ed25519+SLH-DSA hybrid envelope. Fail-closed; never throws. */
+export function verifyHybridSlhDsa({ envelope, message, classicalPublicKeys, slhdsaPublicKey, classicalVerifier } = {}) {
+  const reasons = [];
+  const checks = [];
+  const add = (id, valid, detail = "") => {
+    checks.push({ id, ok: Boolean(valid), detail });
+    if (!valid) reasons.push({ code: id, message: detail || id });
+  };
+  const finish = () => ({ decision: reasons.length ? "BLOCK" : "PASS", code: reasons.length ? reasons[0].code : null, reasons, checks });
+
+  let msg;
+  try {
+    msg = messageBytes(message);
+  } catch {
+    add("MALFORMED_INPUT", false, "message must be bytes or a string");
+    return finish();
+  }
+  if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) || envelope.v !== HYBRID_VERSION || !envelope.classical || !envelope.slhdsa) {
+    add("MALFORMED_INPUT", false, "unsupported SLH-DSA hybrid envelope shape");
+    return finish();
+  }
+  if (typeof envelope.messageDigestHex === "string") {
+    add("MESSAGE_DIGEST_MATCH", envelope.messageDigestHex === sha256(msg).toString("hex"), "message digest");
+  }
+  const pinnedBytes = mldsaKeyBytes(slhdsaPublicKey);
+  const envelopePkHex = typeof envelope.slhdsa.publicKeyHex === "string" ? envelope.slhdsa.publicKeyHex.toLowerCase() : "";
+  add("PQ_PUBLIC_KEY_PINNED", Boolean(pinnedBytes) && envelopePkHex === pinnedBytes.toString("hex"), "envelope SLH-DSA key is the pinned key");
+
+  const pinnedClassical = (Array.isArray(classicalPublicKeys) ? classicalPublicKeys : classicalPublicKeys ? [classicalPublicKeys] : [])
+    .map((entry) => (typeof entry === "string" ? entry : entry?.publicKeyHex))
+    .filter((key) => typeof key === "string" && /^[0-9a-f]{64}$/.test(key.toLowerCase()))
+    .map((key) => key.toLowerCase());
+  const envelopeClassicalHex = typeof envelope.classical.publicKeyHex === "string" ? envelope.classical.publicKeyHex.toLowerCase() : "";
+  add("CLASSICAL_KEY_PINNED", pinnedClassical.includes(envelopeClassicalHex), "envelope classical key is pinned");
+
+  const preimage = (() => {
+    try {
+      if (!/^[0-9a-f]{64}$/.test(envelopeClassicalHex) || !pinnedBytes) return null;
+      return slhdsaHybridPreimage(msg, envelopeClassicalHex, pinnedBytes);
+    } catch {
+      return null;
+    }
+  })();
+
+  const verifyFn = classicalVerifier || defaultClassicalVerify;
+  let classicalOk = false;
+  if (preimage && typeof envelope.classical.signatureHex === "string" && /^[0-9a-f]{128}$/.test(envelope.classical.signatureHex)) {
+    classicalOk = pinnedClassical.some((key) => {
+      try { return Boolean(verifyFn(key, preimage, envelope.classical.signatureHex)); } catch { return false; }
+    });
+  }
+  add("CLASSICAL_SIGNATURE_VALID", classicalOk, "Ed25519 signature over the hybrid preimage");
+
+  let pqOk = false;
+  if (preimage && pinnedBytes && typeof envelope.slhdsa.signatureHex === "string" && /^[0-9a-f]*$/.test(envelope.slhdsa.signatureHex)) {
+    pqOk = slhdsaVerify({
+      publicKey: pinnedBytes,
+      message: preimage,
+      signature: Buffer.from(envelope.slhdsa.signatureHex, "hex"),
+      parameterSet: envelope.slhdsa.parameterSet,
+    });
+  }
+  add("PQ_SIGNATURE_VALID", pqOk, "SLH-DSA signature over the hybrid preimage");
+  return finish();
+}
+
