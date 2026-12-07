@@ -14,6 +14,7 @@ the inventory changes.
 | Repository | Post | State |
 | --- | --- | --- |
 | pi-apps/PiOS | PR #374 (PiOS App List) | open, awaiting Pi Core Team |
+| Pi Brainstorm | Project proposal (6b16fffed95cfa6b6a791af3) | published |
 | pi-apps/pi-platform-docs | Issue #651 (verify before complete) | open |
 | fabricfoundation/RoboPay | Issue #133 (signed dispatch/ack) | open |
 | fabricfoundation/skills | Issue #2 (authorize before paying) | open |

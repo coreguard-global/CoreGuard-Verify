@@ -74,6 +74,7 @@ Run these steps only after Pi Core Team merges PiOS PR #374 and provides the
 - Official licence source:
   [pi-apps/PiOS LICENSE](https://github.com/pi-apps/PiOS/blob/main/LICENSE)
 - Listing request: [pi-apps/PiOS#374](https://github.com/pi-apps/PiOS/pull/374)
+- Brainstorm project: [brainstorm.pinet.com/project/6b16fffed95cfa6b6a791af3](https://brainstorm.pinet.com/project/6b16fffed95cfa6b6a791af3)
 
 Pi Network does not take responsibility for a developer's use of the PiOS
 licence; developers remain responsible for ensuring that it meets their

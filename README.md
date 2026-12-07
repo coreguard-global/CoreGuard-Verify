@@ -9,6 +9,9 @@ This repository now contains a **working testnet prototype**: a Pi app, a mercha
 attack lab, an independent receipt verifier, a three-line developer SDK, and retry/resume handling for
 the payments Pi hands back when a flow is interrupted.
 
+Community proposal: [Pi Brainstorm](https://brainstorm.pinet.com/project/6b16fffed95cfa6b6a791af3) ·
+PiOS listing request: [pi-apps/PiOS#374](https://github.com/pi-apps/PiOS/pull/374).
+
 ```
 npm start          # http://localhost:3000  (zero dependencies, Node 20+)
 ```
