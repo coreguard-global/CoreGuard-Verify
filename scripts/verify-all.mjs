@@ -1555,6 +1555,40 @@ const main = async () => {
   const anchorRejected = await req('/api/anchor/verify', { method: 'POST', body: { anchor: anchorTampered } });
   ok('a tampered anchor root is refused', anchorRejected.json?.valid === false, JSON.stringify(anchorRejected.json));
 
+  section('Merchant attestation service');
+  const attestIssued = await req('/api/attestations', { method: 'POST', cookie: merchant.cookie, body: {} });
+  const attestation = attestIssued.json?.attestation;
+  ok(
+    'the owner issues a signed attestation over verified receipts',
+    attestIssued.status === 200 && attestation?.receiptCount >= 1 && /^att_[0-9a-f]{24}$/.test(attestation?.id || ''),
+    `got ${attestIssued.status} ${JSON.stringify(attestIssued.json?.error || attestIssued.json?.code || '')}`
+  );
+  const attestChecked = await req('/api/attestations/verify', { method: 'POST', body: { attestation } });
+  ok('the issued attestation verifies', attestChecked.json?.valid === true, JSON.stringify(attestChecked.json));
+  const attestTampered = { ...attestation, tenantId: 'tnt_forged' };
+  const attestRejected = await req('/api/attestations/verify', { method: 'POST', body: { attestation: attestTampered } });
+  ok('a tampered attestation is refused', attestRejected.json?.valid === false, JSON.stringify(attestRejected.json));
+  const attestFetched = await req(`/api/attestations/${attestation.id}`);
+  ok('the issued attestation is fetchable by id', attestFetched.status === 200 && attestFetched.json?.attestation?.id === attestation.id, `got ${attestFetched.status}`);
+  const attestAnon = await req('/api/attestations', { method: 'POST', body: {} });
+  ok('issuing without a session is refused (401)', attestAnon.status === 401, `got ${attestAnon.status}`);
+  const attestStranger = await signIn('attest_stranger');
+  const attestForbidden = await req('/api/attestations', { method: 'POST', cookie: attestStranger.cookie, body: {} });
+  ok('a non-owner cannot issue attestations (403)', attestForbidden.status === 403, `got ${attestForbidden.status} ${JSON.stringify(attestForbidden.json?.code || '')}`);
+  const emptyTenantRes = await req('/api/tenants', {
+    method: 'POST',
+    cookie: merchant.cookie,
+    body: { name: 'Attest Empty Co', wallet: `G${'A'.repeat(55)}` },
+  });
+  const emptyTenantId = emptyTenantRes.json?.tenant?.id;
+  ok('a fresh empty tenant can be created for the evidence check', emptyTenantRes.status === 201 && !!emptyTenantId, `got ${emptyTenantRes.status}`);
+  const emptyAttest = await req('/api/attestations', { method: 'POST', cookie: merchant.cookie, body: { tenantId: emptyTenantId } });
+  ok(
+    'attesting to an empty track record is refused (409)',
+    emptyAttest.status === 409 && emptyAttest.json?.code === 'INSUFFICIENT_EVIDENCE',
+    `got ${emptyAttest.status} ${JSON.stringify(emptyAttest.json?.code || '')}`
+  );
+
   section('OpenAPI spec');
   const openapiRes = await req('/api/openapi.json');
   ok(

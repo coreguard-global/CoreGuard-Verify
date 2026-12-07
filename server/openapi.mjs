@@ -193,6 +193,28 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 403: err('Store owner required'), 503: err('No witness configured') },
       },
     },
+    '/api/attestations': {
+      post: {
+        summary: 'Issue a signed merchant attestation over the tenant\'s verified receipts (owner only, fail-closed)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', additionalProperties: true, properties: { tenantId: { type: 'string' } } }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Tenant owner required'), 404: err('Tenant not found'), 409: err('Insufficient evidence') },
+      },
+    },
+    '/api/attestations/{id}': {
+      get: {
+        summary: 'Fetch an issued attestation by id',
+        parameters: [param('id', 'Attestation id')],
+        responses: { 200: json(free), 404: err('Attestation not found') },
+      },
+    },
+    '/api/attestations/verify': {
+      post: {
+        summary: 'Verify a merchant attestation (digest, pinned signature, window, receipt-set binding)',
+        requestBody: body({ type: 'object', required: ['attestation'], additionalProperties: true }),
+        responses: { 200: json(free), 400: err('Attestation required') },
+      },
+    },
     '/api/piar1': {
       get: { summary: 'PIAR/1 bridge state', responses: { 200: json(free) } },
     },
