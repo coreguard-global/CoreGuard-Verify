@@ -53,6 +53,6 @@ read-back are separate evidence layers in the main product.
 ## Try it
 
 ```sh
-npm --prefix sdk test    # 4 tests: PASS, replay determinism, tamper BLOCK, pins/expiry/malformed
+npm --prefix sdk test    # 7 tests: PASS, replay determinism, tamper BLOCK, pins/expiry/malformed, wallet sign policy (+ browser parity)
 npm --prefix sdk run demo
 ```
