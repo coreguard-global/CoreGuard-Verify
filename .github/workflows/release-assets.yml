@@ -1,9 +1,11 @@
 name: release-assets
 
 # On every version tag, generate the signed checksums + SBOM and upload them
-# as workflow artifacts. Signing uses the RELEASE_SEED_HEX repository secret
-# when present; without it the assets are generated unsigned and labelled as
-# such (signatureValid: null on verify). No secret is ever printed.
+# as workflow artifacts AND attach them to the GitHub release (when one
+# exists for the tag), so anyone can verify a download without signing in.
+# Signing uses the RELEASE_SEED_HEX repository secret when present; without
+# it the assets are generated unsigned and labelled as such
+# (signatureValid: null on verify). No secret is ever printed.
 
 on:
   push:
@@ -16,6 +18,8 @@ jobs:
   assets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -45,3 +49,14 @@ jobs:
           name: release-assets-${{ github.ref_name }}
           path: dist/
           if-no-files-found: error
+
+      - name: Attach assets to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          else
+            echo "No GitHub release exists for ${GITHUB_REF_NAME} yet; assets stay as workflow artifacts." >&2
+          fi
