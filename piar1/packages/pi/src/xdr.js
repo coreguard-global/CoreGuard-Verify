@@ -8,6 +8,8 @@
  * for the zero-dependency verifier.
  */
 
+import { createHash } from "node:crypto";
+
 import { xdrFingerprint, MAX_XDR_CHARS } from "../../core/src/binding.js";
 
 export { xdrFingerprint };
@@ -15,6 +17,10 @@ export { xdrFingerprint };
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const ENVELOPE_TX = 2;
 const ENVELOPE_FEE_BUMP = 5;
+
+// DecoratedSignature sizes: Stellar's fixed hint(4)+signature(64) = 68, and
+// Pi's length-prefixed variant hint(4)+length(4)+signature(64) = 72.
+const SIGNATURE_SIZES = [68, 72];
 
 /**
  * @returns {{valid:boolean, reason:string|null, size:number|null, envelopeType:number|null}}
@@ -55,4 +61,46 @@ export function assertEnvelopeXdr(xdr) {
   const info = inspectEnvelopeXdr(xdr);
   if (!info.valid) throw new TypeError(`invalid XDR envelope: ${info.reason}`);
   return info;
+}
+
+/**
+ * Recompute the Stellar transaction hash from the envelope itself:
+ *   hash = SHA256(networkId || envelopeType || transaction)
+ * where networkId = SHA256(network passphrase). The transaction boundary is
+ * located from the trailing signature array, which is the only structure at
+ * the end of the envelope. If the boundary is not unique the function throws:
+ * it never guesses.
+ *
+ * @returns {string} lowercase 64-char hex hash
+ */
+export function transactionHashFromEnvelope(xdr, networkPassphrase) {
+  const info = inspectEnvelopeXdr(xdr);
+  if (!info.valid) throw new TypeError(`invalid XDR envelope: ${info.reason}`);
+  if (info.envelopeType !== ENVELOPE_TX) {
+    throw new Error("fee-bump envelopes are not supported for hash recomputation");
+  }
+  if (typeof networkPassphrase !== "string" || networkPassphrase.length === 0) {
+    throw new TypeError("networkPassphrase is required");
+  }
+  const bytes = Buffer.from(xdr, "base64");
+  const length = bytes.length;
+
+  const boundaries = new Set();
+  for (const perSignature of SIGNATURE_SIZES) {
+    for (let count = 1; count <= 20; count++) {
+      const offset = length - 4 - count * perSignature;
+      if (offset > 4 && offset < length && bytes.readUInt32BE(offset) === count) boundaries.add(offset);
+    }
+  }
+  if (boundaries.size !== 1) {
+    throw new Error(`cannot determine the transaction boundary uniquely (${boundaries.size} candidates)`);
+  }
+  const txEnd = [...boundaries][0];
+
+  const networkId = createHash("sha256").update(Buffer.from(networkPassphrase, "utf8")).digest();
+  const discriminant = Buffer.alloc(4);
+  discriminant.writeUInt32BE(ENVELOPE_TX);
+  return createHash("sha256")
+    .update(Buffer.concat([networkId, discriminant, bytes.subarray(4, txEnd)]))
+    .digest("hex");
 }

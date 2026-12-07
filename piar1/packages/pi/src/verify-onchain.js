@@ -25,6 +25,7 @@ import {
 import { piAmountToStroops } from "../../core/src/intent.js";
 import { requireNetwork } from "../../core/src/networks.js";
 import { createHorizon, HorizonError } from "./horizon.js";
+import { transactionHashFromEnvelope } from "./xdr.js";
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
@@ -159,6 +160,26 @@ export async function verifyExecution({
   }
   if (!addCheck(checks, reasons, "EXECUTION_SUCCESS", tx.successful === true, "transaction executed successfully")) {
     return finish("BLOCK", "EXECUTION_FAILED", execution, "HORIZON_TX");
+  }
+
+  // Independent identity check: the hash must be the hash of the envelope
+  // that was returned, not just a field the server echoed back.
+  if (typeof tx.envelope_xdr === "string" && tx.envelope_xdr.length > 0) {
+    let computed = null;
+    try {
+      computed = transactionHashFromEnvelope(tx.envelope_xdr, requireNetwork(expected.network).passphrase);
+    } catch (e) {
+      // An XDR-bound receipt already compares the exact envelope fingerprint,
+      // so an unparseable envelope is not a new failure there. For a PAYMENT
+      // binding, an unverifiable hash is HOLD, never a pass.
+      if (expected.binding.kind !== BINDING_XDR) {
+        addCheck(checks, reasons, "ENVELOPE_HASH_UNVERIFIABLE", false, e?.message ?? String(e));
+        return finish("HOLD", "ENVELOPE_HASH_UNVERIFIABLE", execution, "HORIZON_TX");
+      }
+    }
+    if (computed !== null && !addCheck(checks, reasons, "TX_HASH_ENVELOPE", computed === hash, "the transaction hash is the hash of the returned envelope")) {
+      return finish("BLOCK", "TX_HASH_ENVELOPE", execution, "HORIZON_TX");
+    }
   }
 
   const executedAt = executionTime(tx);
