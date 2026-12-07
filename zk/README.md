@@ -50,9 +50,10 @@ higher ceiling is refused.
 - No audit has been performed. A production deployment needs a multi-party
   phase-2 ceremony, a pinned verification key and an external circuit audit.
 
-One SHA-256 block is already 30,549 constraints. The full statement in the doc
-(a ~1 KB receipt is about 16 blocks, plus Ed25519 verification) is a different
-project, and nothing here claims it.
+One SHA-256 block is already 30,549 constraints. The full statement is measured
+in `docs/ZK-DISCLOSURE.md`: the 526-byte signed core is 271,716 constraints for
+SHA-256 and 2,872,630 for Ed25519 over it, **~3.15M** in total. It is a
+different project, and nothing here claims it.
 
 ## Commands
 
