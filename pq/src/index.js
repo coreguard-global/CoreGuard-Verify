@@ -20,11 +20,14 @@ export {
 export {
   HYBRID_DOMAIN,
   HYBRID_VERSION,
+  MLDSA_HYBRID_DOMAIN,
   ed25519IssuerFromSeedHex,
   hybridPreimage,
   signHybrid,
+  signHybridMlDsa,
   signHybridWithStateFile,
   verifyHybrid,
+  verifyHybridMlDsa,
 } from "./hybrid.js";
 
 export { probePostQuantumRuntime } from "./runtime.js";
@@ -57,3 +60,18 @@ export {
 } from "./seal.js";
 
 export { QkdError, openQkdSession, probeQkd } from "./qkd.js";
+
+export {
+  MLDSA_PARAMETER_SETS,
+  MlDsaError,
+  mldsaInverseNtt,
+  mldsaKeyGen,
+  mldsaKeyGenInternal,
+  mldsaNtt,
+  mldsaPublicKeyFromSecretKey,
+  mldsaSign,
+  mldsaSignInternal,
+  mldsaSizes,
+  mldsaVerify,
+  mldsaVerifyInternal,
+} from "./mldsa.js";

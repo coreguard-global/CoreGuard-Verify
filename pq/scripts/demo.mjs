@@ -21,6 +21,9 @@ import {
   mlkemDecaps,
   mlkemEncaps,
   mlkemKeyGen,
+  mldsaKeyGen,
+  mldsaSign,
+  mldsaVerify,
   openHybridSeal,
   openQkdSession,
   probePostQuantumRuntime,
@@ -100,6 +103,20 @@ try {
   }));
   console.log("seal open round-trip:", opened.toString("utf8") === message);
   if (opened.toString("utf8") !== message) process.exitCode = 1;
+
+  // --- Post-quantum signatures, stateless lattice variant: ML-DSA-65 ---
+  const mldsaKeys = await timed("ML-DSA-65 keygen (pure JS, FIPS 204)", () => mldsaKeyGen({}));
+  const mldsaSig = await timed("ML-DSA-65 sign (hedged)", () =>
+    mldsaSign({ secretKey: mldsaKeys.secretKey, message }));
+  const mldsaOk = await timed("ML-DSA-65 verify", () =>
+    mldsaVerify({ publicKey: mldsaKeys.publicKey, message, signature: mldsaSig.signature }));
+  console.log("ML-DSA sizes: pk", mldsaKeys.publicKey.length, "sk", mldsaKeys.secretKey.length, "sig", mldsaSig.signature.length);
+  console.log("ML-DSA verify:", mldsaOk);
+  if (!mldsaOk) process.exitCode = 1;
+  const mldsaTampered = Buffer.from(mldsaSig.signature);
+  mldsaTampered[100] ^= 0xff;
+  console.log("ML-DSA tampered:", mldsaVerify({ publicKey: mldsaKeys.publicKey, message, signature: mldsaTampered }) ? "ACCEPTED (bug)" : "BLOCK");
+  if (mldsaVerify({ publicKey: mldsaKeys.publicKey, message, signature: mldsaTampered })) process.exitCode = 1;
 
   // --- QKD: hardware territory; software must refuse, not simulate ---
   console.log("QKD probe:", JSON.stringify(probeQkd()));

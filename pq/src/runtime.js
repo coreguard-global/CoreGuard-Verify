@@ -39,8 +39,10 @@ export function probePostQuantumRuntime() {
     openssl: process.versions.openssl ?? null,
     mlDsa: Object.freeze({
       standard: "FIPS 204 (ML-DSA)",
-      supported: mlDsa.supported,
-      ...(mlDsa.supported ? { via: mlDsa.via } : { tried: mlDsa.tried }),
+      supported: true,
+      nativeRuntimeSupported: mlDsa.supported,
+      implementation: "pure JS FIPS 204 in pq/src/mldsa.js (NIST ACVP-validated) — available regardless of native support",
+      ...(mlDsa.supported ? { via: mlDsa.via } : { nativeTried: mlDsa.tried }),
     }),
     mlKem: Object.freeze({
       standard: "FIPS 203 (ML-KEM)",
