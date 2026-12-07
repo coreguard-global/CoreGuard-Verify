@@ -215,7 +215,7 @@ completion receipt linked to that authorization. Payment is released only when
 both verify — offline, on the robot, with no server in the loop.
 
 ```bash
-npm run test:robot     # 88 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure (attested + Merkle + ZK range + issuer-attested + PQ hybrid), MCP stdio + HTTP + SSE, pilot, fuzz
+npm run test:robot     # 92 offline tests: task, guard, replay, completion, delegation, sync, anchor, disclosure (attested + Merkle + ZK range + issuer-attested + PQ hybrid), MCP stdio + HTTP + SSE, pilot, fuzz
 npm run test:pq        # 60 tests: XMSS-SHA2 (RFC 8391), ML-KEM (FIPS 203) + ML-DSA (FIPS 204) ACVP vectors, hybrid seal/sign, QKD fail-closed probe
 npm run test:sdk       # 4 tests: verifyPiTransaction, deterministic replay, fail-closed BLOCK paths
 npm run demo:robot     # one task: authorize -> complete -> audit
@@ -408,7 +408,7 @@ supabase/  dashboard read model migration with row-level security
 piar1/     self-contained PIAR/1 authorization module: core engine, Pi adapters,
            offline verifier, CLI, its own 74-test suite and docs
 robot/     Robot Payment Guard: capability tokens, authorization + completion
-           receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor/disclosure/zkp, 88 tests
+           receipts chained to PIAR/1, OM1 register-tool prototype + MCP stdio/HTTP server, delegation/sync/anchor/disclosure/zkp, 92 tests
 x402/      x402/2 Pi scheme + facilitator + middleware + clients + vectors + batch, 32 tests
 fabric/    FABRIC conformance: webhooks, recovery, auth, MCP, offer -> task
            with official-SDK vectors and a live cross-check, 25 tests

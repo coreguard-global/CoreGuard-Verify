@@ -41,7 +41,8 @@
     "test:pq": "npm --prefix pq test",
     "demo:pq": "npm --prefix pq run demo",
     "test:sdk": "npm --prefix sdk test",
-    "demo:sdk": "npm --prefix sdk run demo"
+    "demo:sdk": "npm --prefix sdk run demo",
+    "demo:robotics": "node robot/scripts/robotics-demo.mjs"
   },
   "license": "MIT"
 }
