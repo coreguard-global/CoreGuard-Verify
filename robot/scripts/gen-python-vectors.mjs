@@ -13,6 +13,7 @@ import { authorizeOperation } from "../packages/core/src/robot-guard.js";
 import { issueCompletion } from "../packages/core/src/robot-completion.js";
 import { createDelegation, createRevocationList } from "../packages/core/src/robot-delegation.js";
 import { createBundle } from "../packages/core/src/robot-sync.js";
+import { buildRoboPayDispatch, signRoboPayAck } from "../packages/adapters/robopay.js";
 import { NOW, makeRobotKeys, makeTask, signMeasurement, seed } from "../test/fixtures.js";
 
 const outPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "python", "vectors.json");
@@ -102,6 +103,24 @@ tamperedToken.amountMaxPerDay = "9999";
 
 const tamperedCompletion = structuredClone(completionIssued.completion);
 tamperedCompletion.outcome = { ...tamperedCompletion.outcome, value: "999" };
+
+// --- RoboPay dispatch + tunnel ack (parity with adapters/robopay.js).
+const dispatchBuilt = buildRoboPayDispatch({
+  authorization: authorized.authorization,
+  provenance: { source: "FABRIC", offerId: "offer_1", unitId: "unit_1" },
+  issuerPublicKeys: keys.guardPublicKeys,
+  nowSeconds: NOW + 30,
+});
+if (!dispatchBuilt.ok) throw new Error(dispatchBuilt.error);
+const dispatch = dispatchBuilt.dispatch;
+const tamperedDispatch = structuredClone(dispatch);
+tamperedDispatch.amountPi = "0.01";
+const ack = signRoboPayAck({ dispatch, robotIssuer: keys.sensor, receivedAt: NOW + 40 }).ack;
+if (!ack) throw new Error("ack generation failed");
+const forgedAck = signRoboPayAck({ dispatch, robotIssuer: keys.operator, receivedAt: NOW + 40 }).ack;
+const otherDispatch = structuredClone(dispatch);
+otherDispatch.amountPi = "0.01";
+const otherAck = signRoboPayAck({ dispatch: otherDispatch, robotIssuer: keys.sensor, receivedAt: NOW + 40 }).ack;
 
 const file = {
   generatedWith: "robot/scripts/gen-python-vectors.mjs (JavaScript reference implementation)",
@@ -205,8 +224,22 @@ const file = {
     { name: "valid", bundle: bundleCreated.bundle, nowSeconds: NOW + 300, expected: { decision: "PASS", code: null } },
     { name: "duplicate-authorization", bundle: duplicateBundle, nowSeconds: NOW + 300, expected: { decision: "BLOCK", code: "DUPLICATE_AUTHORIZATION" } },
   ],
+  robopayCases: {
+    robotPublicKeyHex: keys.sensor.publicKeyHex,
+    guardPublicKeys: keys.guardPublicKeys,
+    dispatchCases: [
+      { name: "valid", dispatch, authorization: authorized.authorization, nowSeconds: NOW + 30, expected: { decision: "PASS", code: null } },
+      { name: "tampered-amount", dispatch: tamperedDispatch, authorization: authorized.authorization, nowSeconds: NOW + 30, expected: { decision: "BLOCK", code: "AMOUNT_MATCH" } },
+    ],
+    ackCases: [
+      { name: "valid", ack, dispatch, nowSeconds: NOW + 50, expected: { decision: "PASS", code: null } },
+      { name: "forged-signer", ack: forgedAck, dispatch, nowSeconds: NOW + 50, expected: { decision: "BLOCK", code: "SIGNATURE_VALID" } },
+      { name: "stale", ack, dispatch, nowSeconds: NOW + 40 + 301, expected: { decision: "BLOCK", code: "ACK_FRESH" } },
+      { name: "other-dispatch", ack: otherAck, dispatch, nowSeconds: NOW + 50, expected: { decision: "BLOCK", code: "DISPATCH_DIGEST_MATCH" } },
+    ],
+  },
 };
 
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, JSON.stringify(file, null, 2) + "\n");
-console.log(`wrote ${file.tokenCases.length} token + ${file.completionCases.length} completion + ${file.piarCases.length} piar + ${file.delegationCases.length} delegation + ${file.bundleCases.length} bundle + ${file.issuanceCases.length} issuance vectors to ${outPath}`);
+console.log(`wrote ${file.tokenCases.length} token + ${file.completionCases.length} completion + ${file.piarCases.length} piar + ${file.delegationCases.length} delegation + ${file.bundleCases.length} bundle + ${file.issuanceCases.length} issuance + ${file.robopayCases.dispatchCases.length + file.robopayCases.ackCases.length} robopay vectors to ${outPath}`);
