@@ -118,3 +118,45 @@ test("RoboPay gate refuses tampered authorizations and mismatched dispatches", a
   // Sanity: the untouched authorization still verifies through the guard.
   assert.equal(verifyAuthorization({ authorization: result.authorization, issuerPublicKeys: keys.guardPublicKeys, nowSeconds: NOW }).decision, "PASS");
 });
+
+test("with a tunnel, the signed robot ack is required before completion counts", async () => {
+  const { signRoboPayAck } = await import("../packages/adapters/robopay.js");
+  const base = setup();
+  const args = {
+    ...base.args,
+    tunnel: {
+      robotPublicKeyHex: base.keys.sensor.publicKeyHex,
+      acknowledge: (dispatch) => signRoboPayAck({ dispatch, robotIssuer: base.keys.sensor, receivedAt: NOW }).ack,
+    },
+  };
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(
+    result.steps.map((s) => s.name),
+    ["offer_to_task", "capability_token", "om1_authorize", "robopay_dispatch", "robopay_ack", "completion_issue", "completion_verify"],
+  );
+  assert.equal(result.robopayAck.kind, "TASK_ACK");
+  assert.equal(result.robopayAck.dispatchDigest, result.events.find((e) => e.event.type === "task.dispatched").event.data.dispatchDigest);
+  assert.equal(result.events.some((e) => e.event.type === "task.acknowledged" && e.verified === true), true);
+});
+
+test("a forged tunnel ack BLOCKs before completion (dispatch kept for inspection, release refused)", async () => {
+  const { signRoboPayAck } = await import("../packages/adapters/robopay.js");
+  const base = setup();
+  const args = {
+    ...base.args,
+    tunnel: {
+      robotPublicKeyHex: base.keys.sensor.publicKeyHex,
+      acknowledge: (dispatch) =>
+        // Ack signed by the wrong key (operator instead of robot sensor).
+        signRoboPayAck({ dispatch, robotIssuer: base.keys.operator, receivedAt: NOW }).ack,
+    },
+  };
+  const result = await runFabricRoboticsPipeline(args);
+  assert.equal(result.ok, false);
+  assert.equal(result.decision, "BLOCK");
+  assert.equal(result.completion, null);
+  assert.notEqual(result.robopayDispatch, null, "valid dispatch is returned for inspection");
+  assert.equal(result.steps.at(-1).name, "robopay_ack");
+  assert.equal(result.events.some((e) => e.event.type === "task.completed"), false);
+});

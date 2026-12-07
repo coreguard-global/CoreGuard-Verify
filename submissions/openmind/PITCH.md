@@ -67,7 +67,7 @@ All of it is public, tested and released:
 | evidence | result |
 | --- | --- |
 | end-to-end product checks | 269 passed, 0 failed |
-| Robot Payment Guard tests | 98 passed, 0 failed |
+| Robot Payment Guard tests | 103 passed, 0 failed |
 | x402 Pi scheme + facilitator + middleware + clients + batch | 32 passed, 0 failed |
 | FABRIC conformance (official SDK cross-check) | 25 passed, 0 failed; vectors byte-identical with the official SDK |
 | Python robot verifier (stdlib only) | 16 passed, 0 failed against JS-generated vectors |
