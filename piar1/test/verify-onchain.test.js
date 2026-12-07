@@ -262,3 +262,31 @@ test("XDR receipts compare the ledger envelope byte-exactly", async () => {
   assert.equal(missing.decision, "HOLD");
   assert.equal(missing.code, "ENVELOPE_NOT_OBSERVED");
 });
+
+test("the transaction hash is recomputed from the envelope", async () => {
+  const fx = makeFixture();
+  // Real Pi testnet transaction (public chain data), read from Horizon.
+  const REAL_HASH = "210f95b92089edc709383efcc3da64f5612c5274a278af2b3c28158ce0d2198e";
+  const REAL_ENVELOPE =
+    "AAAAAgAAAAC6YU/B+blfQBbBnr9QklVTdjnoyT0M3/xLWg79icrQYQABhqABqxt+AAAAEQAAAAEAAAAAAAAAAAAAAABrFCi2AAAAAQAAABxkTnZOT3JmdnJqd25YNjhDM09qbmh4TVdDT2poAAAAAQAAAAAAAAABAAAAADoYYctn5eP8RI9833FgpGTWo0gccHWkK3CcxfIsXtQnAAAAAAAAAAABMMy0AAAAAAAAAAGJytBhAAAAQHlumwS62qxUj/ttUccidBOtN8sPR4h3Cdwc84VHFEE5EzQKkpT3Ss543EQZVpY0LTSjX9a2g4eeAt+a5ox//Qs=";
+
+  const okVerdict = await verifyExecution(
+    baseArgs(fx, {
+      txHash: REAL_HASH,
+      horizon: fakeHorizon(makeTx({ hash: REAL_HASH, envelopeXdr: REAL_ENVELOPE }), [paymentOp({ to: fx.destination })]),
+    })
+  );
+  const okCheck = okVerdict.checks.find((c) => c.id === "TX_HASH_ENVELOPE");
+  assert.ok(okCheck && okCheck.ok, "the real Pi testnet envelope hashes to its transaction hash");
+
+  const i = 10;
+  const tampered = REAL_ENVELOPE.slice(0, i) + (REAL_ENVELOPE[i] === "A" ? "B" : "A") + REAL_ENVELOPE.slice(i + 1);
+  const badVerdict = await verifyExecution(
+    baseArgs(fx, {
+      txHash: REAL_HASH,
+      horizon: fakeHorizon(makeTx({ hash: REAL_HASH, envelopeXdr: tampered }), [paymentOp({ to: fx.destination })]),
+    })
+  );
+  assert.equal(badVerdict.decision, "BLOCK");
+  assert.equal(badVerdict.code, "TX_HASH_ENVELOPE");
+});
