@@ -205,6 +205,11 @@ export async function verifyExecution({
     if (!addCheck(checks, reasons, "MEMO_MISMATCH", memoOk, "ledger memo matches the authorized memo")) {
       return finish("BLOCK", "MEMO_MISMATCH", execution, "HORIZON_TX");
     }
+  } else if (tx.memo_type === "text" && tx.memo && intent.paymentId && tx.memo !== intent.paymentId) {
+    // No memo was authorized, but the ledger carries one that is not the
+    // payment id: the transaction is not provably this payment.
+    addCheck(checks, reasons, "MEMO_MISMATCH", false, "ledger memo is neither the authorized memo nor the payment id");
+    return finish("BLOCK", "MEMO_MISMATCH", execution, "HORIZON_TX");
   }
 
   let payments;

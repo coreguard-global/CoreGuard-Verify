@@ -4,6 +4,15 @@ CoreGuard-Verify
 This repository is distributed under the MIT License (see LICENSE), except for
 the one vendored file named below, which keeps its own license.
 
+PiOS hosting plan
+-----------------
+
+PiOS listing request pi-apps/PiOS#374 is pending. If it is approved and a
+repository is created under pi-apps, that hosted tree will adopt the exact
+PiOS License text prepared in docs/PIOS-LICENCE.txt, with only the copyright
+line completed. Until then, this canonical repository remains MIT; see
+docs/PIOS-LICENCE-ADOPTION.md.
+
 Self-contained module
 ---------------------
 
