@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/hero-ecosystem.png" alt="CoreGuard Verify — independent trust and execution verification across Pi Network payments, OpenMind, FABRIC, RoboPay and OM1" width="100%">
+</p>
+
 # CoreGuard-Verify — Pi Network
 
 A standalone commercial product in `coreguard-global`, consuming **CoreGuard** as an independent engine.
@@ -11,6 +15,11 @@ npm start          # http://localhost:3000  (zero dependencies, Node 20+)
 
 If `PI_API_KEY` is present the app talks to the real Pi Platform API. Without it the app runs a
 deterministic **sandbox** ledger, labels itself `SANDBOX` in the UI, and moves no funds.
+
+<p align="center">
+  <img src="docs/assets/hero-payment-flow.png" alt="From payment intent through the deterministic authorization gate to an independently verifiable evidence receipt" width="100%">
+</p>
+<p align="center"><em>Intent → deterministic gate (<b>ALLOW</b> / <b>BLOCK</b> / <b>UNKNOWN</b>) → settlement → independently verifiable evidence receipt.</em></p>
 
 ## What the product does
 
