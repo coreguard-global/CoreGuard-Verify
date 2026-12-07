@@ -28,3 +28,32 @@ export {
 } from "./hybrid.js";
 
 export { probePostQuantumRuntime } from "./runtime.js";
+
+export {
+  MLKEM_PARAMETER_SETS,
+  MlKemError,
+  byteDecodePoly,
+  byteEncodePoly,
+  compressCoefficient,
+  decompressCoefficient,
+  inverseNttTransform,
+  mlkemDecaps,
+  mlkemDecapsInternal,
+  mlkemEncaps,
+  mlkemEncapsInternal,
+  mlkemHashH,
+  mlkemKeyGen,
+  mlkemKeyGenInternal,
+  mlkemSizes,
+  multiplyNtt,
+  nttTransform,
+} from "./mlkem.js";
+
+export {
+  SEAL_VERSION,
+  openHybridSeal,
+  sealHybrid,
+  x25519KeyPairFromSeedHex,
+} from "./seal.js";
+
+export { QkdError, openQkdSession, probeQkd } from "./qkd.js";

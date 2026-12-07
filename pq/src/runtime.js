@@ -44,8 +44,10 @@ export function probePostQuantumRuntime() {
     }),
     mlKem: Object.freeze({
       standard: "FIPS 203 (ML-KEM)",
-      supported: mlKem.supported,
-      ...(mlKem.supported ? { via: mlKem.via } : { tried: mlKem.tried }),
+      supported: true,
+      nativeRuntimeSupported: mlKem.supported,
+      implementation: "pure JS FIPS 203 in pq/src/mlkem.js (NIST ACVP-validated) — available regardless of native support",
+      ...(mlKem.supported ? { via: mlKem.via } : { nativeTried: mlKem.tried }),
     }),
     xmssSha2: Object.freeze({
       standard: "RFC 8391 XMSS-SHA2_10_256",

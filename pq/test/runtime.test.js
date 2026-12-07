@@ -17,5 +17,11 @@ test("runtime probe reports reality: XMSS available, QKD hardware-bound, ML-* pr
     if (!probe[key].supported) assert.ok(Array.isArray(probe[key].tried) && probe[key].tried.length > 0);
   }
 
+  // ML-KEM is available through the pure-JS FIPS 203 implementation even
+  // when the native runtime does not expose it.
+  assert.equal(probe.mlKem.supported, true);
+  assert.equal(typeof probe.mlKem.nativeRuntimeSupported, "boolean");
+  assert.match(probe.mlKem.implementation, /pq\/src\/mlkem\.js/);
+
   assert.equal(probePostQuantumRuntime(), probe, "probe result is cached");
 });

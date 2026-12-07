@@ -18,9 +18,17 @@ import {
   createXmssStateFile,
   ed25519IssuerFromSeedHex,
   encodeXmssPublicKey,
+  mlkemDecaps,
+  mlkemEncaps,
+  mlkemKeyGen,
+  openHybridSeal,
+  openQkdSession,
   probePostQuantumRuntime,
+  probeQkd,
+  sealHybrid,
   signHybridWithStateFile,
   verifyHybrid,
+  x25519KeyPairFromSeedHex,
 } from "../src/index.js";
 
 const timed = async (label, fn) => {
@@ -70,6 +78,38 @@ try {
   });
   console.log("tampered message verify:", tampered.decision);
   if (tampered.decision !== "BLOCK") process.exitCode = 1;
+
+  // --- Post-quantum confidentiality: ML-KEM-768 + X25519 hybrid seal ---
+  const recipientMlkem = await timed("ML-KEM-768 keygen (pure JS, FIPS 203)", () => mlkemKeyGen({}));
+  const recipientX = x25519KeyPairFromSeedHex(createHash("sha256").update("coreguard-pq-demo-robot").digest("hex"));
+  await timed("ML-KEM-768 encapsulate", () => mlkemEncaps({ encapsulationKey: recipientMlkem.encapsulationKey }));
+  const seal = await timed("hybrid seal (ML-KEM + X25519 + AES-256-GCM)", () => sealHybrid({
+    plaintext: message,
+    recipientPublic: {
+      parameterSet: "ML-KEM-768",
+      mlkemEncapsulationKeyHex: recipientMlkem.encapsulationKey.toString("hex"),
+      x25519PublicKeyHex: recipientX.publicKeyHex,
+    },
+  }));
+  const opened = await timed("hybrid open", () => openHybridSeal({
+    envelope: seal,
+    recipientPrivate: {
+      mlkemDecapsulationKeyHex: recipientMlkem.decapsulationKey.toString("hex"),
+      x25519PrivateSeedHex: createHash("sha256").update("coreguard-pq-demo-robot").digest("hex"),
+    },
+  }));
+  console.log("seal open round-trip:", opened.toString("utf8") === message);
+  if (opened.toString("utf8") !== message) process.exitCode = 1;
+
+  // --- QKD: hardware territory; software must refuse, not simulate ---
+  console.log("QKD probe:", JSON.stringify(probeQkd()));
+  try {
+    openQkdSession({});
+    console.log("QKD without hardware: NOT refused (bug)");
+    process.exitCode = 1;
+  } catch (e) {
+    console.log("QKD without hardware adapter refused:", e.code);
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

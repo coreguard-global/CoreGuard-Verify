@@ -65,9 +65,10 @@ Status legend:
 | --- | --- | --- | --- |
 | XMSS-SHA2 signatures (hash-based, stateful) | RFC 8391 / NIST SP 800-208 | **BUILT** — WOTS+ + Merkle tree over SHA-256, persist-before-release state file, exhaustion refuses | `pq/src/xmss.js`, `docs/POST-QUANTUM.md` |
 | Hybrid Ed25519+XMSS signing | this product (AND combiner) | **BUILT** — both signatures must validate over a key-bound preimage; robot authorizations carry it as a sidecar | `pq/src/hybrid.js`, `robot/packages/core/src/robot-pq.js` |
-| ML-DSA (FIPS 204) / ML-KEM (FIPS 203) | NIST FIPS 204 / 203 | **NOT_IMPLEMENTED** — the runtime probe tries key generation and reports honestly; Node 22 / OpenSSL 3.0 here exposes neither, so nothing is faked. No PQ confidentiality is claimed | `pq/src/runtime.js` |
+| ML-KEM (FIPS 203) | NIST FIPS 203 | **BUILT** — pure-JS ML-KEM-512/768/1024 validated byte-for-byte against NIST ACVP vectors; hybrid seal AND-combines it with X25519 + AES-256-GCM for PQ confidentiality | `pq/src/mlkem.js`, `pq/src/seal.js` |
+| ML-DSA (FIPS 204) | NIST FIPS 204 | **NOT_IMPLEMENTED** — the runtime probe tries native key generation and reports honestly (unsupported on Node 22/OpenSSL 3.0 here); XMSS covers PQ signatures meanwhile | `pq/src/runtime.js` |
 | SLH-DSA (FIPS 205), XMSS^MT hypertree | NIST FIPS 205 / RFC 8391 | **NOT_IMPLEMENTED** — rotation bounds h=10 at 1,024 signatures until then | `docs/POST-QUANTUM.md` |
-| QKD ("quantum encryption" hardware) | quantum-optical systems | **NOT_CLAIMED** — physical photon channels/detectors; software cannot provide them | `pq/src/runtime.js` (probe says so) |
+| QKD ("quantum encryption" hardware) | quantum-optical systems | **NOT_CLAIMED** — physical photon channels/detectors; software cannot provide them. A fail-closed adapter contract refuses to run without hardware | `pq/src/qkd.js`, `pq/src/runtime.js` |
 
 ## What "everything official" would still require
 
