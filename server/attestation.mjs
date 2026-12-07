@@ -42,6 +42,7 @@ export function buildMerchantAttestation({
   anchorRoot = null,
   issuedAt = new Date().toISOString(),
   ttlSeconds = 86400,
+  issuer = keypair('issuer'),
 } = {}) {
   if (typeof tenantId !== 'string' || !tenantId) throw new TypeError('tenantId is required');
   if (!Array.isArray(receiptRefs) || receiptRefs.length === 0) {
@@ -60,7 +61,9 @@ export function buildMerchantAttestation({
   }
   const issuedMs = Date.parse(issuedAt);
   if (!Number.isFinite(issuedMs)) throw new TypeError('issuedAt must be an ISO timestamp');
-  const issuer = keypair('issuer');
+  if (!issuer || typeof issuer.publicKey !== 'string' || !issuer.privateKeyObject) {
+    throw new TypeError('issuer must be { publicKey (base64 SPKI), privateKeyObject }');
+  }
   const sortedRefs = [...receiptRefs]
     .map((r) => ({ receiptId: r.receiptId, chainHead: r.chainHead }))
     .sort((a, b) => (a.receiptId < b.receiptId ? -1 : a.receiptId > b.receiptId ? 1 : 0));

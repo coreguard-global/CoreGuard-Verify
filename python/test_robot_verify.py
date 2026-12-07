@@ -3,6 +3,7 @@
 Run: python3 python/test_robot_verify.py
 """
 
+import base64
 import json
 import os
 import unittest
@@ -19,6 +20,7 @@ from robot_verify import (
     verify_completion,
     verify_delegation_chain,
     verify_ed25519,
+    verify_merchant_attestation,
     verify_robopay_ack,
     verify_robopay_dispatch,
 )
@@ -193,6 +195,30 @@ class RoboPayTest(unittest.TestCase):
             verify_robopay_ack(truncated, case["dispatch"], self.cases["robotPublicKeyHex"], case["nowSeconds"])["decision"],
             "BLOCK",
         )
+
+
+class AttestationParityTest(unittest.TestCase):
+    """CG-ATTEST/1 parity with the hosted reference (server/attestation.mjs)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = VECTORS["attestationCases"]
+
+    def test_vector_cases(self):
+        for case in self.cases["cases"]:
+            with self.subTest(case=case["name"]):
+                pins = case.get("pinnedIssuers", self.cases["pinnedIssuers"])
+                now = case.get("nowSeconds", self.cases["nowSeconds"])
+                result = verify_merchant_attestation(case["attestation"], pins, now)
+                self.assertEqual(result["valid"], case["expected"]["valid"], result)
+                self.assertEqual(result["reason"], case["expected"]["reason"], result)
+
+    def test_raw_hex_pin_matches_spki_pin(self):
+        # A raw 32-byte Ed25519 hex pin is wrapped into SPKI and must match.
+        case = next(c for c in self.cases["cases"] if c["name"] == "valid")
+        raw_hex = base64.b64decode(self.cases["pinnedIssuers"][0]).hex()[-64:]
+        result = verify_merchant_attestation(case["attestation"], [raw_hex], self.cases["nowSeconds"])
+        self.assertEqual(result, {"valid": True, "reason": "ok"})
 
 
 if __name__ == "__main__":

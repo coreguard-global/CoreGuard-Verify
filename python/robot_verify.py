@@ -1064,3 +1064,123 @@ def verify_robopay_ack(ack, dispatch, robot_public_key_hex, now_seconds,
     ):
         return block("ACK_FRESH", "ack receivedAt is inside the dispatch freshness window")
     return {"decision": "PASS", "code": None, "message": "ok"}
+
+
+# --------------------------------------------------------------------------
+# Merchant attestation (parity with server/attestation.mjs)
+# --------------------------------------------------------------------------
+
+ATTESTATION_VERSION = "cg-attest/1"
+ATTESTATION_KIND = "MERCHANT_ATTESTATION"
+_ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
+
+
+def _parse_iso_ms(value):
+    """ISO-8601 timestamp -> epoch milliseconds (mirrors Date.parse)."""
+    from datetime import datetime, timezone
+    if not isinstance(value, str) or not value:
+        return None
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() * 1000)
+
+
+def _spki_b64_from_pin(entry):
+    """Accept an SPKI/base64 pin as-is, or a raw 32-byte hex key wrapped in SPKI."""
+    if _is_hex(entry, 64):
+        import base64
+        return base64.b64encode(_ED25519_SPKI_PREFIX + bytes.fromhex(entry)).decode("ascii")
+    return entry
+
+
+def verify_merchant_attestation(attestation, pinned_issuers, now_seconds) -> dict:
+    """Verify a CG-ATTEST/1 merchant attestation offline. Fail-closed."""
+    def fail(reason):
+        return {"valid": False, "reason": reason}
+
+    if not isinstance(attestation, dict):
+        return fail("attestation must be an object")
+    if attestation.get("v") != ATTESTATION_VERSION:
+        return fail("wrong attestation version")
+    if attestation.get("kind") != ATTESTATION_KIND:
+        return fail("wrong attestation kind")
+    if not isinstance(attestation.get("tenantId"), str) or not attestation.get("tenantId"):
+        return fail("tenantId is required")
+    refs = attestation.get("receiptRefs")
+    if not isinstance(refs, list) or not refs:
+        return fail("receiptRefs must be a non-empty array")
+    if attestation.get("receiptCount") != len(refs):
+        return fail("receiptCount does not match receiptRefs")
+    for ref in refs:
+        if not (
+            isinstance(ref, dict)
+            and isinstance(ref.get("receiptId"), str)
+            and ref.get("receiptId")
+            and _is_hex(ref.get("chainHead"), 64)
+        ):
+            return fail("receiptRefs are malformed")
+    if sha256_hex(refs) != attestation.get("receiptsDigest"):
+        return fail("receiptsDigest does not match receiptRefs")
+    anchor_root = attestation.get("anchorRoot")
+    if anchor_root is not None and not _is_hex(anchor_root, 64):
+        return fail("anchorRoot malformed")
+    issued_ms = _parse_iso_ms(attestation.get("issuedAt"))
+    expires_ms = _parse_iso_ms(attestation.get("expiresAt"))
+    if issued_ms is None or expires_ms is None or expires_ms <= issued_ms:
+        return fail("validity window malformed")
+    now_ms = now_seconds * 1000
+    if now_ms < issued_ms:
+        return fail("attestation not yet valid")
+    if now_ms > expires_ms:
+        return fail("attestation expired")
+    digest = attestation.get("digest")
+    if not _is_hex(digest, 64):
+        return fail("digest malformed")
+    if attestation.get("id") != f"att_{digest[:24]}":
+        return fail("attestation id does not match digest")
+
+    core = {
+        "v": attestation.get("v"),
+        "kind": attestation.get("kind"),
+        "tenantId": attestation.get("tenantId"),
+        "tenantName": attestation.get("tenantName"),
+        "receiptRefs": refs,
+        "receiptCount": attestation.get("receiptCount"),
+        "receiptsDigest": attestation.get("receiptsDigest"),
+        "anchorRoot": anchor_root,
+        "issuedAt": attestation.get("issuedAt"),
+        "expiresAt": attestation.get("expiresAt"),
+        "issuer": attestation.get("issuer"),
+    }
+    try:
+        canonical_core = canonical_json(core)
+    except Exception:
+        return fail("attestation core is not canonical")
+    if sha256_hex(core) != digest:
+        return fail("digest does not match attestation core")
+
+    pins = {_spki_b64_from_pin(entry) for entry in (pinned_issuers or []) if isinstance(entry, str)}
+    if attestation.get("issuer") not in pins:
+        return fail("attestation was not signed by a published issuer key")
+
+    import base64
+    try:
+        issuer_der = base64.b64decode(str(attestation.get("issuer")), validate=True)
+    except Exception:
+        return fail("issuer is not a readable Ed25519 public key")
+    if len(issuer_der) < 32:
+        return fail("issuer is not a readable Ed25519 public key")
+    raw_public_key_hex = issuer_der[-32:].hex()
+
+    try:
+        signature_hex = base64.b64decode(str(attestation.get("signature") or ""), validate=True).hex()
+    except Exception:
+        return fail("signature does not verify")
+    if not verify_ed25519(raw_public_key_hex, canonical_core.encode("utf-8"), signature_hex):
+        return fail("signature does not verify")
+    return {"valid": True, "reason": "ok"}
