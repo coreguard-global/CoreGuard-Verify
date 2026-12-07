@@ -2,7 +2,7 @@
   "name": "coreguard-zk-binding",
   "version": "0.1.0",
   "private": true,
-  "description": "Groth16 circuit for the CoreGuard receipt-amount binding — build-time only, dev setup, not audited",
+  "description": "Groth16 circuit for the CoreGuard receipt-amount binding \u2014 build-time only, dev setup, not audited",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -13,7 +13,7 @@
     "prove": "node scripts/prove.mjs",
     "verify": "node scripts/verify.mjs",
     "demo": "node scripts/demo.mjs",
-    "test": "node test/circuit.test.js && node test/vector.test.js"
+    "test": "node --test-force-exit test/circuit.test.js && node --test-force-exit test/vector.test.js"
   },
   "devDependencies": {
     "circom2": "0.2.23",

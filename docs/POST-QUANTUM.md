@@ -82,7 +82,7 @@ XMSS security collapses if one index signs twice. Therefore:
 
 ## Tests
 
-`pq/test/` (60 tests) covers every family: XMSS deterministic regression
+`pq/test/` (63 tests) covers every family: XMSS deterministic regression
 vectors (pinned root and signature digest for fixed seeds, plus the
 XMSS-SHA2_10_256 REQUIRED-set root/OID/signature size), successive-index
 behaviour, the tamper matrix (message, r, WOTS, auth, wrong key, truncation →
@@ -91,17 +91,26 @@ detection, state-file persist-before-release across reloads, hybrid PASS and
 BLOCK paths (each half forged alone still BLOCKs), the runtime probe; ML-KEM
 ACVP vectors (keygen, encapsulation, valid and modified-ciphertext
 decapsulation); ML-DSA ACVP vectors; SLH-DSA (all 12 sets, ACVP keygen for
-every set, deterministic sign/verify for 128s in both families); parameter-set
-sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal
+every set, deterministic sign/verify for 128s in both families, ACVP
+verification vectors for every set); parameter-set sizes,
+NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal
 round-trip/tamper/wrong-key, the QKD fail-closed contract, and seeded mutation
-fuzzing across the parsers. Robot sidecar tests cover hybrid attestation,
-sealed authorizations and the SLH-DSA attestation
+fuzzing across the parsers (including SLH-DSA signatures and hybrids).
+`python/slhdsa_verify.py` is an independent stdlib-only SLH-DSA-SHA2
+verifier (128s/128f) checked against the same NIST vectors and a
+JS-produced signature — a second implementation agreeing with the first
+and with NIST, not with itself (CI conformance job). Robot sidecar tests
+cover hybrid attestation, sealed authorizations and the SLH-DSA attestation
 (`robot/test/robot-pq-seal.test.js`, `robot/test/robot-pq-slhdsa.test.js`).
 `robot/test/robot-pq.test.js` covers the authorization sidecar end to end.
 `pq/test/fuzz.test.js` adds seeded mutation fuzzing across every PQ
 parser/verifier (XMSS, ML-KEM, ML-DSA, hybrids, seals): mutated inputs
 must verify BLOCK/false, decapsulate to a different secret, or throw
 only typed seal errors — never crash, never accept.
+`python/slhdsa_verify.py` is an independent stdlib-only SLH-DSA-SHA2
+verifier (128s/128f) checked against the same NIST vectors and a
+JS-produced signature — a second implementation agreeing with the first
+and with NIST, not with itself.
 
 No security audit of the XMSS, ML-KEM, ML-DSA, or SLH-DSA implementations has been
 performed; the constructions follow RFC 8391, FIPS 203, and FIPS 204

@@ -145,6 +145,9 @@ jobs:
       - name: JavaScript and Python agree on all 20 vectors
         run: npm run conformance:piar1
 
+      - name: Python SLH-DSA verifier parity (stdlib only)
+        run: npm run verify:python-slhdsa
+
   # Postgres and Supabase are optional backends: `pg` and PGlite are installed
   # only in this job, so the default install stays dependency-free. PGlite is a
   # real Postgres engine exposed over the wire protocol.
@@ -213,7 +216,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Circuit toolchain (dev-only: circom2, circomlib, snarkjs)
+      - name: "Circuit toolchain (dev-only: circom2, circomlib, snarkjs)"
         run: npm ci --no-audit --no-fund
 
       - name: Compile check and committed proof vector

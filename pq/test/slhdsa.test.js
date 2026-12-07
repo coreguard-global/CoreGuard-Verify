@@ -110,3 +110,16 @@ test("malformed verification inputs return false, never throw", () => {
   assert.equal(slhdsaVerify({ publicKey: kp.publicKey, message: null, signature, parameterSet: "SLH-DSA-SHA2-128f" }), false);
   assert.equal(slhdsaVerify({}), false);
 });
+
+test("NIST ACVP verification vectors for every parameter set (internal, valid case)", () => {
+  assert.deepEqual(Object.keys(vectors.sigVerAll).sort(), [...SLHDSA_PARAMETER_SETS].sort());
+  for (const [parameterSet, t] of Object.entries(vectors.sigVerAll)) {
+    const ok = slhdsaVerifyInternal({
+      publicKey: t.pk,
+      messagePrime: fromHex(t.message),
+      signature: t.signature,
+      parameterSet,
+    });
+    assert.equal(ok, true, `${parameterSet} tc ${t.tcId} must verify`);
+  }
+});
