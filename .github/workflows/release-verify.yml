@@ -1,0 +1,55 @@
+name: release-verify
+
+# Daily (and on demand): prove that the newest release's checksums still
+# match the tagged tree. Downloads the release assets, checks out the tag,
+# and runs the same verifier anyone can run locally. Any drift between the
+# published assets and the tagged code fails this job.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-latest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(gh release list --repo "${GITHUB_REPOSITORY}" --limit 1 --json tagName --jq '.[0].tagName')
+          if [ -z "${tag}" ] || [ "${tag}" = "null" ]; then
+            echo "no releases found" >&2
+            exit 1
+          fi
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "latest release: ${tag}"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.latest.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "${{ steps.latest.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --dir verify-assets
+
+      - name: Verify checksums and SBOM against the tagged tree
+        run: |
+          set -euo pipefail
+          ls -la verify-assets
+          if [ -f verify-assets/public-key.txt ]; then
+            node scripts/release-assets.mjs --verify verify-assets --public-key-hex "$(cat verify-assets/public-key.txt)"
+          else
+            echo "assets are unsigned (no public-key.txt); verifying checksums and SBOM only" >&2
+            node scripts/release-assets.mjs --verify verify-assets
+          fi
