@@ -72,7 +72,7 @@ attested redaction for sharing, not zero-knowledge privacy.
 ## Quick start
 
 ```bash
-npm --prefix robot test     # 84 tests (task, guard, replay, completion, delegation, sync, anchor, disclosure, ZK range + issuer-attested, OM1 adapter, MCP stdio + HTTP/SSE, pilot, fuzz)
+npm --prefix robot test     # 85 tests (task, guard, replay, completion, delegation, sync, anchor, disclosure, ZK range + issuer-attested + PQ hybrid, OM1 adapter, MCP stdio + HTTP/SSE, pilot, fuzz)
 npm --prefix robot run demo # one task: authorize -> complete -> audit, offline
 ```
 

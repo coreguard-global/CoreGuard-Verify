@@ -2,7 +2,7 @@
   "name": "coreguard-pi-verify",
   "version": "0.1.0",
   "private": true,
-  "description": "CoreGuard Pi Verify — verifiable execution receipts for Pi Network payments",
+  "description": "CoreGuard Pi Verify \u2014 verifiable execution receipts for Pi Network payments",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -37,7 +37,9 @@
     "serve:piar1": "npm --prefix piar1 run verify:serve",
     "bench:audit": "node scripts/bench-audit.mjs",
     "check:p5": "node scripts/check-p5.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "test:pq": "npm --prefix pq test",
+    "demo:pq": "npm --prefix pq run demo"
   },
   "license": "MIT"
 }

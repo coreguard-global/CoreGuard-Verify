@@ -234,6 +234,27 @@ jobs:
       - name: Recorded official vectors
         run: npm run conformance
 
+  # Post-quantum hybrid signatures: XMSS-SHA2 (RFC 8391) + Ed25519 AND
+  # combiner, state-file signer, runtime probe. Pure offline, no network.
+  pq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pq
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Post-quantum hybrid tests
+        run: npm test
+
+      - name: Post-quantum hybrid demo
+        run: npm run demo
+
   # The Pi / OM1 submission packages are external claims: validate their fields,
   # their referenced files and that no forbidden claim slipped into the copy.
   submission:
