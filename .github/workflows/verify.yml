@@ -161,7 +161,7 @@ jobs:
           node-version: '22'
 
       - name: Optional database test dependencies
-        run: npm install --no-save --no-package-lock --no-audit --no-fund pg @electric-sql/pglite @electric-sql/pglite-socket
+        run: npm install --no-save --no-package-lock --no-audit --no-fund pg @electric-sql/pglite@0.6.2 @electric-sql/pglite-socket@0.3.2
 
       - name: Postgres backend
         run: npm run verify:postgres
