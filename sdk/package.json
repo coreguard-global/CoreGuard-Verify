@@ -1,0 +1,19 @@
+{
+  "name": "coreguard-verify-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CoreGuard Verify SDK for Pi ecosystem apps: verify PIAR/1 payment authorizations deterministically before settlement, fail-closed. Zero dependencies, browser + Node.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo.mjs"
+  },
+  "license": "MIT"
+}

@@ -39,7 +39,9 @@
     "check:p5": "node scripts/check-p5.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test:pq": "npm --prefix pq test",
-    "demo:pq": "npm --prefix pq run demo"
+    "demo:pq": "npm --prefix pq run demo",
+    "test:sdk": "npm --prefix sdk test",
+    "demo:sdk": "npm --prefix sdk run demo"
   },
   "license": "MIT"
 }
