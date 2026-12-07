@@ -7,14 +7,15 @@
  * stays secret against harvest-now-decrypt-later attackers.
  *
  * Scope: all three FIPS 203 parameter sets (512/768/1024), defaulting to
- * ML-KEM-768. The construction follows FIPS 203 algorithms 1-18
+ * ML-KEM-768 — every set ACVP-validated byte-for-byte (see tests).
+ * The construction follows FIPS 203 algorithms 1-18
  * (ByteEncode/ByteDecode, Compress/Decompress, SampleNTT, CBD, NTT/
  * NTT^{-1}/MultiplyNTTs, K-PKE.KeyGen/Encrypt/Decrypt, ML-KEM
  * KeyGen/Encaps/Decaps with the Fujisaki-Okamoto re-encryption check and
  * implicit rejection) and the section 7.2/7.3 input checks.
  *
- * Validated byte-for-byte against NIST ACVP vectors (ML-KEM-768 subset in
- * test/mlkem768-acvp.json, from the ACVP server's FIPS203 vectors):
+ * Validated byte-for-byte against NIST ACVP vectors for all three sets
+ * (test/mlkem768-acvp.json, test/mlkem-acvp-other.json):
  * deterministic key generation, encapsulation with a given message, and
  * decapsulation of both valid and modified ciphertexts.
  *
