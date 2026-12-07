@@ -1,0 +1,75 @@
+/**
+ * Post-quantum hybrid demo: Ed25519 + XMSS-SHA2_10_256 (RFC 8391).
+ *
+ * Generates a real XMSS key pair (h=10: 1,024 one-time keys; key generation
+ * in this pure-JS implementation takes seconds), signs a receipt-shaped
+ * message twice through the state-file signer (persist-before-release),
+ * verifies both, and shows a tampered message BLOCKing. No quantum
+ * hardware, no QKD, and no ML-KEM/ML-DSA claim: the probe prints what this
+ * runtime actually supports.
+ */
+
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  createXmssStateFile,
+  ed25519IssuerFromSeedHex,
+  encodeXmssPublicKey,
+  probePostQuantumRuntime,
+  signHybridWithStateFile,
+  verifyHybrid,
+} from "../src/index.js";
+
+const timed = async (label, fn) => {
+  const start = performance.now();
+  const out = await fn();
+  console.log(`${label}: ${Math.round(performance.now() - start)} ms`);
+  return out;
+};
+
+const probe = probePostQuantumRuntime();
+console.log("runtime probe:", JSON.stringify(probe, null, 2));
+
+const dir = mkdtempSync(join(tmpdir(), "cg-pq-demo-"));
+try {
+  const statePath = join(dir, "xmss-state.json");
+  const { publicKey } = await timed("XMSS-SHA2_10_256 keygen (pure JS, 1024 leaves)", () =>
+    createXmssStateFile(statePath, { h: 10 }));
+  console.log("pq public key (RFC OID form):", encodeXmssPublicKey(publicKey).length, "bytes");
+  console.log("pq public key root:", publicKey.rootHex);
+
+  const classical = ed25519IssuerFromSeedHex(createHash("sha256").update("coreguard-pq-demo").digest("hex"));
+  const message = JSON.stringify({ receipt: "demo-1", amountPi: "1.5", decision: "ALLOW" });
+
+  const first = await timed("hybrid sign #1 (state persisted first)", () =>
+    signHybridWithStateFile({ classicalIssuer: classical, pqStatePath: statePath, message }));
+  const second = await timed("hybrid sign #2 (cached tree)", () =>
+    signHybridWithStateFile({ classicalIssuer: classical, pqStatePath: statePath, message }));
+  console.log("pq signature bytes: classical 64 + XMSS", Buffer.from(first.pq.signatureHex, "hex").length);
+  console.log("pq indices used:", first.pq.idx, second.pq.idx);
+
+  for (const envelope of [first, second]) {
+    const result = await timed("hybrid verify", () => verifyHybrid({
+      envelope,
+      message,
+      classicalPublicKeys: [classical.publicKeyHex],
+      pqPublicKey: publicKey,
+    }));
+    console.log("verify:", result.decision);
+    if (result.decision !== "PASS") process.exitCode = 1;
+  }
+
+  const tampered = verifyHybrid({
+    envelope: first,
+    message: message.replace("1.5", "150"),
+    classicalPublicKeys: [classical.publicKeyHex],
+    pqPublicKey: publicKey,
+  });
+  console.log("tampered message verify:", tampered.decision);
+  if (tampered.decision !== "BLOCK") process.exitCode = 1;
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
