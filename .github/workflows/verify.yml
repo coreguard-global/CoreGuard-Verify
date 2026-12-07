@@ -216,7 +216,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Circuit toolchain (dev-only: circom2, circomlib, snarkjs)
+      - name: "Circuit toolchain (dev-only: circom2, circomlib, snarkjs)"
         run: npm ci --no-audit --no-fund
 
       - name: Compile check and committed proof vector
