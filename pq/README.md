@@ -9,7 +9,7 @@ No quantum hardware, no QKD, and no ML-KEM/ML-DSA claim — see
 ## Quick start
 
 ```sh
-npm --prefix pq test    # 13 tests: XMSS vectors/behaviour, hybrid, probe
+npm --prefix pq test    # 30 tests: XMSS, ML-KEM (ACVP vectors), hybrid seal, QKD fail-closed, probe
 npm --prefix pq run demo
 ```
 
@@ -42,10 +42,17 @@ const result = verifyHybrid({
 // result.decision === "PASS" only if BOTH signatures validate.
 ```
 
+Post-quantum *encryption* (confidentiality) is also here: ML-KEM
+(FIPS 203, ACVP-validated pure JS) AND-combined with X25519 into an
+AES-256-GCM seal — see `sealHybrid` / `openHybridSeal` in
+`pq/src/seal.js`. QKD remains hardware-only (`pq/src/qkd.js` refuses
+without an adapter); nothing simulates it.
+
 Robot Payment Guard integration: `robot/packages/core/src/robot-pq.js`
 signs a `PQ_HYBRID_ATTESTATION` sidecar over a guard authorization's
 receipt digest (`attestAuthorizationPqHybrid` /
-`verifyAuthorizationPqHybrid`).
+`verifyAuthorizationPqHybrid`); sealed authorizations to a robot's
+`sealAuthorization` / `openAuthorization` (`robot-pq-seal.js`).
 
 ## State rules (read these)
 

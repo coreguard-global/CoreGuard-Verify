@@ -33,6 +33,10 @@ authenticity layer gets a post-quantum half now, while migration is cheap.
 | Authenticated tree cache | `pq/src/xmss.js` | Derived levels cached next to the state file (MAC + root cross-check) so file signing does not rebuild 2^h leaves per signature. |
 | Runtime probe | `pq/src/runtime.js` | Tries ML-DSA/ML-KEM key generation and reports the result; never fakes support. On Node 22 / OpenSSL 3.0 here: unsupported, XMSS available. |
 | Robot authorization sidecar | `robot/packages/core/src/robot-pq.js` | `PQ_HYBRID_ATTESTATION` over a guard authorization's receipt digest; frozen envelopes unchanged. |
+| ML-KEM key encapsulation (all FIPS 203 sets, default 768) | `pq/src/mlkem.js` | Pure JS Module-LWE KEM: K-PKE + Fujisaki-Okamoto wrapper with implicit rejection, section 7 input checks. Validated byte-for-byte against NIST ACVP vectors (keygen/encaps/decaps, incl. modified-ciphertext rejection). Runs in milliseconds. |
+| Hybrid seal (PQ confidentiality) | `pq/src/seal.js` | ML-KEM + X25519 AND-combiner -> SHA-256 transcript-bound key -> AES-256-GCM. Tamper and wrong keys surface as one `UNSEAL_FAILED`, no oracle. |
+| Sealed authorizations | `robot/packages/core/src/robot-pq-seal.js` | `PQ_SEALED_AUTHORIZATION` carries the canonical authorization to the robot's hybrid key; the opened envelope still goes through ordinary `verifyAuthorization`. |
+| QKD interface | `pq/src/qkd.js` | Fail-closed adapter contract: without quantum-optical hardware it throws `QKD_HARDWARE_UNAVAILABLE`. No simulation is offered as cryptography. |
 
 Sizes for the default set (XMSS-SHA2_10_256): public key 68 bytes
 (OID‖root‖seed), signature 2,500 bytes — the RFC 8391 Table 3 figures.
@@ -42,12 +46,12 @@ run demo` prints measured timings on the machine that runs it).
 
 ## What is NOT built (and not claimed)
 
-- **QKD / quantum channels** — hardware, see above.
-- **ML-KEM (FIPS 203) key establishment** — so there is no
-  post-quantum *confidentiality* claim: data in transit today still
-  relies on classical key exchange (harvest-now-decrypt-later applies to
-  confidentiality, not to these signatures). The probe detects ML-KEM
-  support so a future runtime can wire it in honestly.
+- **QKD / quantum channels** — hardware, see above. `pq/src/qkd.js` is only the fail-closed adapter contract for real hardware; it refuses to operate without it.
+- **Native ML-KEM/ML-DSA from the platform crypto library** — this
+  runtime (Node 22/OpenSSL 3.0) does not expose them, so ML-KEM here is a
+  pure-JS FIPS 203 implementation validated against NIST ACVP vectors
+  (not a FIPS-validated module, not side-channel hardened; see the limits
+  in `pq/src/mlkem.js`).
 - **ML-DSA (FIPS 204)** — lattice signatures; needs a vetted
   implementation, not a hobby transcription. Probe-detected only.
 - **SLH-DSA (FIPS 205)** — stateless hash-based; the natural successor
@@ -72,7 +76,7 @@ XMSS security collapses if one index signs twice. Therefore:
 
 ## Tests
 
-`pq/test/` (13 tests): deterministic regression vectors (pinned root and
+`pq/test/` (30 tests): XMSS cases as before, plus ML-KEM ACVP vectors (keygen, encapsulation, valid and modified-ciphertext decapsulation), parameter-set sizes, NTT-vs-schoolbook, byte encoding, malformed-key refusal, hybrid-seal round-trip/tamper/wrong-key, and the QKD fail-closed contract. Robot sidecar tests cover hybrid attestation and sealed authorizations (`robot/test/robot-pq-seal.test.js`). The remaining 13 signature-side cases: deterministic regression vectors (pinned root and
 signature digest for fixed seeds, plus the XMSS-SHA2_10_256 REQUIRED-set
 root/OID/signature size), successive-index behaviour, tamper matrix
 (message, r, WOTS, auth, wrong key, truncation → all `false`, never
@@ -81,6 +85,7 @@ file persist-before-release across reloads, hybrid PASS and BLOCK paths
 (each half forged alone still BLOCKs), and the runtime probe.
 `robot/test/robot-pq.test.js` covers the authorization sidecar end to end.
 
-No security audit of the XMSS implementation has been performed; the
-construction follows RFC 8391 section by section, which is a reason to
-audit it cheaply, not a reason to skip the audit.
+No security audit of the XMSS or ML-KEM implementations has been performed;
+the constructions follow RFC 8391 and FIPS 203 section by section and are
+validated against NIST vectors, which is a reason to audit them cheaply,
+not a reason to skip the audit.
