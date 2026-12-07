@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { createIssuer } from "../../piar1/packages/core/src/issuer.js";
 import { publicKeyToStrKey } from "../../piar1/packages/core/src/keys.js";
 import { runFabricRoboticsPipeline } from "../packages/adapters/robotics-pipeline.js";
-import { signRoboPayAck } from "../packages/adapters/robopay.js";
+import { createHttpRoboPayTunnel, signRoboPayAck } from "../packages/adapters/robopay.js";
 
 const NOW = 1_800_000_000;
 const seed = (label) => createHash("sha256").update(`coreguard-robotics-demo:${label}`).digest("hex");
@@ -36,12 +36,18 @@ const result = await runFabricRoboticsPipeline({
   measurement: { value: "42", unit: "cm", timestamp: NOW - 10 },
   nowSeconds: NOW,
   fabricWebhookSecret: "robotics-demo-secret",
-  // Simulated RoboPay tunnel: the robot signs its acknowledgement of the
-  // exact dispatch payload (the live tunnel transport remains external).
-  tunnel: {
+  // Simulated RoboPay tunnel endpoint behind the real HTTP client: it
+  // receives the dispatch POST and answers with the robot-signed ack.
+  // (The live tunnel beside ROS2 remains external systems code.)
+  tunnel: createHttpRoboPayTunnel({
+    baseUrl: "https://tunnel.example.test",
     robotPublicKeyHex: sensor.publicKeyHex,
-    acknowledge: (dispatch) => signRoboPayAck({ dispatch, robotIssuer: sensor, receivedAt: NOW }).ack,
-  },
+    fetchImpl: async (_url, opts) => {
+      const dispatch = JSON.parse(opts.body);
+      const { ack } = signRoboPayAck({ dispatch, robotIssuer: sensor, receivedAt: NOW });
+      return { ok: true, status: 200, json: async () => ({ ack }) };
+    },
+  }),
   // Simulated FABRIC webhook endpoint: records deliveries, accepts all.
   fabricDeliveryUrl: "https://fabric.example.test/webhooks/coreguard",
   fabricFetchImpl: async (url, opts) => {

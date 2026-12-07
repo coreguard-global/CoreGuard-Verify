@@ -263,3 +263,70 @@ export function verifyRoboPayAck({ ack, dispatch, robotPublicKeyHex, nowSeconds,
 
   return finish();
 }
+
+/* ------------------------------------------------------ HTTP tunnel client
+ *
+ * The live tunnel beside ROS2 is external systems code; this is our
+ * client side of the contract: POST the dispatch JSON to the tunnel
+ * endpoint, expect an enveloped signed ack back ({ ack }), and hand
+ * that ack to verifyRoboPayAck. Transport failures are typed errors
+ * (TUNNEL_UNREACHABLE / TUNNEL_HTTP_ERROR / MALFORMED_ACK_RESPONSE) —
+ * the pipeline turns any of them into a BLOCK before completion.
+ */
+
+function tunnelError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+/**
+ * Create a tunnel object for runFabricRoboticsPipeline / direct use.
+ *
+ * @param {object} args
+ * @param {string} args.baseUrl tunnel base URL (trailing slash ok)
+ * @param {string} [args.path="/dispatch"] dispatch endpoint path
+ * @param {string} args.robotPublicKeyHex pinned robot Ed25519 key (hex)
+ * @param {Function} [args.fetchImpl] injectable fetch (tests/simulators)
+ * @param {object} [args.headers] extra request headers (e.g. auth)
+ */
+export function createHttpRoboPayTunnel({ baseUrl, path = "/dispatch", robotPublicKeyHex, fetchImpl = fetch, headers = {} } = {}) {
+  if (typeof baseUrl !== "string" || !baseUrl) {
+    throw tunnelError("MALFORMED_INPUT", "createHttpRoboPayTunnel requires a baseUrl");
+  }
+  if (typeof robotPublicKeyHex !== "string" || !/^[0-9a-f]{64}$/.test(robotPublicKeyHex.toLowerCase())) {
+    throw tunnelError("MALFORMED_INPUT", "createHttpRoboPayTunnel requires a pinned robotPublicKeyHex");
+  }
+  const url = `${baseUrl.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+
+  return {
+    robotPublicKeyHex: robotPublicKeyHex.toLowerCase(),
+    url,
+    async acknowledge(dispatch) {
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: canonicalJson(dispatch),
+        });
+      } catch (e) {
+        throw tunnelError("TUNNEL_UNREACHABLE", `tunnel request failed: ${e.message}`);
+      }
+      const status = typeof res?.status === "number" ? res.status : 0;
+      const ok = typeof res?.ok === "boolean" ? res.ok : status >= 200 && status < 300;
+      if (!ok) throw tunnelError("TUNNEL_HTTP_ERROR", `tunnel answered HTTP ${status}`);
+      let payload;
+      try {
+        payload = await res.json();
+      } catch {
+        throw tunnelError("MALFORMED_ACK_RESPONSE", "tunnel response is not JSON");
+      }
+      const ack = payload?.ack ?? payload;
+      if (!ack || typeof ack !== "object" || ack.kind !== ROBOPAY_ACK_KIND) {
+        throw tunnelError("MALFORMED_ACK_RESPONSE", "tunnel response carries no TASK_ACK object");
+      }
+      return ack;
+    },
+  };
+}
