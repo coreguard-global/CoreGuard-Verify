@@ -28,6 +28,11 @@
 import { createHash, createPrivateKey, createPublicKey, sign as cryptoSign, verify as cryptoVerify } from "node:crypto";
 
 import {
+  mldsaPublicKeyFromSecretKey,
+  mldsaSign,
+  mldsaVerify,
+} from "./mldsa.js";
+import {
   XmssError,
   encodeXmssPublicKey,
   loadXmssStateFile,
@@ -263,6 +268,132 @@ export function verifyHybrid({ envelope, message, classicalPublicKeys, pqPublicK
     pqOk = xmssVerify(pqPublicKey, preimage, Buffer.from(envelope.pq.signatureHex, "hex"));
   }
   add("PQ_SIGNATURE_VALID", pqOk, "XMSS signature over the hybrid preimage");
+
+  return finish();
+}
+
+/* ------------------------------------------------- Ed25519 + ML-DSA hybrid */
+
+export const MLDSA_HYBRID_DOMAIN = "COREGUARD-PQ-MLDSA-HYBRID-v1";
+
+function mldsaHybridPreimage(message, classicalPublicKeyHex, mldsaPublicKeyBytes) {
+  return sha256(
+    Buffer.from(MLDSA_HYBRID_DOMAIN, "utf8"),
+    Buffer.from([0]),
+    Buffer.from(classicalPublicKeyHex, "hex"),
+    mldsaPublicKeyBytes,
+    messageBytes(message),
+  );
+}
+
+const mldsaKeyBytes = (value) => {
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  if (typeof value === "string" && /^[0-9a-fA-F]*$/.test(value) && value.length % 2 === 0) return Buffer.from(value, "hex");
+  return null;
+};
+
+/**
+ * Sign with Ed25519 AND ML-DSA over one key-bound preimage. Stateless
+ * counterpart to the XMSS hybrid above: safe if either component holds.
+ */
+export function signHybridMlDsa({ classicalIssuer, mldsaSecretKey, message } = {}) {
+  const issuer = validateClassicalIssuer(classicalIssuer);
+  const { parameterSet, publicKey } = mldsaPublicKeyFromSecretKey(mldsaSecretKey);
+  const msg = messageBytes(message);
+  const preimage = mldsaHybridPreimage(msg, issuer.publicKeyHex, publicKey);
+
+  const pqSigned = mldsaSign({ secretKey: mldsaSecretKey, message: preimage });
+  let classicalSignatureHex;
+  try {
+    const produced = issuer.sign(preimage);
+    classicalSignatureHex = Buffer.isBuffer(produced) || produced instanceof Uint8Array
+      ? Buffer.from(produced).toString("hex")
+      : produced;
+  } catch (e) {
+    throw fail("CLASSICAL_SIGN_FAILED", `classical sign failed; no envelope released: ${e.message}`);
+  }
+  if (typeof classicalSignatureHex !== "string" || !/^[0-9a-f]{128}$/.test(classicalSignatureHex)) {
+    throw fail("CLASSICAL_SIGN_FAILED", "classical issuer.sign must return 64 bytes of lowercase hex");
+  }
+  return {
+    v: HYBRID_VERSION,
+    algorithm: `Ed25519+${parameterSet}`,
+    classical: { publicKeyHex: issuer.publicKeyHex, signatureHex: classicalSignatureHex },
+    mldsa: { publicKeyHex: publicKey.toString("hex"), signatureHex: pqSigned.signature.toString("hex") },
+    messageDigestHex: sha256(msg).toString("hex"),
+  };
+}
+
+/**
+ * Verify an Ed25519+ML-DSA hybrid envelope. Fail-closed; never throws.
+ * `mldsaPublicKey` may be bytes or hex.
+ */
+export function verifyHybridMlDsa({ envelope, message, classicalPublicKeys, mldsaPublicKey, classicalVerifier } = {}) {
+  const reasons = [];
+  const checks = [];
+  const add = (id, valid, detail = "") => {
+    checks.push({ id, ok: Boolean(valid), detail });
+    if (!valid) reasons.push({ code: id, message: detail || id });
+  };
+  const finish = () => ({ decision: reasons.length ? "BLOCK" : "PASS", code: reasons.length ? reasons[0].code : null, reasons, checks });
+
+  let msg;
+  try {
+    msg = messageBytes(message);
+  } catch {
+    add("MALFORMED_INPUT", false, "message must be bytes or a string");
+    return finish();
+  }
+  if (!envelope || typeof envelope !== "object" || Array.isArray(envelope) || envelope.v !== HYBRID_VERSION || !envelope.classical || !envelope.mldsa) {
+    add("MALFORMED_INPUT", false, "unsupported ML-DSA hybrid envelope shape");
+    return finish();
+  }
+  if (typeof envelope.messageDigestHex === "string") {
+    add("MESSAGE_DIGEST_MATCH", envelope.messageDigestHex === sha256(msg).toString("hex"), "message digest");
+  }
+
+  const pinnedPkBytes = mldsaKeyBytes(mldsaPublicKey);
+  const envelopePkHex = typeof envelope.mldsa.publicKeyHex === "string" ? envelope.mldsa.publicKeyHex.toLowerCase() : "";
+  add(
+    "PQ_PUBLIC_KEY_PINNED",
+    Boolean(pinnedPkBytes) && envelopePkHex === pinnedPkBytes.toString("hex"),
+    "envelope ML-DSA key is the pinned key",
+  );
+
+  const pinnedClassical = (Array.isArray(classicalPublicKeys) ? classicalPublicKeys : classicalPublicKeys ? [classicalPublicKeys] : [])
+    .map((entry) => (typeof entry === "string" ? entry : entry?.publicKeyHex))
+    .filter((key) => typeof key === "string" && /^[0-9a-f]{64}$/.test(key.toLowerCase()))
+    .map((key) => key.toLowerCase());
+  const envelopeClassicalHex = typeof envelope.classical.publicKeyHex === "string" ? envelope.classical.publicKeyHex.toLowerCase() : "";
+  add("CLASSICAL_KEY_PINNED", pinnedClassical.includes(envelopeClassicalHex), "envelope classical key is pinned");
+
+  const preimage = (() => {
+    try {
+      if (!/^[0-9a-f]{64}$/.test(envelopeClassicalHex) || !pinnedPkBytes) return null;
+      return mldsaHybridPreimage(msg, envelopeClassicalHex, pinnedPkBytes);
+    } catch {
+      return null;
+    }
+  })();
+
+  const verifyFn = classicalVerifier || defaultClassicalVerify;
+  let classicalOk = false;
+  if (preimage && typeof envelope.classical.signatureHex === "string" && /^[0-9a-f]{128}$/.test(envelope.classical.signatureHex)) {
+    classicalOk = pinnedClassical.some((key) => {
+      try { return Boolean(verifyFn(key, preimage, envelope.classical.signatureHex)); } catch { return false; }
+    });
+  }
+  add("CLASSICAL_SIGNATURE_VALID", classicalOk, "Ed25519 signature over the hybrid preimage");
+
+  let pqOk = false;
+  if (preimage && pinnedPkBytes && typeof envelope.mldsa.signatureHex === "string" && /^[0-9a-f]*$/.test(envelope.mldsa.signatureHex)) {
+    pqOk = mldsaVerify({
+      publicKey: pinnedPkBytes,
+      message: preimage,
+      signature: Buffer.from(envelope.mldsa.signatureHex, "hex"),
+    });
+  }
+  add("PQ_SIGNATURE_VALID", pqOk, "ML-DSA signature over the hybrid preimage");
 
   return finish();
 }
