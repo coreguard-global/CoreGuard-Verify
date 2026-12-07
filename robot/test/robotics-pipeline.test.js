@@ -195,3 +195,41 @@ test("FABRIC delivery failure surfaces honestly (completion kept, decision BLOCK
   assert.equal(result.steps.at(-1).pass, false);
   assert.equal(result.delivery.results.every((r) => !r.ok && r.status === 500), true);
 });
+
+test("pipeline over the HTTP tunnel client: signed ack required and sufficient", async () => {
+  const { createHttpRoboPayTunnel, signRoboPayAck } = await import("../packages/adapters/robopay.js");
+  const base = setup();
+  const tunnel = createHttpRoboPayTunnel({
+    baseUrl: "https://tunnel.example.test",
+    robotPublicKeyHex: base.keys.sensor.publicKeyHex,
+    fetchImpl: async (_url, opts) => {
+      const dispatch = JSON.parse(opts.body);
+      const { ack } = signRoboPayAck({ dispatch, robotIssuer: base.keys.sensor, receivedAt: NOW });
+      return { ok: true, status: 200, json: async () => ({ ack }) };
+    },
+  });
+  const result = await runFabricRoboticsPipeline({ ...base.args, tunnel });
+  assert.equal(result.ok, true, result.error);
+  assert.ok(result.steps.some((s) => s.name === "robopay_ack" && s.pass), "ack step present and passing");
+  assert.equal(result.robopayAck.kind, "TASK_ACK");
+  assert.equal(result.completion.kind, "COMPLETION");
+});
+
+test("pipeline over HTTP tunnel: a forged ack response BLOCKs before completion", async () => {
+  const { createHttpRoboPayTunnel, signRoboPayAck } = await import("../packages/adapters/robopay.js");
+  const base = setup();
+  const tunnel = createHttpRoboPayTunnel({
+    baseUrl: "https://tunnel.example.test",
+    robotPublicKeyHex: base.keys.sensor.publicKeyHex,
+    fetchImpl: async (_url, opts) => {
+      const dispatch = JSON.parse(opts.body);
+      const { ack } = signRoboPayAck({ dispatch, robotIssuer: base.keys.operator, receivedAt: NOW });
+      return { ok: true, status: 200, json: async () => ({ ack }) };
+    },
+  });
+  const result = await runFabricRoboticsPipeline({ ...base.args, tunnel });
+  assert.equal(result.ok, false);
+  assert.equal(result.decision, "BLOCK");
+  assert.equal(result.completion, null);
+  assert.equal(result.steps.at(-1).name, "robopay_ack");
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildRoboPayDispatch, signRoboPayAck, verifyRoboPayAck } from "../packages/adapters/robopay.js";
+import { buildRoboPayDispatch, createHttpRoboPayTunnel, signRoboPayAck, verifyRoboPayAck } from "../packages/adapters/robopay.js";
 import { createOm1ToolRegistry } from "../packages/adapters/om1.js";
 import { issueCapabilityToken } from "../packages/core/src/robot-task.js";
 import { authorizeOperation } from "../packages/core/src/robot-guard.js";
@@ -134,4 +134,45 @@ test("MCP verify_robot_ack tool gates on the same checks", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("HTTP tunnel client POSTs the dispatch and returns the signed ack", async () => {
+  const { keys, dispatch } = await setup();
+  const { ack } = signRoboPayAck({ dispatch, robotIssuer: keys.sensor, receivedAt: NOW + 40 });
+  const calls = [];
+  const tunnel = createHttpRoboPayTunnel({
+    baseUrl: "https://tunnel.example.test/",
+    robotPublicKeyHex: keys.sensor.publicKeyHex,
+    fetchImpl: async (url, opts) => {
+      calls.push({ url, opts });
+      return { ok: true, status: 200, json: async () => ({ ack }) };
+    },
+  });
+  const returned = await tunnel.acknowledge(dispatch);
+  assert.deepEqual(returned, ack);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://tunnel.example.test/dispatch");
+  assert.equal(calls[0].opts.method, "POST");
+  assert.equal(JSON.parse(calls[0].opts.body).kind, "TASK_DISPATCH");
+  const checked = verifyRoboPayAck({ ack: returned, dispatch, robotPublicKeyHex: keys.sensor.publicKeyHex, nowSeconds: NOW + 50 });
+  assert.equal(checked.decision, "PASS");
+});
+
+test("HTTP tunnel client surfaces typed failures (HTTP status, network, malformed ack)", async () => {
+  const { keys, dispatch } = await setup();
+  const withFetch = (fetchImpl) => createHttpRoboPayTunnel({ baseUrl: "https://tunnel.example.test", robotPublicKeyHex: keys.sensor.publicKeyHex, fetchImpl });
+
+  await assert.rejects(
+    () => withFetch(async () => ({ ok: false, status: 503, json: async () => ({}) })).acknowledge(dispatch),
+    (e) => e.code === "TUNNEL_HTTP_ERROR" && /503/.test(e.message),
+  );
+  await assert.rejects(
+    () => withFetch(async () => { throw new Error("ECONNREFUSED"); }).acknowledge(dispatch),
+    (e) => e.code === "TUNNEL_UNREACHABLE",
+  );
+  await assert.rejects(
+    () => withFetch(async () => ({ ok: true, status: 200, json: async () => ({ nope: true }) })).acknowledge(dispatch),
+    (e) => e.code === "MALFORMED_ACK_RESPONSE",
+  );
+  assert.throws(() => createHttpRoboPayTunnel({ robotPublicKeyHex: keys.sensor.publicKeyHex }), (e) => e.code === "MALFORMED_INPUT");
 });
