@@ -962,3 +962,105 @@ def issue_completion(authorization, outcome, sensor_seed_hex: str, issuer_seed_h
         "sensorSignature": sensor_signature,
         "_issuerPublicKeyHex": issuer_public,
     }
+
+
+# --------------------------------------------------------------------------
+# RoboPay dispatch + tunnel ack (parity with robot/packages/adapters/robopay.js)
+# --------------------------------------------------------------------------
+
+ROBOPAY_DISPATCH_FIELDS = (
+    "v", "kind", "robotId", "operation", "amountPi", "destination",
+    "authorizationDigest", "receiptId", "issuedAt", "expiresAt",
+    "provenance", "safety",
+)
+ROBOPAY_ACK_FIELDS = ("v", "kind", "dispatchDigest", "robotId", "receivedAt", "digest", "signature")
+ROBOPAY_VERSION = "ROBOPAY/1"
+ROBOPAY_DISPATCH_KIND = "TASK_DISPATCH"
+ROBOPAY_ACK_KIND = "TASK_ACK"
+ROBOPAY_ACK_MAX_AGE_SECONDS = 300
+
+
+def verify_robopay_dispatch(dispatch, authorization, guard_public_keys_hex, now_seconds) -> dict:
+    """Re-verify a RoboPay task dispatch against its authorization."""
+    def block(code, message):
+        return {"decision": "BLOCK", "code": code, "message": message}
+
+    if not _exact_fields(dispatch, ROBOPAY_DISPATCH_FIELDS):
+        return block("MALFORMED_INPUT", "dispatch must contain exactly the ROBOPAY/1 dispatch fields")
+    if dispatch.get("v") != ROBOPAY_VERSION or dispatch.get("kind") != ROBOPAY_DISPATCH_KIND:
+        return block("MALFORMED_INPUT", "wrong dispatch version or kind")
+
+    verified = verify_authorization_envelope(authorization, guard_public_keys_hex, now_seconds)
+    if verified["decision"] != "PASS":
+        return block(verified["code"] or "AUTHORIZATION_INVALID", "underlying authorization does not verify")
+
+    if dispatch.get("authorizationDigest") != authorization["receipt"]["digest"]:
+        return block("DIGEST_MATCH", "dispatch does not bind this authorization")
+    if dispatch.get("receiptId") != authorization.get("receiptId"):
+        return block("RECEIPT_MATCH", "receipt id does not match")
+    if dispatch.get("robotId") != authorization.get("robotId"):
+        return block("ROBOT_MATCH", "robot id does not match")
+    if dispatch.get("operation") != authorization.get("operation"):
+        return block("OPERATION_MATCH", "operation does not match")
+    if dispatch.get("amountPi") != authorization.get("amount"):
+        return block("AMOUNT_MATCH", "amount does not match")
+    if dispatch.get("destination") != authorization.get("destination"):
+        return block("DESTINATION_MATCH", "destination does not match")
+    safety = dispatch.get("safety") or {}
+    if not (
+        safety.get("gate") == "PAYMENT_AUTHORIZED_BEFORE_DISPATCH"
+        and safety.get("executionProof") == "NOT_INCLUDED"
+        and safety.get("controllerOwnsSafety") is True
+    ):
+        return block("SAFETY_GATE", "safety gate fields are not the required constants")
+    return {"decision": "PASS", "code": None, "message": "ok"}
+
+
+def verify_robopay_ack(ack, dispatch, robot_public_key_hex, now_seconds,
+                       max_age_seconds=ROBOPAY_ACK_MAX_AGE_SECONDS) -> dict:
+    """Verify the robot's signed acknowledgement of a dispatch."""
+    def block(code, message):
+        return {"decision": "BLOCK", "code": code, "message": message}
+
+    if not _exact_fields(ack, ROBOPAY_ACK_FIELDS):
+        return block("MALFORMED_INPUT", "ack must contain exactly the ROBOPAY/1 ack fields")
+    if ack.get("v") != ROBOPAY_VERSION or ack.get("kind") != ROBOPAY_ACK_KIND:
+        return block("MALFORMED_INPUT", "wrong ack version or kind")
+    core = {
+        "v": ack["v"],
+        "kind": ack["kind"],
+        "dispatchDigest": ack["dispatchDigest"],
+        "robotId": ack["robotId"],
+        "receivedAt": ack["receivedAt"],
+    }
+    if sha256_hex(core) != ack.get("digest"):
+        return block("DIGEST_MATCH", "ack core digest does not match")
+
+    pinned = robot_public_key_hex.lower() if _is_hex(robot_public_key_hex, 64) else None
+    if not pinned:
+        return block("ROBOT_KEY_PINNED", "a pinned robot public key was supplied")
+    signature_ok = (
+        _is_hex(ack.get("signature"), 128)
+        and verify_ed25519(pinned, canonical_json(core).encode("utf-8"), ack["signature"])
+    )
+    if not signature_ok:
+        return block("SIGNATURE_VALID", "ack signed by the pinned robot key")
+
+    if not isinstance(dispatch, dict) or dispatch.get("kind") != ROBOPAY_DISPATCH_KIND:
+        return block("DISPATCH_DIGEST_MATCH", "ack binds this exact dispatch payload")
+    if ack.get("dispatchDigest") != sha256_hex(dispatch):
+        return block("DISPATCH_DIGEST_MATCH", "ack binds this exact dispatch payload")
+    if ack.get("robotId") != dispatch.get("robotId"):
+        return block("ROBOT_MATCH", "robot id matches the dispatch")
+
+    received = ack.get("receivedAt")
+    issued = dispatch.get("issuedAt")
+    if not (
+        isinstance(now_seconds, int) and isinstance(received, int)
+        and isinstance(issued, int)
+        and received >= issued
+        and received <= now_seconds + 30
+        and now_seconds - received <= max_age_seconds
+    ):
+        return block("ACK_FRESH", "ack receivedAt is inside the dispatch freshness window")
+    return {"decision": "PASS", "code": None, "message": "ok"}

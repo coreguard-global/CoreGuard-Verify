@@ -19,6 +19,8 @@ from robot_verify import (
     verify_completion,
     verify_delegation_chain,
     verify_ed25519,
+    verify_robopay_ack,
+    verify_robopay_dispatch,
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -154,6 +156,43 @@ class Ed25519Test(unittest.TestCase):
         self.assertFalse(verify_ed25519("zz", b"", "00"))
         self.assertFalse(verify_ed25519("00" * 32, b"msg", "00" * 64))
         self.assertFalse(verify_ed25519(None, b"", None))
+
+
+class RoboPayTest(unittest.TestCase):
+    """Dispatch + tunnel-ack parity with the JS reference (robot/adapters/robopay.js)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = VECTORS["robopayCases"]
+
+    def test_dispatch_cases(self):
+        for case in self.cases["dispatchCases"]:
+            with self.subTest(case=case["name"]):
+                result = verify_robopay_dispatch(
+                    case["dispatch"], case["authorization"], self.cases["guardPublicKeys"], case["nowSeconds"]
+                )
+                self.assertEqual(result["decision"], case["expected"]["decision"], result)
+                self.assertEqual(result["code"], case["expected"]["code"], result)
+
+    def test_ack_cases(self):
+        for case in self.cases["ackCases"]:
+            with self.subTest(case=case["name"]):
+                result = verify_robopay_ack(
+                    case["ack"], case["dispatch"], self.cases["robotPublicKeyHex"], case["nowSeconds"]
+                )
+                self.assertEqual(result["decision"], case["expected"]["decision"], result)
+                self.assertEqual(result["code"], case["expected"]["code"], result)
+
+    def test_malformed_inputs_block(self):
+        self.assertEqual(verify_robopay_dispatch(None, None, [], 0)["decision"], "BLOCK")
+        self.assertEqual(verify_robopay_ack(None, None, None, 0)["decision"], "BLOCK")
+        case = self.cases["ackCases"][0]
+        truncated = dict(case["ack"])
+        truncated.pop("signature")
+        self.assertEqual(
+            verify_robopay_ack(truncated, case["dispatch"], self.cases["robotPublicKeyHex"], case["nowSeconds"])["decision"],
+            "BLOCK",
+        )
 
 
 if __name__ == "__main__":

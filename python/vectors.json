@@ -1037,5 +1037,357 @@
         "code": "DUPLICATE_AUTHORIZATION"
       }
     }
-  ]
+  ],
+  "robopayCases": {
+    "robotPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+    "guardPublicKeys": [
+      "f5349490440dc2e6f3a7a9f338d7935fbc589bfd62e9ede0b9c663010d9f4409"
+    ],
+    "dispatchCases": [
+      {
+        "name": "valid",
+        "dispatch": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_DISPATCH",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amountPi": "1.5",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "provenance": {
+            "source": "FABRIC",
+            "offerId": "offer_1",
+            "unitId": "unit_1"
+          },
+          "safety": {
+            "gate": "PAYMENT_AUTHORIZED_BEFORE_DISPATCH",
+            "executionProof": "NOT_INCLUDED",
+            "controllerOwnsSafety": true
+          }
+        },
+        "authorization": {
+          "v": "RPG/1",
+          "kind": "AUTHORIZATION",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amount": "1.5",
+          "amountStroops": 15000000,
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "task": {
+            "v": "RPG/1",
+            "network": "pinet:testnet",
+            "robotId": "robot-7",
+            "operation": "deliver.parcel",
+            "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+            "amountMaxPerOperation": "2",
+            "amountMaxPerDay": "10",
+            "maxTtlSeconds": "2592000",
+            "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+            "issuedAt": 1800000000,
+            "expiresAt": 1802592000
+          },
+          "measurement": {
+            "value": "42",
+            "unit": "cm",
+            "timestamp": 1800000010
+          },
+          "measurementDigest": "c3f284ff2269a243c1a2e7fdf8023305d0ad5f1ad331ca01bb4bab4f1098e4ba",
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "rpg_128c3113415940ca4b4a4097ac33db05",
+            "amount": "1.5",
+            "asset": "PI",
+            "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+            "memo": "rpg:robot-7:deliver.parcel"
+          },
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "rpg_128c3113415940ca4b4a4097ac33db05",
+              "intentHash": "2201cc7acfe032fe8546c3ef4317ada360db154148001495ef3bcdbd77f2bb5a"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1.5",
+              "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000020,
+            "expiresAt": 1800000620,
+            "issuer": "f5349490440dc2e6f3a7a9f338d7935fbc589bfd62e9ede0b9c663010d9f4409",
+            "digest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+            "signature": "95640832c3895b3e5f04c7f97b31ebccf8a6acb5146b80f704715ae1b406e57732eafb3d25f26750cf32c2fd130818549029a485e9deb7b1fcc9391fa8743f0c"
+          },
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620
+        },
+        "nowSeconds": 1800000030,
+        "expected": {
+          "decision": "PASS",
+          "code": null
+        }
+      },
+      {
+        "name": "tampered-amount",
+        "dispatch": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_DISPATCH",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amountPi": "0.01",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "provenance": {
+            "source": "FABRIC",
+            "offerId": "offer_1",
+            "unitId": "unit_1"
+          },
+          "safety": {
+            "gate": "PAYMENT_AUTHORIZED_BEFORE_DISPATCH",
+            "executionProof": "NOT_INCLUDED",
+            "controllerOwnsSafety": true
+          }
+        },
+        "authorization": {
+          "v": "RPG/1",
+          "kind": "AUTHORIZATION",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amount": "1.5",
+          "amountStroops": 15000000,
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "task": {
+            "v": "RPG/1",
+            "network": "pinet:testnet",
+            "robotId": "robot-7",
+            "operation": "deliver.parcel",
+            "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+            "amountMaxPerOperation": "2",
+            "amountMaxPerDay": "10",
+            "maxTtlSeconds": "2592000",
+            "sensorPublicKeyHex": "022b3eff49e348c0a7aa257d61b1a713c399a2726c912d7422c984c6e264e0b0",
+            "issuedAt": 1800000000,
+            "expiresAt": 1802592000
+          },
+          "measurement": {
+            "value": "42",
+            "unit": "cm",
+            "timestamp": 1800000010
+          },
+          "measurementDigest": "c3f284ff2269a243c1a2e7fdf8023305d0ad5f1ad331ca01bb4bab4f1098e4ba",
+          "intent": {
+            "v": "PIAR/1",
+            "network": "pinet:testnet",
+            "paymentId": "rpg_128c3113415940ca4b4a4097ac33db05",
+            "amount": "1.5",
+            "asset": "PI",
+            "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+            "memo": "rpg:robot-7:deliver.parcel"
+          },
+          "receipt": {
+            "v": "PIAR/1",
+            "scope": "PI_PAYMENT_AUTHORIZATION",
+            "network": "pinet:testnet",
+            "binding": {
+              "kind": "PAYMENT",
+              "paymentId": "rpg_128c3113415940ca4b4a4097ac33db05",
+              "intentHash": "2201cc7acfe032fe8546c3ef4317ada360db154148001495ef3bcdbd77f2bb5a"
+            },
+            "policy": {
+              "v": "PIAR/1",
+              "purpose": "PAYMENT",
+              "asset": "PI",
+              "amountMax": "1.5",
+              "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+              "maxTtlSeconds": "600"
+            },
+            "issuedAt": 1800000020,
+            "expiresAt": 1800000620,
+            "issuer": "f5349490440dc2e6f3a7a9f338d7935fbc589bfd62e9ede0b9c663010d9f4409",
+            "digest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+            "signature": "95640832c3895b3e5f04c7f97b31ebccf8a6acb5146b80f704715ae1b406e57732eafb3d25f26750cf32c2fd130818549029a485e9deb7b1fcc9391fa8743f0c"
+          },
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620
+        },
+        "nowSeconds": 1800000030,
+        "expected": {
+          "decision": "BLOCK",
+          "code": "AMOUNT_MATCH"
+        }
+      }
+    ],
+    "ackCases": [
+      {
+        "name": "valid",
+        "ack": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_ACK",
+          "dispatchDigest": "a454663038366d295b702f15dcddddb4280b14ad6a485508e2fcfe1deeeec265",
+          "robotId": "robot-7",
+          "receivedAt": 1800000040,
+          "digest": "cda1bcac120da365d44d04f09ad84c151ff3479edcbb7a0ebd8f586eecb40e11",
+          "signature": "6fe455725095ae52db44178f0fbb0f0214d1ddbd8011d89ca24c25db88a2c72f18af31ff97851ff4b4ede301ccd7606edc56eb4f55b595dd8f797a4cd3868002"
+        },
+        "dispatch": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_DISPATCH",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amountPi": "1.5",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "provenance": {
+            "source": "FABRIC",
+            "offerId": "offer_1",
+            "unitId": "unit_1"
+          },
+          "safety": {
+            "gate": "PAYMENT_AUTHORIZED_BEFORE_DISPATCH",
+            "executionProof": "NOT_INCLUDED",
+            "controllerOwnsSafety": true
+          }
+        },
+        "nowSeconds": 1800000050,
+        "expected": {
+          "decision": "PASS",
+          "code": null
+        }
+      },
+      {
+        "name": "forged-signer",
+        "ack": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_ACK",
+          "dispatchDigest": "a454663038366d295b702f15dcddddb4280b14ad6a485508e2fcfe1deeeec265",
+          "robotId": "robot-7",
+          "receivedAt": 1800000040,
+          "digest": "cda1bcac120da365d44d04f09ad84c151ff3479edcbb7a0ebd8f586eecb40e11",
+          "signature": "27ca969bfca9f6828b1afc8524dee281ba9888ca03a53ffbf9c2759247f87250e014680fcdba6ce21ec8ddd3b804f63ea1edb158e8b83f7515c0b57822ffe804"
+        },
+        "dispatch": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_DISPATCH",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amountPi": "1.5",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "provenance": {
+            "source": "FABRIC",
+            "offerId": "offer_1",
+            "unitId": "unit_1"
+          },
+          "safety": {
+            "gate": "PAYMENT_AUTHORIZED_BEFORE_DISPATCH",
+            "executionProof": "NOT_INCLUDED",
+            "controllerOwnsSafety": true
+          }
+        },
+        "nowSeconds": 1800000050,
+        "expected": {
+          "decision": "BLOCK",
+          "code": "SIGNATURE_VALID"
+        }
+      },
+      {
+        "name": "stale",
+        "ack": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_ACK",
+          "dispatchDigest": "a454663038366d295b702f15dcddddb4280b14ad6a485508e2fcfe1deeeec265",
+          "robotId": "robot-7",
+          "receivedAt": 1800000040,
+          "digest": "cda1bcac120da365d44d04f09ad84c151ff3479edcbb7a0ebd8f586eecb40e11",
+          "signature": "6fe455725095ae52db44178f0fbb0f0214d1ddbd8011d89ca24c25db88a2c72f18af31ff97851ff4b4ede301ccd7606edc56eb4f55b595dd8f797a4cd3868002"
+        },
+        "dispatch": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_DISPATCH",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amountPi": "1.5",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "provenance": {
+            "source": "FABRIC",
+            "offerId": "offer_1",
+            "unitId": "unit_1"
+          },
+          "safety": {
+            "gate": "PAYMENT_AUTHORIZED_BEFORE_DISPATCH",
+            "executionProof": "NOT_INCLUDED",
+            "controllerOwnsSafety": true
+          }
+        },
+        "nowSeconds": 1800000341,
+        "expected": {
+          "decision": "BLOCK",
+          "code": "ACK_FRESH"
+        }
+      },
+      {
+        "name": "other-dispatch",
+        "ack": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_ACK",
+          "dispatchDigest": "a595ddf7318bbc3d9617b117e7410476e06150f180ff4c35408b3cf3f95dac1d",
+          "robotId": "robot-7",
+          "receivedAt": 1800000040,
+          "digest": "9aeace35f07a8c8f7e59960cabf8943ef0bb973ee7dfa8db1129d8be5dfdbaa1",
+          "signature": "11a94e77a42bafe360973822f6f1a9722d256c63d80a74fc39d79b5f57ab269d5631c2015923ae2ce6c3d179f4e411e58b92b6652840a9fbae4c83da298be30d"
+        },
+        "dispatch": {
+          "v": "ROBOPAY/1",
+          "kind": "TASK_DISPATCH",
+          "robotId": "robot-7",
+          "operation": "deliver.parcel",
+          "amountPi": "1.5",
+          "destination": "GCPRE5YEHCCTCJPXXIYKPABI7FJV25R3ZFICEZ3MT5FANH3KWA7JI7MA",
+          "authorizationDigest": "bac2f64793eec711399bc7759e23c8d737dc7ce551e06194d8e525d5d845d0b6",
+          "receiptId": "d09acfa68ceaf76891a2c24c50bcc2aba1c9b8eb35235a9dfa2fd8001bb5eca4",
+          "issuedAt": 1800000020,
+          "expiresAt": 1800000620,
+          "provenance": {
+            "source": "FABRIC",
+            "offerId": "offer_1",
+            "unitId": "unit_1"
+          },
+          "safety": {
+            "gate": "PAYMENT_AUTHORIZED_BEFORE_DISPATCH",
+            "executionProof": "NOT_INCLUDED",
+            "controllerOwnsSafety": true
+          }
+        },
+        "nowSeconds": 1800000050,
+        "expected": {
+          "decision": "BLOCK",
+          "code": "DISPATCH_DIGEST_MATCH"
+        }
+      }
+    ]
+  }
 }
