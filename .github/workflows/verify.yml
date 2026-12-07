@@ -255,6 +255,27 @@ jobs:
       - name: Post-quantum hybrid demo
         run: npm run demo
 
+  # Ecosystem SDK: verifyPiTransaction + deterministic replay over the
+  # PIAR/1 core. Offline: issuance fixture, verification, tamper BLOCK.
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: CoreGuard Verify SDK tests
+        run: npm test
+
+      - name: CoreGuard Verify SDK demo
+        run: npm run demo
+
   # The Pi / OM1 submission packages are external claims: validate their fields,
   # their referenced files and that no forbidden claim slipped into the copy.
   submission:
