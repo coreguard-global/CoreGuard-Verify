@@ -28,7 +28,7 @@ import { issueCompletion, verifyCompletion } from "../core/src/robot-completion.
 import { measurementCore, verifyAuthorization } from "../core/src/robot-guard.js";
 import { issueCapabilityToken } from "../core/src/robot-task.js";
 import { createOm1ToolRegistry } from "./om1.js";
-import { buildRoboPayDispatch, verifyRoboPayDispatch } from "./robopay.js";
+import { buildRoboPayDispatch, verifyRoboPayAck, verifyRoboPayDispatch } from "./robopay.js";
 
 export const PIPELINE_VERSION = "RPG-FABRIC-ROBOTICS/1";
 
@@ -51,6 +51,9 @@ const digestOf = (value) => sha256Hex(canonicalJson(value));
  * @param {number} args.nowSeconds
  * @param {number} [args.startedAt]     completion window start (default nowSeconds)
  * @param {number} [args.finishedAt]    completion window end (default start+60, clamped to expiry)
+ * @param {{acknowledge:(dispatch:object)=>(object|Promise<object>), robotPublicKeyHex:string}} [args.tunnel]
+ *        optional RoboPay tunnel: when present, its signed acknowledgement
+ *        must verify before any completion is accepted
  * @param {string} [args.fabricWebhookSecret] when set, events are HMAC-signed and re-verified
  * @param {string} [args.network="testnet"]
  */
@@ -70,6 +73,7 @@ export async function runFabricRoboticsPipeline({
   nowSeconds,
   startedAt,
   finishedAt,
+  tunnel = null,
   fabricWebhookSecret = null,
   network = "testnet",
 } = {}) {
@@ -91,6 +95,7 @@ export async function runFabricRoboticsPipeline({
     provenance: null,
     authorization: null,
     robopayDispatch: null,
+    robopayAck: null,
     completion: null,
     ...extra,
   });
@@ -169,6 +174,32 @@ export async function runFabricRoboticsPipeline({
   record("robopay_dispatch", "PASS", `dispatch bound to ${authorization.receiptId}`);
   emit("task.dispatched", { robotId: built.dispatch.robotId, operation: built.dispatch.operation, dispatchDigest: digestOf(built.dispatch), authorizationDigest: built.dispatch.authorizationDigest });
 
+  // 4b · Tunnel acknowledgement: dispatch is not delivery. When a tunnel
+  // is configured, its signed ack must verify before completion counts.
+  let ack = null;
+  if (tunnel) {
+    let ackResult;
+    try {
+      ackResult = await tunnel.acknowledge(built.dispatch);
+    } catch (e) {
+      record("robopay_ack", "BLOCK", e.message);
+      return blocked("ACK_FAILED", `tunnel acknowledge failed: ${e.message}`, { task, provenance, authorization, robopayDispatch: built.dispatch });
+    }
+    ack = ackResult?.ack ?? ackResult;
+    const ackCheck = verifyRoboPayAck({
+      ack,
+      dispatch: built.dispatch,
+      robotPublicKeyHex: tunnel.robotPublicKeyHex,
+      nowSeconds,
+    });
+    if (ackCheck.decision !== "PASS") {
+      record("robopay_ack", "BLOCK", ackCheck.reasons[0]?.message ?? ackCheck.code);
+      return blocked(ackCheck.code || "ACK_BLOCKED", "tunnel acknowledgement did not verify", { task, provenance, authorization, robopayDispatch: built.dispatch });
+    }
+    record("robopay_ack", "PASS", `robot acknowledged dispatch at ${ack.receivedAt}`);
+    emit("task.acknowledged", { robotId: ack.robotId, dispatchDigest: ack.dispatchDigest, receivedAt: ack.receivedAt });
+  }
+
   // 5 · Completion (sensor-measured outcome, guard countersignature)
   const start = startedAt ?? nowSeconds;
   const finish = finishedAt ?? Math.min(start + 60, authorization.expiresAt);
@@ -182,7 +213,7 @@ export async function runFabricRoboticsPipeline({
   });
   if (!completed.ok) {
     record("completion_issue", "BLOCK", completed.error);
-    return blocked(completed.code || "COMPLETION_FAILED", completed.error, { task, provenance, authorization, robopayDispatch: built.dispatch });
+    return blocked(completed.code || "COMPLETION_FAILED", completed.error, { task, provenance, authorization, robopayDispatch: built.dispatch, robopayAck: ack });
   }
   record("completion_issue", "PASS", "completion receipt issued");
 
@@ -192,7 +223,7 @@ export async function runFabricRoboticsPipeline({
   const authAgain = verifyAuthorization({ authorization, issuerPublicKeys: guardPublicKeys, nowSeconds });
   if (!viaTool.allowed || direct.decision !== "PASS" || authAgain.decision !== "PASS") {
     record("completion_verify", "BLOCK", viaTool.error || direct.code || authAgain.code);
-    return blocked("COMPLETION_BLOCKED", "completion verification failed", { task, provenance, authorization, robopayDispatch: built.dispatch, completion: completed.completion });
+    return blocked("COMPLETION_BLOCKED", "completion verification failed", { task, provenance, authorization, robopayDispatch: built.dispatch, robopayAck: ack, completion: completed.completion });
   }
   record("completion_verify", "PASS", "completion verified before release");
   emit("task.completed", { robotId: task.robotId, completionDigest: digestOf(completed.completion), authorizationDigest: authorization.receipt.digest });
@@ -208,6 +239,7 @@ export async function runFabricRoboticsPipeline({
     provenance,
     authorization,
     robopayDispatch: built.dispatch,
+    robopayAck: ack,
     completion: completed.completion,
   };
 }

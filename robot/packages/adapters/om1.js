@@ -14,6 +14,7 @@
 
 import { authorizeOperation, verifyAuthorization } from "../core/src/robot-guard.js";
 import { issueCompletion, verifyCompletion } from "../core/src/robot-completion.js";
+import { verifyRoboPayAck } from "./robopay.js";
 
 export const OM1_ADAPTER_VERSION = "RPG/1-OM1/1";
 
@@ -63,6 +64,23 @@ export const ROBOT_COMPLETION_TOOL = Object.freeze({
   }),
 });
 
+export const ROBOT_ACK_TOOL = Object.freeze({
+  name: "verify_robot_ack",
+  description:
+    "Verify a RoboPay tunnel acknowledgement against the dispatch it claims to receive: " +
+    "robot signature over the ack core, digest binding to the exact dispatch payload, robot id, " +
+    "and freshness window. Call after dispatch and before accepting completion.",
+  parameters: Object.freeze({
+    type: "object",
+    additionalProperties: false,
+    required: ["dispatch", "ack"],
+    properties: Object.freeze({
+      dispatch: Object.freeze({ type: "object", description: "ROBOPAY/1 TASK_DISPATCH payload" }),
+      ack: Object.freeze({ type: "object", description: "ROBOPAY/1 TASK_ACK signed by the robot key" }),
+    }),
+  }),
+});
+
 /**
  * Build an OM1-style tool registry bound to one capability token and issuer.
  * The returned handlers match OM1's tool-call shape ({ name, parameters }) and
@@ -90,6 +108,7 @@ export function createOm1ToolRegistry({
   const tools = new Map([
     [ROBOT_GUARD_TOOL.name, ROBOT_GUARD_TOOL],
     [ROBOT_COMPLETION_TOOL.name, ROBOT_COMPLETION_TOOL],
+    [ROBOT_ACK_TOOL.name, ROBOT_ACK_TOOL],
   ]);
 
   async function handle({ name, parameters } = {}) {
@@ -111,6 +130,24 @@ export function createOm1ToolRegistry({
         code: result.code,
         error: result.error,
         authorization: result.authorization,
+        executionProof: "NOT_INCLUDED",
+      };
+    }
+    if (name === ROBOT_ACK_TOOL.name) {
+      const { dispatch, ack } = parameters ?? {};
+      const ackVerified = verifyRoboPayAck({
+        ack,
+        dispatch,
+        robotPublicKeyHex: sensor?.publicKeyHex,
+        nowSeconds,
+      });
+      const ackAllowed = ackVerified.decision === "PASS";
+      return {
+        allowed: ackAllowed,
+        decision: ackAllowed ? "ALLOW" : "BLOCK",
+        code: ackAllowed ? null : ackVerified.code,
+        error: ackAllowed ? null : ackVerified.reasons[0]?.message ?? "ack verification failed",
+        ack,
         executionProof: "NOT_INCLUDED",
       };
     }
