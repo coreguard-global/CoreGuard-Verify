@@ -175,6 +175,22 @@ test("memo and payment operations are matched exactly", async () => {
   );
   assert.equal(noMemo.code, "MEMO_MISMATCH");
 
+  // No authorized memo: the payment id is the only acceptable text memo.
+  const emptyMemo = makeFixture({ memo: "" });
+  const unexpectedMemo = await verifyExecution(
+    baseArgs(emptyMemo, {
+      horizon: fakeHorizon(makeTx({ hash: HASH, memo: "someone-else", memoType: "text" }), [paymentOp({ to: emptyMemo.destination })]),
+    })
+  );
+  assert.equal(unexpectedMemo.code, "MEMO_MISMATCH");
+
+  const paymentIdMemo = await verifyExecution(
+    baseArgs(emptyMemo, {
+      horizon: fakeHorizon(makeTx({ hash: HASH, memo: emptyMemo.intent.paymentId, memoType: "text" }), [paymentOp({ to: emptyMemo.destination })]),
+    })
+  );
+  assert.equal(paymentIdMemo.decision, "PASS");
+
   const wrongAmount = await verifyExecution(
     baseArgs(fx, { horizon: fakeHorizon(makeTx({ hash: HASH, memo: "order-1", memoType: "text" }), [paymentOp({ to: fx.destination, amount: "1.6" })]) })
   );

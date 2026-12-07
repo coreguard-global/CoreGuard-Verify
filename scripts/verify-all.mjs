@@ -78,9 +78,17 @@ async function signIn(handle, base = BASE) {
 /* A throwaway store for the operator-only ownership scenario. It gets its own
    ledger file (PI_DATA_DIR) and port, so the real store and the running server
    are untouched. PI_API_KEY is cleared to keep the lane sandboxed. */
-// fetch() refuses a few well-known "bad ports" (WHATWG bad-port list), and
-// 5060/5061 (SIP) can fall inside our pid-derived ranges. Skip them.
-const BLOCKED_PORTS = new Set([5060, 5061]);
+// fetch() refuses the WHATWG "bad ports" list, and several of those ports
+// fall inside our pid-derived ranges (3659, 4045, 4190, 5060, 5061, 6000).
+// Skip the full list or one unlucky pid turns a green run red.
+const BLOCKED_PORTS = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
+  87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137,
+  139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532,
+  540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723,
+  2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669,
+  6697, 10080,
+]);
 function safePort(port) {
   let candidate = port;
   while (BLOCKED_PORTS.has(candidate)) candidate += 1;

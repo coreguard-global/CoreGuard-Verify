@@ -15,7 +15,7 @@ export function seed(label) {
   return createHash("sha256").update(`coreguard-verify-test:${label}`).digest("hex");
 }
 
-export function makeFixture({ amount = "1.5", amountMax = "2", ttlSeconds = 600, nowSeconds = NOW } = {}) {
+export function makeFixture({ amount = "1.5", amountMax = "2", ttlSeconds = 600, nowSeconds = NOW, memo = "order-1" } = {}) {
   const issuer = createIssuer({ seedHex: seed("issuer") });
   const merchant = createIssuer({ seedHex: seed("merchant") });
   const destination = publicKeyToStrKey(merchant.publicKeyHex);
@@ -24,7 +24,7 @@ export function makeFixture({ amount = "1.5", amountMax = "2", ttlSeconds = 600,
     paymentId: "pay_test_1",
     amount,
     destination,
-    memo: "order-1",
+    memo,
   });
   const policy = createPaymentPolicy({ amountMax, destination, maxTtlSeconds: String(ttlSeconds) });
   const issued = issueReceipt({ network: NETWORK, intent, policy, issuer, nowSeconds, ttlSeconds });
