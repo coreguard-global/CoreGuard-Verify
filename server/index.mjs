@@ -112,6 +112,7 @@ import { encodePaymentRequired, encodePaymentResponse, decodePaymentSignature } 
 import { createFacilitator, sandboxSettler } from '../x402/packages/core/src/facilitator.js';
 import { signatureVerifier } from './native-verify.mjs';
 import { buildDailyAnchor, verifyDailyAnchor } from './anchor.mjs';
+import { buildMerchantAttestation, verifyMerchantAttestation } from './attestation.mjs';
 import { createAnchorPublisher } from './witness.mjs';
 import { OPENAPI_SPEC } from './openapi.mjs';
 import { createHorizonVerifier } from './horizon.mjs';
@@ -2076,6 +2077,62 @@ route('POST', '/api/anchor/publish', async (req, res, ctx) => {
   }
   event('anchor.published', { date, root: anchor.root, count: anchor.count });
   json(res, 200, { ok: true, witness, anchor });
+});
+
+// B2B attestation service: a signed envelope over a tenant's verified
+// receipts (+ today's anchor root), verifiable offline forever after.
+// Issuance is owner-only and fail-closed: no verified receipts for the
+// tenant, no attestation.
+route('POST', '/api/attestations', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required — only the tenant owner can issue attestations' });
+  const tenant = ctx.body?.tenantId ? tenantByAny(ctx.body.tenantId) : defaultTenant();
+  if (!tenant) return json(res, 404, { error: 'tenant not found', code: 'TENANT_NOT_FOUND' });
+  if (!tenantOwner(ctx.session, tenant)) {
+    return json(res, 403, { error: 'only the tenant owner can issue attestations', code: 'ATTESTATION_FORBIDDEN' });
+  }
+  const receiptRefs = [];
+  for (const receipt of allReceipts()) {
+    if (tenantOfReceipt(receipt)?.id !== tenant.id) continue;
+    if (receipt.verdict !== 'ALLOW') continue;
+    if (verifySeal(receipt).status !== 'VALID') continue;
+    if (typeof receipt.chainHead !== 'string') continue;
+    receiptRefs.push({ receiptId: receipt.receiptId, chainHead: receipt.chainHead });
+  }
+  if (!receiptRefs.length) {
+    return json(res, 409, { error: 'no verified receipts for this tenant yet — nothing to attest', code: 'INSUFFICIENT_EVIDENCE' });
+  }
+  let anchorRoot = null;
+  try {
+    anchorRoot = buildDailyAnchor(new Date().toISOString().slice(0, 10)).root;
+  } catch {
+    anchorRoot = null;
+  }
+  let attestation;
+  try {
+    attestation = buildMerchantAttestation({ tenantId: tenant.id, tenantName: tenant.name, receiptRefs, anchorRoot });
+  } catch (err) {
+    return json(res, 400, { error: String(err?.message || err), code: 'MALFORMED_INPUT' });
+  }
+  db().attestations ??= [];
+  db().attestations.push(attestation);
+  save();
+  event('attestation.issued', { tenantId: tenant.id, attestationId: attestation.id, count: attestation.receiptCount });
+  json(res, 200, { attestation });
+});
+
+route('GET', '/api/attestations/:id', async (req, res, ctx) => {
+  const found = (db().attestations || []).find((a) => a.id === ctx.params.id);
+  if (!found) return json(res, 404, { error: 'attestation not found', code: 'ATTESTATION_NOT_FOUND' });
+  json(res, 200, { attestation: found });
+});
+
+route('POST', '/api/attestations/verify', async (req, res, ctx) => {
+  const attestation = ctx.body?.attestation;
+  if (!attestation || typeof attestation !== 'object') {
+    return json(res, 400, { error: 'attestation is required', code: 'MALFORMED_INPUT' });
+  }
+  const result = verifyMerchantAttestation(attestation);
+  json(res, 200, { valid: result.valid, reason: result.reason });
 });
 
 // The public half of the store identity: who owns it (username only) and whether

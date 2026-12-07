@@ -80,6 +80,7 @@ function seed() {
     ],
     intents: [],
     payments: [],
+    attestations: [],
     nonces: {},
     events: [],
   };
@@ -126,6 +127,7 @@ export function normalizeState(input) {
   for (const intent of input.intents || []) {
     if (!intent.tenantId) intent.tenantId = tenantOfInvoice.get(intent.invoiceId) || fallback.id;
   }
+  if (!Array.isArray(input.attestations)) input.attestations = [];
   for (const payment of input.payments || []) {
     if (!payment.tenantId) payment.tenantId = tenantOfInvoice.get(payment.invoiceId) || fallback.id;
   }
