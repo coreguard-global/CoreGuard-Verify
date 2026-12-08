@@ -5,7 +5,7 @@
  * replay and anchor proof, back to back, with the environment labelled
  * honestly: a sandbox sign-in verifies nothing against Pi.
  */
-import { api, esc, shortId } from './common.js';
+import { api, esc, shortId, signInWithPi, piBridgeLikely } from './common.js';
 
 const $ = (sel) => document.querySelector(sel);
 const state = { cfg: null, user: null, receipt: null };
@@ -37,11 +37,11 @@ async function initEnv() {
     state.cfg = null;
   }
   const live = state.cfg?.mode === 'live';
-  const piBrowser = /Pi Browser/i.test(navigator.userAgent || '');
-  const sdkPresent = Boolean(window.Pi);
-  if (window.CGPi) {
-    try { window.CGPi.init({ sandbox: !live }); } catch { /* init is idempotent */ }
-  }
+  const piBrowser = piBridgeLikely();
+  const sdkPresent = Boolean(window.CGPi?.sdkLoaded?.());
+  // Sandbox flag from the real environment: Pi Sandbox or a sandbox server
+  // -> true; production URL inside Pi Browser -> false.
+  window.CGPi?.initForMode?.(state.cfg?.mode);
   setPill('#env-pill', live ? 'LIVE' : 'SANDBOX', live ? 'allow' : 'unknown');
   $('#env-detail').textContent =
     `Server mode: ${state.cfg?.mode || 'unreachable'} · ` +
@@ -55,16 +55,14 @@ async function initEnv() {
 }
 
 async function signIn() {
-  let accessToken = 'sandbox.pioneer';
-  const auth = window.CGPi ? await window.CGPi.authenticate(['username', 'payments'], () => {}) : null;
-  if (auth) accessToken = auth.accessToken;
-  const res = await api('/api/session', { method: 'POST', body: { accessToken } });
-  state.user = res.user;
-  const live = state.cfg?.mode === 'live';
-  setPill('#env-pill', `${live ? 'verified' : 'sandbox'} · ${res.user.username}`, live ? 'allow' : 'unknown');
-  $('#sign-note').textContent = live
-    ? `uid ${res.user.uid} · verified against the Platform API · session only`
-    : `uid ${res.user.uid} · sandbox identity — no Pi credentials configured, no token was verified`;
+  // Live mode: only a real Pi token (verified at GET /v2/me) reaches the
+  // session endpoint; without a Pi bridge this throws instead of faking one.
+  state.user = await signInWithPi({ cfg: state.cfg, scopes: ['username', 'payments'], onIncomplete: () => {} });
+  const verified = state.cfg?.mode === 'live' || state.user.liveVerified === true;
+  setPill('#env-pill', `${verified ? 'verified' : 'sandbox'} · ${state.user.username}`, verified ? 'allow' : 'unknown');
+  $('#sign-note').textContent = verified
+    ? `uid ${state.user.uid} · verified against the Platform API · session only`
+    : `uid ${state.user.uid} · sandbox identity — no Pi credentials configured, no token was verified`;
 }
 
 async function authorize(intent, paymentId) {
@@ -171,4 +169,10 @@ $('#btn-signin').addEventListener('click', async () => {
   try { await signIn(); } catch (err) { $('#sign-note').textContent = err.message || 'sign-in failed'; }
 });
 $('#btn-run').addEventListener('click', () => { void runDemo(); });
-void initEnv();
+void (async () => {
+  await initEnv();
+  if (piBridgeLikely()) {
+    // Inside Pi Browser / Pi Sandbox the real Pi sign-in starts immediately.
+    try { await signIn(); } catch (err) { $('#sign-note').textContent = err.message || 'Pi sign-in failed'; }
+  }
+})();

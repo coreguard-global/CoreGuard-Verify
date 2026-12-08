@@ -1,10 +1,11 @@
 /* Merchant hub: public price book, owner-only ledger, badge snippet. */
 
 import { tf } from './i18n.js';
-import { $, api, bootChrome, markActiveNav, pill, toast, copyText, fmtPi, shortId, timeAgo, esc } from './common.js';
+import { $, api, bootChrome, markActiveNav, pill, toast, copyText, fmtPi, shortId, timeAgo, esc, signInWithPi, piBridgeLikely } from './common.js';
 
 markActiveNav();
 const cfg = await bootChrome();
+window.CGPi?.initForMode?.(cfg?.mode);
 let session = null;
 let identity = null;
 
@@ -80,25 +81,28 @@ async function refreshIdentity() {
   applyGates();
 }
 
-el.signin?.addEventListener('click', async () => {
+async function signIn() {
+  if (!el.signin) return null;
   el.signin.disabled = true;
-  el.signin.textContent = 'Connecting…';
+  el.signin.textContent = 'Connecting to Pi…';
   try {
-    let accessToken = 'sandbox.merchant';
-    const auth = window.CGPi ? await window.CGPi.authenticate(['username', 'payments']) : null;
-    if (auth) accessToken = auth.accessToken;
-    const res = await api('/api/session', { method: 'POST', body: { accessToken } });
-    session = res.user;
+    // Live mode sends only a real Pi access token (verified server-side
+    // against GET /v2/me); no bridge means a clear error, never a fake token.
+    session = await signInWithPi({ cfg, scopes: ['username', 'payments'], sandboxToken: 'sandbox.merchant' });
     await refreshIdentity();
-    toast(`Signed in as ${res.user.username}`, 'ok');
+    toast(`Signed in as ${session.username}`, 'ok');
     if (isOwner()) await load();
+    return session;
   } catch (err) {
     toast(err.message || 'Sign-in failed', 'error');
+    return null;
   } finally {
     el.signin.disabled = false;
     el.signin.textContent = 'Sign in with Pi';
   }
-});
+}
+
+el.signin?.addEventListener('click', () => void signIn());
 
 el.signout?.addEventListener('click', async () => {
   await api('/api/session', { method: 'DELETE' });
@@ -256,6 +260,10 @@ try {
   session = me.user || null;
 } catch {
   session = null;
+}
+if (!session && piBridgeLikely()) {
+  // Inside Pi Browser / Pi Sandbox: start real Pi authentication immediately.
+  await signIn();
 }
 await refreshIdentity();
 await load().catch(() => {});

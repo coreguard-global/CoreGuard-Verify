@@ -131,6 +131,56 @@ export async function copyText(text) {
   }
 }
 
+/**
+ * The one sign-in path every page shares.
+ *
+ * Live server: ONLY a real Pi access token from Pi.authenticate() is sent to
+ * POST /api/session, where the server verifies it against GET /v2/me. If the
+ * SDK is missing, not initialized, or refuses (outside Pi Browser the SDK
+ * throws for the payments scope), this throws a clear error and sends
+ * NOTHING — a fabricated sandbox token would only fail verification on a
+ * live server and would mislabel the user as signed in locally.
+ *
+ * Sandbox server (no Pi credentials configured, local demo lane): the same
+ * real attempt runs first; only when no Pi bridge answered do we fall back
+ * to the local sandbox identity, which the server labels as unverified.
+ *
+ * @returns {Promise<object>} the verified session user {uid, username, ...}
+ */
+export async function signInWithPi({ cfg, scopes = ['username', 'payments'], onIncomplete, sandboxToken = 'sandbox.pioneer' } = {}) {
+  const live = cfg?.mode === 'live';
+  let auth = null;
+  let authError = null;
+  if (window.CGPi?.sdkLoaded?.()) {
+    window.CGPi.initForMode?.(cfg?.mode);
+    try {
+      auth = await window.CGPi.authenticate(scopes, onIncomplete);
+    } catch (err) {
+      authError = err;
+    }
+  }
+  if (!auth) {
+    if (live) {
+      const err = new Error(
+        authError
+          ? `Pi sign-in failed: ${authError.message || authError}`
+          : 'Pi sign-in is unavailable here — open this app inside Pi Browser (or the Pi Sandbox) to sign in with Pi. No token was sent to the server.'
+      );
+      err.code = 'PI_BROWSER_REQUIRED';
+      throw err;
+    }
+    const res = await api('/api/session', { method: 'POST', body: { accessToken: sandboxToken } });
+    return res.user;
+  }
+  const res = await api('/api/session', { method: 'POST', body: { accessToken: auth.accessToken } });
+  return res.user;
+}
+
+/** True when this page load arrived through Pi Browser / Pi Sandbox and Pi auth should start immediately. */
+export function piBridgeLikely() {
+  return Boolean(window.CGPi?.bridgeLikely?.());
+}
+
 export async function bootChrome() {
   try {
     const cfg = await api('/api/config');

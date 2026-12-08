@@ -21,6 +21,7 @@ import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
 import { createWitnessHandler } from '../server/witness.mjs';
 import { normalizeState } from '../server/store.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
+import { createPiTransport } from '../server/pi.mjs';
 import { evaluateEntitlement, verifySubscriptionClaim } from '../server/subscription.mjs';
 import { buildIsActiveTxXdr, strKeyBytes, isSubscriptionActiveOnChain } from '../server/soroban.mjs';
 import { verifyLiveSettlement } from '../server/x402-settle.mjs';
@@ -158,6 +159,38 @@ const main = async () => {
   ok('session cookie is read back', me.json?.user?.uid === alice.user.uid);
   const forged = await req('/api/me', { cookie: 'cg_sid=not.a.real.token' });
   ok('forged cookie is not a session', forged.json?.user === null);
+
+  section('Pi Browser auth wiring');
+  // Regression suite for the Pi Browser / Pi Sandbox sign-in path: the
+  // sandbox flag must follow the real environment, a live server must never
+  // accept a fabricated sandbox token, and a real token presented to a local
+  // sandbox server must fail closed instead of becoming a local alias.
+  {
+    const liveTransport = createPiTransport({ PI_API_KEY: 'test-key', PI_PLATFORM_BASE: 'http://127.0.0.1:9' });
+    let liveErr = null;
+    try { await liveTransport.verifyUser('sandbox.pioneer'); } catch (err) { liveErr = err; }
+    ok('live transport rejects sandbox tokens before any network call', /not accepted in live mode/.test(liveErr?.message || ''), liveErr?.message);
+
+    const sbxTransport = createPiTransport({ PI_PLATFORM_BASE: 'http://127.0.0.1:9', PI_TIMEOUT_MS: '2000' });
+    let sbxErr = null;
+    try { await sbxTransport.verifyUser('real-looking-token'); } catch (err) { sbxErr = err; }
+    ok('sandbox transport fails closed on an unverifiable real token (no pioneer alias)', !!sbxErr, 'expected a throw');
+    const localAlias = await sbxTransport.verifyUser('sandbox.alice');
+    ok('sandbox lane still issues clearly-labeled local identities', localAlias.username === 'sandbox_alice' && !localAlias.liveVerified);
+
+    const readPub = (p) => readFileSync(join(ROOT, p), 'utf8');
+    const piSdk = readPub('public/js/pi-sdk.js');
+    const common = readPub('public/js/common.js');
+    const pay = readPub('public/js/pay.js');
+    const merchant = readPub('public/js/merchant.js');
+    const demo = readPub('public/js/demo.js');
+    ok('SDK wrapper detects the Pi Sandbox ancestor/host', piSdk.includes('sandbox.minepi.com') && piSdk.includes('ancestorOrigins'));
+    ok('SDK wrapper derives the sandbox flag from server mode', piSdk.includes('initForMode') && piSdk.includes("serverMode !== 'live'"));
+    ok('shared sign-in refuses to fabricate a token in live mode', common.includes('signInWithPi') && common.includes('PI_BROWSER_REQUIRED'));
+    ok('pay page auto-starts Pi auth inside the bridge and never presets a sandbox token', pay.includes('piBridgeLikely()') && pay.includes('signInWithPi') && !pay.includes("let accessToken = 'sandbox.pioneer'"));
+    ok('merchant page shares the same live-safe sign-in', merchant.includes('signInWithPi') && !merchant.includes("let accessToken = 'sandbox.merchant'"));
+    ok('demo page shares the same live-safe sign-in', demo.includes('signInWithPi') && !demo.includes("let accessToken = 'sandbox.pioneer'"));
+  }
 
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its

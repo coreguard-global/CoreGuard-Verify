@@ -1,9 +1,12 @@
 /* Pioneer flow: Pi sign-in → invoice → authorize → complete → receipt. */
 
-import { $, api, bootChrome, markActiveNav, pill, checksTable, receiptBlock, toast, stamp, fmtPi, shortId, timeAgo, esc } from './common.js';
+import { $, api, bootChrome, markActiveNav, pill, checksTable, receiptBlock, toast, stamp, fmtPi, shortId, timeAgo, esc, signInWithPi, piBridgeLikely } from './common.js';
 
 markActiveNav();
 const cfg = await bootChrome();
+// Initialize the Pi SDK once, with the sandbox flag this environment needs:
+// Pi Sandbox / local sandbox server -> true, production URL in Pi Browser -> false.
+window.CGPi?.initForMode?.(cfg?.mode);
 
 const state = { user: null, invoices: [], selected: null, intent: null, paymentId: null, receipt: null, cfg };
 
@@ -13,7 +16,7 @@ if (authCopy) {
   authCopy.innerHTML =
     cfg?.mode === 'live'
       ? 'A Pi access token is verified server-side against <code>GET /v2/me</code>. Only your app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.'
-      : 'Sandbox lane: a local identity stands in for a Pi access token, so nothing is sent to Pi and nothing is verified against it. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.';
+      : 'Sandbox server lane: opened inside Pi Sandbox, real Pi authentication runs and the token is verified server-side against <code>GET /v2/me</code>; opened in a plain browser with no Pi bridge, a local identity stands in instead and says so. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.';
 }
 
 const el = {
@@ -38,23 +41,27 @@ const el = {
 
 /* --------------------------------------------------------------- sign in */
 
-el.btnSignin.addEventListener('click', async () => {
+async function signIn() {
   el.btnSignin.disabled = true;
-  el.btnSignin.textContent = 'Connecting…';
+  el.btnSignin.textContent = 'Connecting to Pi…';
   try {
-    let accessToken = 'sandbox.pioneer';
-    const auth = window.CGPi ? await window.CGPi.authenticate(['username', 'payments'], onIncompletePayment) : null;
-    if (auth) accessToken = auth.accessToken;
-    const res = await api('/api/session', { method: 'POST', body: { accessToken } });
-    setUser(res.user);
-    toast(`Signed in as ${res.user.username}`, 'ok');
+    // Live mode: only a real Pi access token ever reaches /api/session, and
+    // it is verified server-side against GET /v2/me before a session exists.
+    // No bridge -> a clear error, never a fabricated sandbox token.
+    const user = await signInWithPi({ cfg: state.cfg, scopes: ['username', 'payments'], onIncomplete: onIncompletePayment });
+    setUser(user);
+    toast(`Signed in as ${user.username}`, 'ok');
+    return user;
   } catch (err) {
     toast(err.message || 'Sign-in failed', 'error');
+    return null;
   } finally {
     el.btnSignin.disabled = false;
     el.btnSignin.textContent = 'Sign in with Pi';
   }
-});
+}
+
+el.btnSignin.addEventListener('click', () => void signIn());
 
 el.btnSignout.addEventListener('click', async () => {
   await api('/api/session', { method: 'DELETE' });
@@ -97,16 +104,17 @@ async function resume(paymentId) {
 
 function setUser(user) {
   state.user = user;
-  // In sandbox nothing was verified against Pi, so the page must not imply it was.
-  const live = state.cfg?.mode === 'live';
-  el.authPill.textContent = user ? `${live ? 'verified' : 'sandbox'} · ${user.username}` : 'not signed in';
-  el.authPill.className = `pill ${user ? (live ? 'pill-allow' : 'pill-unknown') : 'pill-neutral'}`;
+  // A sandbox identity was not verified against Pi, so the page must not imply
+  // it was. A real token verified through a sandbox server is labeled as such.
+  const verified = state.cfg?.mode === 'live' || user?.liveVerified === true;
+  el.authPill.textContent = user ? `${verified ? 'verified' : 'sandbox'} · ${user.username}` : 'not signed in';
+  el.authPill.className = `pill ${user ? (verified ? 'pill-allow' : 'pill-unknown') : 'pill-neutral'}`;
   el.btnSignin.classList.toggle('hidden', !!user);
   el.btnSignout.classList.toggle('hidden', !user);
   el.payCard.classList.toggle('hidden', !user);
   el.flowCard.classList.toggle('hidden', !user);
   el.authNote.textContent = user
-    ? live
+    ? verified
       ? `uid ${user.uid} · verified against the Platform API · session only`
       : `uid ${user.uid} · sandbox identity — no Pi credentials configured, no token was verified`
     : 'No password, no seed phrase, no wallet key ever reaches this app.';
@@ -347,5 +355,11 @@ el.authNote.textContent = 'No password, no seed phrase, no wallet key ever reach
 
 try {
   const me = await api('/api/me');
-  if (me.user) setUser(me.user);
+  if (me.user) {
+    setUser(me.user);
+  } else if (piBridgeLikely()) {
+    // Opened inside Pi Browser / Pi Sandbox: real Pi authentication starts
+    // immediately, then the verified username from /api/session is shown.
+    await signIn();
+  }
 } catch {}

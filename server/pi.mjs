@@ -34,11 +34,35 @@ export function createPiTransport(env = process.env) {
     mode,
     network,
     async verifyUser(accessToken) {
-      // A real deployment posts the token to GET /v2/me and accepts only a 200.
-      const handle =
-        accessToken && String(accessToken).startsWith('sandbox.')
-          ? String(accessToken).slice('sandbox.'.length)
-          : 'pioneer';
+      const token = accessToken ? String(accessToken) : '';
+      if (token && !token.startsWith('sandbox.')) {
+        // A real Pi access token (e.g. issued inside the Pi Sandbox against a
+        // local dev server): /me needs only the bearer token, so verify it
+        // for real and surface the actual Pioneer instead of a local alias.
+        // Fail closed: anything but a clean 200 is an error, never pioneer.
+        let res;
+        try {
+          res = await fetch((env.PI_PLATFORM_BASE || BASE).replace(/\/$/, '') + '/me', {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(Number(env.PI_TIMEOUT_MS || 5000)),
+          });
+        } catch (err) {
+          const wrapped = new Error(`Pi Platform /me unreachable: ${err.message || err}`);
+          wrapped.unreachable = true;
+          throw wrapped;
+        }
+        if (!res.ok) {
+          const err = new Error(`Pi Platform /me -> ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        const me = await res.json().catch(() => null);
+        if (!me?.uid || !me?.username) throw new Error('Pi Platform /me returned no identity');
+        return { uid: me.uid, username: me.username, verified: true, mode, liveVerified: true };
+      }
+      // Local sandbox lane: sandbox.* tokens (or none) get a clearly-labeled
+      // local identity. Nothing here was verified against Pi.
+      const handle = token.startsWith('sandbox.') ? token.slice('sandbox.'.length) : 'pioneer';
       return {
         uid: `uid_sandbox_${handle.replace(/[^a-z0-9]/gi, '').slice(0, 24) || 'pioneer'}`,
         username: `sandbox_${handle.replace(/[^a-z0-9]/gi, '').slice(0, 16) || 'pioneer'}`,
@@ -162,6 +186,13 @@ export function createPiTransport(env = process.env) {
     mode,
     network,
     async verifyUser(accessToken) {
+      // Fail closed before any network call: a local sandbox identity token
+      // must never be able to mint a live session.
+      if (accessToken && String(accessToken).startsWith('sandbox.')) {
+        const err = new Error('sandbox identity tokens are not accepted in live mode');
+        err.status = 401;
+        throw err;
+      }
       const me = await call('/me', { token: accessToken, key: '' });
       return { uid: me.uid, username: me.username, verified: true, mode };
     },
