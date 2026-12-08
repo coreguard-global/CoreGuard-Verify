@@ -209,6 +209,39 @@ const main = async () => {
     ok('session clear carries the same SameSite=None; Secure attributes', /SameSite=None/.test(clearCookie) && /Secure/.test(clearCookie), clearCookie.split(';').slice(1, 4).join(';'));
   }
 
+  section('Brand identity');
+  {
+    const brandDir = join(ROOT, 'public', 'assets', 'brand');
+    const required = [
+      'shield.png', 'shield-fire.png', 'trust-3d.png', 'banner-dark.png', 'lockup-dark.png',
+      'brand-board.png', 'icon-set.png', 'og-cover.png', 'favicon.ico', 'favicon-16.png',
+      'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
+      'maskable-512.png', 'appicon-128.png', 'appicon-256.png', 'appicon-512.png',
+      'shield-16.png', 'shield-32.png', 'shield-48.png', 'shield-64.png', 'shield-128.png', 'shield-256.png',
+    ];
+    ok('every committed brand asset exists', required.every((f) => existsSync(join(brandDir, f))), required.filter((f) => !existsSync(join(brandDir, f))).join(','));
+    const ico = readFileSync(join(brandDir, 'favicon.ico'));
+    ok('favicon.ico is a real ICO container', ico.length > 100 && ico[2] === 1 && ico[3] === 0);
+    const pngSize = (f) => { const b = readFileSync(join(brandDir, f)); return b.readUInt32BE(16) + 'x' + b.readUInt32BE(20); };
+    ok('apple touch icon is 180x180', pngSize('apple-touch-icon.png') === '180x180', pngSize('apple-touch-icon.png'));
+    ok('PWA icons are 192 and 512', pngSize('icon-192.png') === '192x192' && pngSize('icon-512.png') === '512x512' && pngSize('maskable-512.png') === '512x512');
+    ok('OG cover is 1200x630', pngSize('og-cover.png') === '1200x630', pngSize('og-cover.png'));
+    ok('shield size ramp is complete', pngSize('shield-16.png') === '16x16' && pngSize('shield-256.png') === '256x256' && pngSize('shield.png') === '512x512');
+
+    const pages = ['index.html', 'app.html', 'merchant.html', 'attack.html', 'verify.html', 'demo.html', 'developers.html', 'docs.html', 'privacy.html', 'terms.html', 'brand.html'];
+    const readPage = (p) => readFileSync(join(ROOT, 'public', p), 'utf8');
+    ok('every page carries the icon set and social cards', pages.every((p) => { const h = readPage(p); return h.includes('apple-touch-icon') && h.includes('og:image') && h.includes('twitter:card'); }));
+    ok('every page header wears the real shield mark', pages.every((p) => readPage(p).includes('/assets/brand/shield.png')));
+    ok('no page still references the retired generic mark', pages.every((p) => !readPage(p).includes('/assets/mark.svg')));
+    ok('home hero carries the official dark banner', readPage('index.html').includes('hero-banner') && readPage('index.html').includes('/assets/brand/banner-dark.png'));
+    ok('brand page publishes sizes, colors and downloads', readPage('brand.html').includes('#FF8A00') && readPage('brand.html').includes('shield-16.png') && readPage('brand.html').includes('Every size, one shield'));
+
+    const manifest = await req('/manifest.webmanifest');
+    let parsed = null;
+    try { parsed = JSON.parse(manifest.text); } catch { parsed = null; }
+    ok('manifest is Deep Core themed with maskable icon', parsed?.theme_color === '#0B0F14' && parsed?.background_color === '#0B0F14' && (parsed?.icons || []).some((i) => i.purpose === 'maskable'));
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section
