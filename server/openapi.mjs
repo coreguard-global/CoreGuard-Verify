@@ -259,14 +259,14 @@ export const OPENAPI_SPEC = {
     },
     '/api/x402/settle': {
       post: {
-        summary: 'Settle an x402 Pi payment (sandbox-only in this server; 501 on live)',
+        summary: 'Settle an x402 Pi payment (sandbox settler locally; live settles by Horizon-verified txid)',
         requestBody: body({ type: 'object', required: ['paymentPayload', 'paymentRequirements'], additionalProperties: true }),
         responses: { 200: json(free), 400: err('Payload and requirements required'), 402: err('Settlement refused'), 501: err('Live settlement not configured'), 503: err('x402 disabled') },
       },
     },
     '/api/x402/settle-batch': {
       post: {
-        summary: 'Settle a batch of x402 Pi payments: validate all first (one invalid item refuses the batch), then settle sequentially (sandbox-only here)',
+        summary: 'Settle a batch of x402 Pi payments: validate all first (one invalid item refuses the batch), then settle sequentially (sandbox locally; live by Horizon-verified txids)',
         requestBody: body({ type: 'object', required: ['items'], properties: { items: { type: 'array', items: free, maxItems: 100 } } }),
         responses: { 200: json(free), 400: err('Items required'), 402: err('Batch refused'), 501: err('Live settlement not configured'), 503: err('x402 disabled') },
       },

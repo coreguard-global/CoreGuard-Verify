@@ -125,6 +125,7 @@ import {
   verifySubscriptionClaim,
 } from './subscription.mjs';
 import { isSubscriptionActiveOnChain } from './soroban.mjs';
+import { verifyLiveSettlement } from './x402-settle.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -1361,7 +1362,7 @@ const publicConfig = () => ({
     enabled: X402_ENABLED,
     version: 2,
     schemes: ['exact', 'upto'],
-    settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'NOT_CONFIGURED',
+    settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'PLATFORM_TXID_VERIFIED',
   },
   a2u: {
     enabled: A2U_ENABLED,
@@ -1492,7 +1493,7 @@ route('GET', '/api/x402', async (req, res) =>
     network: pi.network,
     asset: 'PI',
     schemes: ['exact', 'upto'],
-    settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'NOT_CONFIGURED',
+    settlement: pi.mode === 'sandbox' ? 'SANDBOX_ONLY' : 'PLATFORM_TXID_VERIFIED',
     payer: 'null until settlement (a Pi payer is known only to the Pi Platform)',
     scope: 'per invoice',
     payTo: 'the wallet of the invoice\'s tenant, resolved per challenge — never one global address',
@@ -1542,11 +1543,35 @@ route('POST', '/api/x402/verify', async (req, res, ctx) => {
 route('POST', '/api/x402/settle', async (req, res, ctx) => {
   if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED' });
   if (pi.mode !== 'sandbox') {
-    return json(res, 501, {
-      error: 'live x402 settlement is not configured in this server',
-      code: 'X402_LIVE_SETTLEMENT_NOT_CONFIGURED',
-      rule: 'no transfer path is claimed; the existing Pi approve/complete flow is unchanged',
-    });
+    const body = ctx.body || {};
+    if (!body.paymentPayload || !body.paymentRequirements) {
+      return json(res, 400, { error: 'paymentPayload and paymentRequirements are required', code: 'MALFORMED_INPUT' });
+    }
+    if (typeof body.txid !== 'string' || !body.txid) {
+      return json(res, 400, {
+        error: 'txid required: pay through Pi Browser, then settle with the transaction id',
+        code: 'X402_TXID_REQUIRED',
+      });
+    }
+    const checked = x402Facilitator.verify({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
+    if (!checked.isValid) {
+      return json(res, 402, { success: false, errorReason: checked.invalidReason, payer: null, transaction: '', network: checked.network ?? null });
+    }
+    const live = await verifyLiveSettlement({ txid: body.txid, requirements: body.paymentRequirements, horizonVerifier });
+    if (!live.ok) {
+      return json(res, 402, { success: false, errorReason: live.code, payer: null, transaction: '', network: checked.network ?? body.paymentRequirements?.network ?? null });
+    }
+    const settlement = {
+      success: true,
+      errorReason: null,
+      payer: live.payer,
+      transaction: body.txid.toLowerCase(),
+      network: checked.network ?? body.paymentRequirements?.network ?? null,
+      settlementMode: 'PLATFORM_TX_VERIFIED',
+      executionProof: 'HORIZON_TX',
+    };
+    event('x402.live_settled', { transaction: settlement.transaction, network: settlement.network });
+    return json(res, 200, settlement, { 'PAYMENT-RESPONSE': encodePaymentResponse(settlement) });
   }
   const body = ctx.body || {};
   if (!body.paymentPayload || !body.paymentRequirements) {
@@ -1572,11 +1597,49 @@ route('POST', '/api/x402/settle', async (req, res, ctx) => {
 route('POST', '/api/x402/settle-batch', async (req, res, ctx) => {
   if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED' });
   if (pi.mode !== 'sandbox') {
-    return json(res, 501, {
-      error: 'live x402 settlement is not configured in this server',
-      code: 'X402_LIVE_SETTLEMENT_NOT_CONFIGURED',
-      rule: 'no transfer path is claimed; the existing Pi approve/complete flow is unchanged',
-    });
+    const items = ctx.body?.items;
+    if (!Array.isArray(items) || items.length === 0) {
+      return json(res, 400, { error: 'items must be a non-empty array', code: 'MALFORMED_INPUT' });
+    }
+    const results = [];
+    const seenTxids = new Set();
+    let allOk = true;
+    for (const item of items) {
+      const network = item?.paymentRequirements?.network ?? null;
+      if (!item?.paymentPayload || !item?.paymentRequirements || typeof item.txid !== 'string' || !item.txid) {
+        allOk = false;
+        results.push({ success: false, errorReason: 'MALFORMED_INPUT', payer: null, transaction: '', network });
+        continue;
+      }
+      const txidKey = item.txid.toLowerCase();
+      if (seenTxids.has(txidKey)) {
+        allOk = false;
+        results.push({ success: false, errorReason: 'duplicate_settlement', payer: null, transaction: '', network });
+        continue;
+      }
+      seenTxids.add(txidKey);
+      const checked = x402Facilitator.verify({ paymentPayload: item.paymentPayload, paymentRequirements: item.paymentRequirements });
+      if (!checked.isValid) {
+        allOk = false;
+        results.push({ success: false, errorReason: checked.invalidReason, payer: null, transaction: '', network: checked.network ?? network });
+        continue;
+      }
+      const live = await verifyLiveSettlement({ txid: item.txid, requirements: item.paymentRequirements, horizonVerifier });
+      if (!live.ok) {
+        allOk = false;
+        results.push({ success: false, errorReason: live.code, payer: null, transaction: '', network: checked.network ?? network });
+        continue;
+      }
+      results.push({ success: true, errorReason: null, payer: live.payer, transaction: txidKey, network: checked.network ?? network });
+    }
+    const batchLive = {
+      success: allOk,
+      errorReason: allOk ? null : (results.find((r) => !r.success)?.errorReason ?? 'settlement_failed'),
+      settledCount: allOk ? results.length : 0,
+      results,
+    };
+    if (allOk) event('x402.batch_live_settled', { count: results.length });
+    return json(res, allOk ? 200 : 402, batchLive, { 'PAYMENT-RESPONSE': encodePaymentResponse(batchLive) });
   }
   const items = ctx.body?.items;
   if (!Array.isArray(items) || items.length === 0) {
