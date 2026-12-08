@@ -235,13 +235,19 @@ function pgSslOption(url) {
   return url.includes('sslmode=') ? undefined : false;
 }
 
-function pgModule() {
-  const require = createRequire(import.meta.url);
+async function loadPgPool() {
+  // Dynamic import with a literal specifier so Vercel's file tracing bundles
+  // pg into the function; a createRequire() call was not traced and the
+  // deployed function crashed at boot with FUNCTION_INVOCATION_FAILED.
+  let mod;
   try {
-    return require('pg');
+    mod = await import('pg');
   } catch {
     throw new Error('PI_STORE=postgres requires the optional pg package: npm install pg');
   }
+  const Pool = mod.Pool || mod.default?.Pool;
+  if (!Pool) throw new Error('PI_STORE=postgres requires the optional pg package: npm install pg');
+  return Pool;
 }
 
 function pgQuery(text, params) {
@@ -257,7 +263,7 @@ export async function initStorage() {
   if (STORE_BACKEND !== 'postgres' || pgReady) return;
   const url = String(process.env.PI_DATABASE_URL || process.env.PI_PG_URL || '').trim();
   if (!url) throw new Error('PI_STORE=postgres requires PI_DATABASE_URL');
-  const { Pool } = pgModule();
+  const Pool = await loadPgPool();
   pgPool = new Pool({
     connectionString: url,
     max: Number(process.env.PI_PG_POOL || 5),
