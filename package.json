@@ -2,7 +2,7 @@
   "name": "coreguard-pi-verify",
   "version": "0.1.0",
   "private": true,
-  "description": "CoreGuard Pi Verify \u2014 verifiable execution receipts for Pi Network payments",
+  "description": "CoreGuard Pi Verify — verifiable execution receipts for Pi Network payments",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -53,5 +53,8 @@
     "test:attestation": "npm --prefix attestation test",
     "demo:attestation": "npm --prefix attestation run demo"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }
