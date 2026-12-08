@@ -22,7 +22,8 @@ function setPill(id, text, kind = 'neutral') {
   const el = $(id);
   if (!el) return;
   el.textContent = text;
-  el.className = `pill pill-${kind}`;
+  // The env pill can carry the real Pi username — never uppercase it.
+  el.className = `pill pill-${kind}${id === '#env-pill' ? ' pill-identity' : ''}`;
 }
 
 async function sha256Hex(text) {

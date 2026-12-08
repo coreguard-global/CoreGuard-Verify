@@ -159,6 +159,7 @@ export async function signInWithPi({ cfg, scopes = ['username', 'payments'], onI
       authError = err;
     }
   }
+  let res;
   if (!auth) {
     if (live) {
       const err = new Error(
@@ -169,10 +170,26 @@ export async function signInWithPi({ cfg, scopes = ['username', 'payments'], onI
       err.code = 'PI_BROWSER_REQUIRED';
       throw err;
     }
-    const res = await api('/api/session', { method: 'POST', body: { accessToken: sandboxToken } });
-    return res.user;
+    res = await api('/api/session', { method: 'POST', body: { accessToken: sandboxToken } });
+  } else {
+    res = await api('/api/session', { method: 'POST', body: { accessToken: auth.accessToken } });
   }
-  const res = await api('/api/session', { method: 'POST', body: { accessToken: auth.accessToken } });
+  // Confirm the browser actually kept the session cookie before declaring
+  // success. In embedded Pi Browser contexts a cookie can be dropped, which
+  // otherwise surfaces later as a confusing "session required" on payment.
+  try {
+    const me = await api('/api/me');
+    if (me.user) return me.user;
+  } catch {
+    /* fall through to the explicit error below in live mode */
+  }
+  if (live) {
+    const err = new Error(
+      'Pi sign-in was verified, but this browser did not keep the session cookie (embedded Pi Browser context). Reopen the app inside Pi Browser / Pi Sandbox and try again.'
+    );
+    err.code = 'PI_SESSION_NOT_STORED';
+    throw err;
+  }
   return res.user;
 }
 

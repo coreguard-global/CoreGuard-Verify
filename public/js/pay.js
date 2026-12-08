@@ -19,6 +19,12 @@ if (authCopy) {
       : 'Sandbox server lane: opened inside Pi Sandbox, real Pi authentication runs and the token is verified server-side against <code>GET /v2/me</code>; opened in a plain browser with no Pi bridge, a local identity stands in instead and says so. Only an app-scoped <code>uid</code> and username enter the session — never a wallet key or recovery phrase.';
 }
 
+// The static sandbox notice describes the local demo lane; in live mode it
+// would contradict the verified identity above, so it only shows in sandbox.
+if (cfg?.mode === 'live') {
+  document.querySelector('[data-i18n-html="pay.sandbox"]')?.classList.add('hidden');
+}
+
 const el = {
   authCard: $('#auth-card'),
   authPill: $('#auth-pill'),
@@ -108,7 +114,7 @@ function setUser(user) {
   // it was. A real token verified through a sandbox server is labeled as such.
   const verified = state.cfg?.mode === 'live' || user?.liveVerified === true;
   el.authPill.textContent = user ? `${verified ? 'verified' : 'sandbox'} · ${user.username}` : 'not signed in';
-  el.authPill.className = `pill ${user ? (verified ? 'pill-allow' : 'pill-unknown') : 'pill-neutral'}`;
+  el.authPill.className = `pill pill-identity ${user ? (verified ? 'pill-allow' : 'pill-unknown') : 'pill-neutral'}`;
   el.btnSignin.classList.toggle('hidden', !!user);
   el.btnSignout.classList.toggle('hidden', !user);
   el.payCard.classList.toggle('hidden', !user);
@@ -178,7 +184,20 @@ el.btnPay.addEventListener('click', async () => {
   setFlow('creating intent');
 
   try {
-    const { intent } = await api('/api/intents', { method: 'POST', body: { invoiceId: state.selected.id } });
+    if (!state.user) await signIn();
+    let intent;
+    try {
+      ({ intent } = await api('/api/intents', { method: 'POST', body: { invoiceId: state.selected.id } }));
+    } catch (err) {
+      if (err.status !== 401) throw err;
+      // The UI believed we were signed in but the server holds no session
+      // (cookie dropped by the embedded browser, or expired): reset to the
+      // honest signed-out state, re-authenticate with Pi once, retry once.
+      setUser(null);
+      const user = await signIn();
+      if (!user) return;
+      ({ intent } = await api('/api/intents', { method: 'POST', body: { invoiceId: state.selected.id } }));
+    }
     state.intent = intent;
     markStep('intent', 'done', `${fmtPi(intent.amountPi)} · nonce ${shortId(intent.nonce, 8, 4)}`);
 
