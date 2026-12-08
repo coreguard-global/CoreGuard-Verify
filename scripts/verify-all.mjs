@@ -22,6 +22,7 @@ import { createWitnessHandler } from '../server/witness.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
 import { evaluateEntitlement, verifySubscriptionClaim } from '../server/subscription.mjs';
 import { buildIsActiveTxXdr, strKeyBytes, isSubscriptionActiveOnChain } from '../server/soroban.mjs';
+import { verifyLiveSettlement } from '../server/x402-settle.mjs';
 import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
 import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
 import { decodePaymentRequired } from '../x402/packages/core/src/headers.js';
@@ -1643,6 +1644,23 @@ const main = async () => {
     nowSec: SUB_NOW,
   });
   ok('a Sprint-tier (2.5 Pi) payment is accepted at its own amount', claimSprint.ok === true, JSON.stringify(claimSprint));
+  const liveOk = await verifyLiveSettlement({
+    txid: 'd'.repeat(64),
+    requirements: { payTo: 'G'.padEnd(56, 'A'), amount: '50000000' },
+    horizonVerifier: {
+      verifyPayment: async ({ amountPi }) =>
+        amountPi === '5'
+          ? { ok: true, code: null, detail: 'ok', record: { from: 'G'.padEnd(56, 'B') } }
+          : { ok: false, code: 'HORIZON_PAYMENT_NOT_FOUND', detail: 'no match', record: null },
+    },
+  });
+  ok('live x402 settlement converts stroops and accepts a verified tx', liveOk.ok === true && liveOk.amountPi === '5' && !!liveOk.payer, JSON.stringify(liveOk));
+  const liveBad = await verifyLiveSettlement({
+    txid: 'd'.repeat(64),
+    requirements: { payTo: 'G'.padEnd(56, 'A'), amount: '50000000' },
+    horizonVerifier: { verifyPayment: async () => ({ ok: false, code: 'HORIZON_TX_NOT_FOUND', detail: 'no transaction', record: null }) },
+  });
+  ok('live x402 settlement refuses an unproven transaction', liveBad.ok === false && liveBad.code === 'HORIZON_TX_NOT_FOUND', JSON.stringify(liveBad));
   const SDK_TX_XDR =
     'AAAAAgAAAAA75EWyquQrJV/yZ4kf9qWITSgsHLRpU9p41PCbvjhcXgABhqABGx7OAAAEDAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABqF/0PrbPFM0j877rtR/RzJ+Mkc9ZRrmFZJWtsJ01EKcAAAAWaXNfc3Vic2NyaXB0aW9uX2FjdGl2ZQAAAAAAAgAAABIAAAAAAAAAAOO6Dg4B5MJxa3CJU3kqbJ6TZhOaI4cvwqc38qmIyngKAAAABQAAAAAAAAJMAAAAAAAAAAAAAAAA';
   const mineXdr = buildIsActiveTxXdr({
