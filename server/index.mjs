@@ -124,6 +124,7 @@ import {
   ensureTrial,
   verifySubscriptionClaim,
 } from './subscription.mjs';
+import { isSubscriptionActiveOnChain } from './soroban.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -2106,11 +2107,14 @@ route('POST', '/api/attestations', async (req, res, ctx) => {
     const entitlement = evaluateEntitlement(subRecord, nowSec);
     save();
     if (!entitlement.entitled) {
-      return json(res, 402, {
-        error: 'an active CoreGuard Verify Pro subscription is required to issue attestations',
-        code: 'SUBSCRIPTION_REQUIRED',
-        serviceId: SUBSCRIPTION_SERVICE.id,
-      });
+      const contractTier = await contractEntitled(tenant);
+      if (!contractTier) {
+        return json(res, 402, {
+          error: 'an active CoreGuard Verify Pro subscription is required to issue attestations',
+          code: 'SUBSCRIPTION_REQUIRED',
+          serviceId: SUBSCRIPTION_SERVICE.id,
+        });
+      }
     }
   }
   const receiptRefs = [];
@@ -2160,6 +2164,23 @@ route('POST', '/api/attestations/verify', async (req, res, ctx) => {
 
 // CoreGuard Verify Pro subscription (Developer Portal service ID 588, Pi
 // Testnet). Entitlement is checked fail-closed; see server/subscription.mjs.
+const contractEntitled = async (tenant) => {
+  const subscriber = tenant?.wallet;
+  if (!subscriber) return null;
+  const source = process.env.PI_SUBSCRIPTION_SOURCE || db().wallet;
+  for (const tier of SUBSCRIPTION_TIERS) {
+    const active = await isSubscriptionActiveOnChain({
+      subscriber,
+      serviceId: tier.id,
+      source,
+      rpcUrl: process.env.PI_SUBSCRIPTION_RPC_URL || undefined,
+      contractId: process.env.PI_SUBSCRIPTION_CONTRACT || undefined,
+    });
+    if (active === true) return tier;
+  }
+  return null;
+};
+
 const subscriptionStatusPayload = (tenant) => {
   const nowSec = Math.floor(Date.now() / 1000);
   db().subscriptions ??= {};
@@ -2181,7 +2202,13 @@ route('GET', '/api/subscriptions/me', async (req, res, ctx) => {
   if (!tenantOwner(ctx.session, tenant)) {
     return json(res, 403, { error: 'only the tenant owner can view this subscription', code: 'SUBSCRIPTION_FORBIDDEN' });
   }
-  json(res, 200, subscriptionStatusPayload(tenant));
+  const payload = subscriptionStatusPayload(tenant);
+  const tier = await contractEntitled(tenant);
+  payload.contract = { entitled: tier ? true : null, serviceId: tier?.id ?? null };
+  if (tier && !payload.entitlement.entitled) {
+    payload.entitlement = { ...payload.entitlement, entitled: true, basis: 'contract' };
+  }
+  json(res, 200, payload);
 });
 
 route('POST', '/api/subscriptions/claim', async (req, res, ctx) => {

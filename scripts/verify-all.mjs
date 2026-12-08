@@ -21,6 +21,7 @@ import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
 import { createWitnessHandler } from '../server/witness.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
 import { evaluateEntitlement, verifySubscriptionClaim } from '../server/subscription.mjs';
+import { buildIsActiveTxXdr, strKeyBytes, isSubscriptionActiveOnChain } from '../server/soroban.mjs';
 import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
 import { createPaymentPolicy } from '../piar1/packages/core/src/policy.js';
 import { decodePaymentRequired } from '../x402/packages/core/src/headers.js';
@@ -1642,6 +1643,28 @@ const main = async () => {
     nowSec: SUB_NOW,
   });
   ok('a Sprint-tier (2.5 Pi) payment is accepted at its own amount', claimSprint.ok === true, JSON.stringify(claimSprint));
+  const SDK_TX_XDR =
+    'AAAAAgAAAAA75EWyquQrJV/yZ4kf9qWITSgsHLRpU9p41PCbvjhcXgABhqABGx7OAAAEDAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABqF/0PrbPFM0j877rtR/RzJ+Mkc9ZRrmFZJWtsJ01EKcAAAAWaXNfc3Vic2NyaXB0aW9uX2FjdGl2ZQAAAAAAAgAAABIAAAAAAAAAAOO6Dg4B5MJxa3CJU3kqbJ6TZhOaI4cvwqc38qmIyngKAAAABQAAAAAAAAJMAAAAAAAAAAAAAAAA';
+  const mineXdr = buildIsActiveTxXdr({
+    sourcePub: strKeyBytes('GA56IRNSVLSCWJK76JTYSH7WUWEE2KBMDS2GSU62PDKPBG56HBOF5QBG'),
+    sequence: 79691288521212940n,
+    contractId: strKeyBytes('CCUF75B6W3HRJTJD6O7OXNI72HGJ7DERZ5MUNOMFMSK23ME5GUIKPFYV'),
+    subscriberPub: strKeyBytes('GDR3UDQOAHSME4LLOCEVG6JKNSPJGZQTTIRYOL6CU437FKMIZJ4AVX7Z'),
+    serviceId: 588,
+  }).toString('base64');
+  ok('the hand-built invoke XDR is byte-identical to the Stellar SDK encoding', mineXdr === SDK_TX_XDR);
+  const rpcStubFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/accounts/')) return { ok: true, json: async () => ({ sequence: '79691288521212939' }) };
+    return { ok: true, json: async () => ({ result: { results: [{ auth: [], xdr: 'AAAAAAAAAAE=' }] } }) };
+  };
+  const rpcActive = await isSubscriptionActiveOnChain({
+    subscriber: 'GDR3UDQOAHSME4LLOCEVG6JKNSPJGZQTTIRYOL6CU437FKMIZJ4AVX7Z',
+    serviceId: 588,
+    source: 'GA56IRNSVLSCWJK76JTYSH7WUWEE2KBMDS2GSU62PDKPBG56HBOF5QBG',
+    fetchImpl: rpcStubFetch,
+  });
+  ok('contract entitlement parses a simulated true reply', rpcActive === true, String(rpcActive));
   const subAnon = await req('/api/subscriptions/me');
   ok('subscription status requires a session (401)', subAnon.status === 401, `got ${subAnon.status}`);
   const subMe = await req('/api/subscriptions/me', { cookie: merchant.cookie });

@@ -140,7 +140,7 @@ in `docs/OPERATIONS.md`.
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 287 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 289 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
 npm run verify:p3p4                              # mandates, refunds, disputes, webhooks, CSV, KPIs
