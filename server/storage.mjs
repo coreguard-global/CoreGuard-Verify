@@ -21,6 +21,7 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
+import pg from 'pg';
 
 import { DATA_DIR, DATA_FILE, DB_FILE, RECEIPTS_FILE } from './paths.mjs';
 
@@ -236,17 +237,11 @@ function pgSslOption(url) {
 }
 
 async function loadPgPool() {
-  // Dynamic import with a literal specifier so Vercel's file tracing bundles
-  // pg into the function; a createRequire() call was not traced and the
-  // deployed function crashed at boot with FUNCTION_INVOCATION_FAILED.
-  let mod;
-  try {
-    mod = await import('pg');
-  } catch {
-    throw new Error('PI_STORE=postgres requires the optional pg package: npm install pg');
-  }
-  const Pool = mod.Pool || mod.default?.Pool;
-  if (!Pool) throw new Error('PI_STORE=postgres requires the optional pg package: npm install pg');
+  // Static import (top of this module): bundlers/file tracers reliably
+  // include pg this way; createRequire/dynamic import were not traced
+  // into the Vercel function bundle and production crashed at boot.
+  const Pool = pg.Pool || pg.default?.Pool;
+  if (!Pool) throw new Error('PI_STORE=postgres requires the pg package: npm install pg');
   return Pool;
 }
 
@@ -347,6 +342,10 @@ async function pgMigrate() {
 
 /** Refuse a write when another live instance owns the lease. */
 async function pgFence(client) {
+  // Active-active mode has no leadership lease by design: writes are fenced
+  // by the revision CAS in pgSaveState instead. Fencing against a stale
+  // lease row here made every serverless boot flush throw.
+  if (MULTIINSTANCE_ACTIVE_ACTIVE) return;
   const { rows } = await client.query('SELECT owner, expires_at FROM leases WHERE name = $1 FOR UPDATE', [LEASE_NAME]);
   const row = rows[0];
   if (!row || Number(row.expires_at) <= Date.now()) return;
