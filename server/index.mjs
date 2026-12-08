@@ -142,12 +142,18 @@ const now = () => Date.now();
 // funds); a live settlement needs the Pi Platform transfer path, so it is
 // refused with 501 instead of pretended.
 const X402_ENABLED = String(process.env.PI_X402 || '').trim() === '1';
-const x402Facilitator = createFacilitator({
-  issuerPublicKeys: X402_ENABLED ? piar1PinnedKeys() : [],
-  settler: sandboxSettler(),
-  nowSeconds: () => Math.floor(Date.now() / 1000),
-  signatureVerifier: signatureVerifier(),
-});
+let x402Facilitator = null;
+function getX402Facilitator() {
+  if (!x402Facilitator) {
+    x402Facilitator = createFacilitator({
+      issuerPublicKeys: X402_ENABLED ? piar1PinnedKeys() : [],
+      settler: sandboxSettler(),
+      nowSeconds: () => Math.floor(Date.now() / 1000),
+      signatureVerifier: signatureVerifier(),
+    });
+  }
+  return x402Facilitator;
+}
 
 // App-to-user (A2U) payouts. Off by default: they move app funds, so they need
 // an explicit operator policy — store-owner session, a per-payment cap and a
@@ -1536,7 +1542,7 @@ route('POST', '/api/x402/verify', async (req, res, ctx) => {
   if (!body.paymentPayload || !body.paymentRequirements) {
     return json(res, 400, { error: 'paymentPayload and paymentRequirements are required', code: 'MALFORMED_INPUT' });
   }
-  const result = x402Facilitator.verify({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
+  const result = getX402Facilitator().verify({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
   json(res, 200, { ...result, executionProof: 'NOT_INCLUDED' });
 });
 
@@ -1553,7 +1559,7 @@ route('POST', '/api/x402/settle', async (req, res, ctx) => {
         code: 'X402_TXID_REQUIRED',
       });
     }
-    const checked = x402Facilitator.verify({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
+    const checked = getX402Facilitator().verify({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
     if (!checked.isValid) {
       return json(res, 402, { success: false, errorReason: checked.invalidReason, payer: null, transaction: '', network: checked.network ?? null });
     }
@@ -1577,7 +1583,7 @@ route('POST', '/api/x402/settle', async (req, res, ctx) => {
   if (!body.paymentPayload || !body.paymentRequirements) {
     return json(res, 400, { error: 'paymentPayload and paymentRequirements are required', code: 'MALFORMED_INPUT' });
   }
-  const settlement = await x402Facilitator.settle({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
+  const settlement = await getX402Facilitator().settle({ paymentPayload: body.paymentPayload, paymentRequirements: body.paymentRequirements });
   if (settlement.success) {
     const paidTenant = tenants().find((t) => t.wallet === body.paymentRequirements?.payTo) || defaultTenant();
     event('x402.settled', {
@@ -1618,7 +1624,7 @@ route('POST', '/api/x402/settle-batch', async (req, res, ctx) => {
         continue;
       }
       seenTxids.add(txidKey);
-      const checked = x402Facilitator.verify({ paymentPayload: item.paymentPayload, paymentRequirements: item.paymentRequirements });
+      const checked = getX402Facilitator().verify({ paymentPayload: item.paymentPayload, paymentRequirements: item.paymentRequirements });
       if (!checked.isValid) {
         allOk = false;
         results.push({ success: false, errorReason: checked.invalidReason, payer: null, transaction: '', network: checked.network ?? network });
@@ -1645,7 +1651,7 @@ route('POST', '/api/x402/settle-batch', async (req, res, ctx) => {
   if (!Array.isArray(items) || items.length === 0) {
     return json(res, 400, { error: 'items must be a non-empty array', code: 'MALFORMED_INPUT' });
   }
-  const batch = await x402Facilitator.settleBatch({ items });
+  const batch = await getX402Facilitator().settleBatch({ items });
   if (batch.success) {
     event('x402.batch_settled', { count: batch.settledCount });
   }
