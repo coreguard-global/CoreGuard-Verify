@@ -627,6 +627,11 @@ const main = async () => {
     keyFile.status === 200 || (keyFile.status === 404 && /PI_VALIDATION_KEY/.test(keyFile.text)),
     `got ${keyFile.status}`
   );
+  ok(
+    'pinet status agrees with the served validation key',
+    pinet.json?.validationKeyConfigured === (keyFile.status === 200),
+    `configured=${pinet.json?.validationKeyConfigured} status=${keyFile.status}`
+  );
 
   section('Server edges');
   const traversal = await req('/..%2f..%2f..%2fetc%2fpasswd');

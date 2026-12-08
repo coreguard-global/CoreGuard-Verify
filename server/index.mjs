@@ -10,7 +10,7 @@
 // the platform to report the transaction id.
 
 import http from 'node:http';
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -227,10 +227,21 @@ const verifySeal = (receipt) => {
 
 // PiNet: the app is reachable outside Pi Browser until the SDK is needed. The only
 // thing we must serve for the Pi Developer Portal is the domain ownership file.
+// Source of truth: PI_VALIDATION_KEY when set, otherwise the static file shipped
+// in public/validation-key.txt. Keeping both reads in one place prevents the
+// published status from disagreeing with the file actually served.
+function readBundledValidationKey() {
+  try {
+    return readFileSync(path.join(PUBLIC_DIR, 'validation-key.txt'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 const PINET = {
   subdomain: String(process.env.PI_PINET_SUBDOMAIN || '').trim(),
   appDomain: String(process.env.PI_APP_DOMAIN || '').trim(),
-  validationKey: String(process.env.PI_VALIDATION_KEY || '').trim(),
+  validationKey: String(process.env.PI_VALIDATION_KEY || '').trim() || readBundledValidationKey(),
 };
 
 /* ------------------------------------------------------------------ session */
