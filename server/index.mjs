@@ -2915,6 +2915,14 @@ async function serveStatic(req, res, pathname) {
 /* ------------------------------------------------------------------ server */
 
 export const requestHandler = async (req, res) => {
+  if (bootError) {
+    return json(res, 500, {
+      error: 'storage initialization failed',
+      code: 'STORAGE_INIT_FAILED',
+      detail: String(bootError.message || bootError),
+      backend: STORE_BACKEND,
+    });
+  }
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
   const started = Date.now();
@@ -3012,10 +3020,23 @@ const LEASE_WAIT_MS = (() => {
 })();
 
 // Postgres must be connected and its snapshot loaded before db() is used.
-await initStorage();
+// In serverless import mode a storage failure must surface as a structured
+// 500 (see requestHandler) instead of an opaque import crash; direct runs
+// keep the fail-fast exit.
+const isMainModule = process.argv[1] ? import.meta.url === pathToFileURL(process.argv[1]).href : false;
+let bootError = null;
+try {
+  await initStorage();
+} catch (err) {
+  bootError = err;
+  log('error', 'storage.init_failed', { backend: STORE_BACKEND, message: String(err?.message || err) });
+  console.error(`STORAGE INIT FAILED (${STORE_BACKEND}): ${err?.message || err}`);
+  if (isMainModule) process.exit(1);
+}
 
 let releaseDataLock = () => {};
 let leaseTimer = null;
+if (!bootError) {
 if (String(process.env.PI_MULTIINSTANCE || '').trim() === '1' && !MULTIINSTANCE_ACTIVE_ACTIVE) {
   console.warn(`MULTI-INSTANCE: PI_MULTIINSTANCE=1 needs PI_STORE=postgres (backend is ${STORE_BACKEND}) — using the single-writer guard`);
 }
@@ -3045,29 +3066,31 @@ if (MULTIINSTANCE_ACTIVE_ACTIVE) {
 } else {
   releaseDataLock = acquireDataLock();
 }
+}
 
 // Fail fast on a broken security configuration. A short secret or an unreadable
 // issuer key must stop the process at boot, never weaken a request later.
-try {
-  secret('session');
-  secret('receipt');
-  keypair('issuer');
-} catch (err) {
-  log('error', 'config.invalid', { message: String(err?.message || err) });
-  console.error(`REFUSING TO START: ${err.message}`);
-  if (leaseTimer) clearInterval(leaseTimer);
-  await releaseLease(INSTANCE);
-  releaseDataLock();
-  process.exit(1);
+if (!bootError) {
+  try {
+    secret('session');
+    secret('receipt');
+    keypair('issuer');
+  } catch (err) {
+    log('error', 'config.invalid', { message: String(err?.message || err) });
+    console.error(`REFUSING TO START: ${err.message}`);
+    if (leaseTimer) clearInterval(leaseTimer);
+    await releaseLease(INSTANCE);
+    releaseDataLock();
+    process.exit(1);
+  }
 }
 // Boot may have generated a key or secrets: persist them before serving.
-await flushStorage();
+if (!bootError) await flushStorage();
 
 // Only listen when run directly (`node server/index.mjs`). When imported
 // (e.g. the Vercel serverless entry in api/), the same requestHandler
 // serves requests without binding a port.
-const isMainModule = process.argv[1] ? import.meta.url === pathToFileURL(process.argv[1]).href : false;
-if (isMainModule) server.listen(PORT, HOST, () => {
+if (isMainModule && !bootError) server.listen(PORT, HOST, () => {
   if (WEBHOOK_DISPATCH_MS > 0) {
     webhookDispatcher = startDispatcher({
       intervalMs: WEBHOOK_DISPATCH_MS,
