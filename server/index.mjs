@@ -3054,7 +3054,8 @@ if (MULTIINSTANCE_ACTIVE_ACTIVE) {
       `REFUSING TO START: the leadership lease is held by ${lease.holder} (expires in ~${remaining} ms). ` +
         'Set PI_LEASE_WAIT_MS to wait for failover, or use a different PI_DATA_DIR.'
     );
-    process.exit(1);
+    if (isMainModule) process.exit(1);
+    bootError = new Error(`leadership lease held by ${lease.holder}`);
   }
   leaseTimer = setInterval(async () => {
     if (!(await renewLease(INSTANCE, LEASE_TTL_MS))) {
@@ -3081,11 +3082,21 @@ if (!bootError) {
     if (leaseTimer) clearInterval(leaseTimer);
     await releaseLease(INSTANCE);
     releaseDataLock();
-    process.exit(1);
+    if (isMainModule) process.exit(1);
+    bootError = err;
   }
 }
 // Boot may have generated a key or secrets: persist them before serving.
-if (!bootError) await flushStorage();
+if (!bootError) {
+  try {
+    await flushStorage();
+  } catch (err) {
+    bootError = err;
+    log('error', 'storage.flush_failed', { backend: STORE_BACKEND, message: String(err?.message || err) });
+    console.error(`STORAGE FLUSH FAILED (${STORE_BACKEND}): ${err?.message || err}`);
+    if (isMainModule) process.exit(1);
+  }
+}
 
 // Only listen when run directly (`node server/index.mjs`). When imported
 // (e.g. the Vercel serverless entry in api/), the same requestHandler
