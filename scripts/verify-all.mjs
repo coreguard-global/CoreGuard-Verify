@@ -1661,6 +1661,25 @@ const main = async () => {
     horizonVerifier: { verifyPayment: async () => ({ ok: false, code: 'HORIZON_TX_NOT_FOUND', detail: 'no transaction', record: null }) },
   });
   ok('live x402 settlement refuses an unproven transaction', liveBad.ok === false && liveBad.code === 'HORIZON_TX_NOT_FOUND', JSON.stringify(liveBad));
+  {
+    // Regression: facilitator construction must stay lazy. In import mode
+    // (Vercel), touching db() before initStorage() crashed postgres boot.
+    const bootDir = mkdtempSync(join(tmpdir(), 'cg-boot-'));
+    const bootPort = safePort(4950 + (process.pid % 200));
+    const bootChild = startServer(bootPort, {
+      PI_DATA_DIR: bootDir,
+      PI_STORE: 'json',
+      PI_X402: '1',
+      PI_PIAR1: '1',
+    });
+    try {
+      const health = await waitForServer(`http://127.0.0.1:${bootPort}`);
+      ok('server boots with x402 enabled without touching db at import', health === true, bootChild.tail());
+    } finally {
+      await stopServer(bootChild);
+      rmSync(bootDir, { recursive: true, force: true });
+    }
+  }
   const SDK_TX_XDR =
     'AAAAAgAAAAA75EWyquQrJV/yZ4kf9qWITSgsHLRpU9p41PCbvjhcXgABhqABGx7OAAAEDAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABqF/0PrbPFM0j877rtR/RzJ+Mkc9ZRrmFZJWtsJ01EKcAAAAWaXNfc3Vic2NyaXB0aW9uX2FjdGl2ZQAAAAAAAgAAABIAAAAAAAAAAOO6Dg4B5MJxa3CJU3kqbJ6TZhOaI4cvwqc38qmIyngKAAAABQAAAAAAAAJMAAAAAAAAAAAAAAAA';
   const mineXdr = buildIsActiveTxXdr({
