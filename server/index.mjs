@@ -293,7 +293,7 @@ function readSession(req) {
 // origin; when it says it is cross-site, refuse; when it says nothing, allow.
 //
 // This closes cookie-authenticated CSRF without a token round-trip and without
-// breaking non-browser clients. SameSite=Strict on the cookie is the second layer.
+// breaking non-browser clients. The session cookie's SameSite policy is the second layer.
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function allowedOrigins(req) {
@@ -1686,14 +1686,24 @@ route('POST', '/api/session', async (req, res, ctx) => {
   }
   event('session.verified', { uid: user.uid });
   const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const secure = forwarded === 'https' || req.socket.encrypted ? ' Secure;' : '';
-  const cookie = `${SESSION_COOKIE}=${encodeURIComponent(issueSession(user))}; Path=/; HttpOnly; SameSite=Strict;${secure} Max-Age=${SESSION_TTL / 1000}`;
+  const overHttps = forwarded === 'https' || req.socket.encrypted;
+  // Pi Browser embeds apps in its own shell/iframe context: a SameSite=Strict
+  // cookie is dropped there, so sign-in appears to work and the first payment
+  // then fails with "Pi session required". Over HTTPS the cookie must be
+  // SameSite=None; Secure to survive the embedded context. The CSRF origin
+  // guard above remains the explicit cross-site defense, and cookie writes
+  // still require this origin. Plain-HTTP local dev keeps Strict.
+  const sameSite = overHttps ? 'SameSite=None; Secure;' : 'SameSite=Strict;';
+  const cookie = `${SESSION_COOKIE}=${encodeURIComponent(issueSession(user))}; Path=/; HttpOnly; ${sameSite} Max-Age=${SESSION_TTL / 1000}`;
   json(res, 200, { user, mode: pi.mode, network: pi.network }, { 'Set-Cookie': cookie });
 });
 
-route('DELETE', '/api/session', async (req, res) =>
-  json(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0` })
-);
+route('DELETE', '/api/session', async (req, res) => {
+  const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const overHttps = forwarded === 'https' || req.socket.encrypted;
+  const sameSite = overHttps ? 'SameSite=None; Secure;' : 'SameSite=Strict;';
+  return json(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; ${sameSite} Max-Age=0` });
+});
 
 route('GET', '/api/me', async (req, res, ctx) =>
   json(res, 200, { user: ctx.session || null, mode: pi.mode, network: pi.network, wallet: db().wallet })
@@ -2981,7 +2991,7 @@ export const requestHandler = async (req, res) => {
   if (!match) return json(res, 404, { error: 'no such endpoint' });
 
   // Refuse a cookie-authenticated write coming from another site before a body
-  // byte is read. SameSite=Strict is the second layer; this is the explicit one.
+  // byte is read. This origin guard is the explicit layer; SameSite is the second.
   const csrf = csrfViolation(req);
   if (csrf) {
     log('warn', 'csrf.refused', { requestId, path: pathname, code: csrf.code });

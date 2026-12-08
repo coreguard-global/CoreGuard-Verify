@@ -190,6 +190,23 @@ const main = async () => {
     ok('pay page auto-starts Pi auth inside the bridge and never presets a sandbox token', pay.includes('piBridgeLikely()') && pay.includes('signInWithPi') && !pay.includes("let accessToken = 'sandbox.pioneer'"));
     ok('merchant page shares the same live-safe sign-in', merchant.includes('signInWithPi') && !merchant.includes("let accessToken = 'sandbox.merchant'"));
     ok('demo page shares the same live-safe sign-in', demo.includes('signInWithPi') && !demo.includes("let accessToken = 'sandbox.pioneer'"));
+    ok('identity pills keep the exact Pi username case', readPub('public/css/coreguard.css').includes('.pill-identity') && pay.includes('pill-identity'));
+    ok('sign-in confirms the session cookie was kept before claiming success', common.includes('PI_SESSION_NOT_STORED'));
+    ok('pay page repairs a dropped session instead of failing every payment', pay.includes('err.status !== 401') && pay.includes('setUser(null)'));
+
+    // Embedded Pi Browser contexts drop SameSite=Strict cookies, which made
+    // sign-in succeed and the first payment fail with "Pi session required".
+    // Over HTTPS the session cookie must ride SameSite=None; Secure.
+    const httpsSession = await req('/api/session', {
+      method: 'POST',
+      body: { accessToken: 'sandbox.cookiecheck' },
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    const setCookie = httpsSession.headers.get('set-cookie') || '';
+    ok('session cookie uses SameSite=None; Secure over HTTPS (embedded Pi Browser)', /SameSite=None/.test(setCookie) && /Secure/.test(setCookie), setCookie.split(';').slice(1, 4).join(';'));
+    const cleared = await req('/api/session', { method: 'DELETE', headers: { 'x-forwarded-proto': 'https' } });
+    const clearCookie = cleared.headers.get('set-cookie') || '';
+    ok('session clear carries the same SameSite=None; Secure attributes', /SameSite=None/.test(clearCookie) && /Secure/.test(clearCookie), clearCookie.split(';').slice(1, 4).join(';'));
   }
 
   section('Merchant identity');
