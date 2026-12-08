@@ -63,9 +63,14 @@ to Pro. The claim endpoint recognizes both amounts (5 Pi monthly grants
   payment claimed by txid — 5 Pi monthly or 2.5 Pi weekly; Horizon
   read-back, 7-day recency, single-use),
   and refuses with `402 SUBSCRIPTION_REQUIRED` otherwise. The gate is off by
-  default, so existing deployments are unchanged. Reading entitlement
-  directly from the subscription contract (`is_subscription_active` via
-  Soroban RPC) is the next hardening step and is not claimed yet.
+  default, so existing deployments are unchanged. Entitlement can also come
+  directly from the contract: `server/soroban.mjs` reads
+  `is_subscription_active` via Soroban RPC `simulateTransaction` (zero
+  dependencies; the hand-built invoke encoding is byte-verified against
+  the Stellar SDK and exercised live against Pi Testnet). RPC answers are
+  advisory-fast-path only in the sense that failures fail closed — an
+  unreachable RPC is treated as not entitled by that source, never as
+  entitled.
 - Hosted storage on the free Vercel tier is ephemeral (`/tmp`); a paid
   subscription launch needs the durable storage lane (Postgres) first.
 
