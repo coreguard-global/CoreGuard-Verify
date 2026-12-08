@@ -1,13 +1,16 @@
 {
   "name": "CoreGuard Verify",
   "short_name": "CoreGuard",
-  "description": "Verifiable Pi payments for robots and agents",
+  "description": "Verifiable Pi payments: prior authorization, fail-closed policy, and receipts anyone can replay. VERIFIED ≠ SAFE.",
   "start_url": "/app.html",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b0b10",
-  "theme_color": "#6b2fa8",
+  "background_color": "#0B0F14",
+  "theme_color": "#0B0F14",
   "icons": [
-    { "src": "/assets/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "/assets/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/assets/brand/appicon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

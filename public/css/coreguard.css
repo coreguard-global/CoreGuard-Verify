@@ -805,6 +805,67 @@ html[dir="rtl"] .flex,
 html[dir="rtl"] .flex-between,
 html[dir="rtl"] .card-hd,
 
+/* ==========================================================================
+   Brand identity — the official shield, lockups and color system.
+   Assets live in /assets/brand/ (regenerate with scripts/brand-icons.py).
+   ========================================================================== */
+
+:root { color-scheme: dark; }
+
+::selection { background: rgba(255, 138, 0, 0.35); color: var(--ice); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--deep); }
+::-webkit-scrollbar-thumb { background: linear-gradient(180deg, var(--orange), var(--ember)); border-radius: 8px; border: 2px solid var(--deep); }
+
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 6px; }
+
+.brand { font-size: 18px; gap: 11px; }
+.brand img.brand-mark {
+  width: 34px; height: 34px; object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(255, 138, 0, 0.45));
+  transition: filter 0.25s ease, transform 0.25s ease;
+}
+.brand:hover img.brand-mark { filter: drop-shadow(0 0 16px rgba(255, 138, 0, 0.8)); transform: translateY(-1px); }
+.brand .brand-tag {
+  font-family: var(--mono); font-weight: 500; font-size: 9.5px; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--muted-2); margin-inline-start: 2px;
+}
+@media (max-width: 900px) { .brand .brand-tag { display: none; } }
+
+/* Hero banner band: the official dark lockup under the hero grid. */
+.hero-banner { margin: 44px auto 0; max-width: 1080px; }
+.hero-banner img {
+  display: block; width: 100%; height: auto; border-radius: var(--r-lg);
+  border: 1px solid rgba(255, 138, 0, 0.22);
+  box-shadow: 0 30px 90px -40px rgba(255, 90, 31, 0.45), 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+}
+.hero-banner figcaption {
+  text-align: center; font-family: var(--mono); font-size: 11px; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--muted-2); margin-top: 14px;
+}
+
+/* Brand page: shield size ramp, lockups, swatches and downloads. */
+.brand-hero-img { display: block; margin: 0 auto; max-width: 300px; width: 60%; height: auto; filter: drop-shadow(0 0 34px rgba(255, 138, 0, 0.35)); }
+.size-ramp { display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; padding: 22px 0 4px; }
+.size-ramp figure { text-align: center; margin: 0; }
+.size-ramp img { display: block; margin: 0 auto 10px; }
+.size-ramp figcaption { font-family: var(--mono); font-size: 11px; color: var(--muted-2); }
+.swatch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.swatch { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--deep-2); }
+.swatch .chip { height: 64px; }
+.swatch .meta { padding: 10px 12px 12px; }
+.swatch .name { font-weight: 600; font-size: 13px; color: var(--ice); }
+.swatch .hex { font-family: var(--mono); font-size: 11.5px; color: var(--orange-hi); }
+.swatch .role { font-size: 11.5px; color: var(--muted-2); margin-top: 2px; }
+.brand-asset { display: block; width: 100%; height: auto; border-radius: var(--r); border: 1px solid var(--line-soft); }
+.download-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.download-row a {
+  font-family: var(--mono); font-size: 11.5px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.download-row a:hover { border-color: rgba(255, 138, 0, 0.5); color: var(--orange-hi); }
+
 /* Visually hidden but still announced by a screen reader. */
 .visually-hidden {
   position: absolute;
