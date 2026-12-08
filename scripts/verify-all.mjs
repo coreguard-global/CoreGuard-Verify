@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
 import { createWitnessHandler } from '../server/witness.mjs';
+import { normalizeState } from '../server/store.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
 import { evaluateEntitlement, verifySubscriptionClaim } from '../server/subscription.mjs';
 import { buildIsActiveTxXdr, strKeyBytes, isSubscriptionActiveOnChain } from '../server/soroban.mjs';
@@ -1661,6 +1662,35 @@ const main = async () => {
     horizonVerifier: { verifyPayment: async () => ({ ok: false, code: 'HORIZON_TX_NOT_FOUND', detail: 'no transaction', record: null }) },
   });
   ok('live x402 settlement refuses an unproven transaction', liveBad.ok === false && liveBad.code === 'HORIZON_TX_NOT_FOUND', JSON.stringify(liveBad));
+  {
+    // Regression: a state seeded before PI_APP_WALLET was set kept the demo
+    // wallet forever. The configured wallet must correct the default tenant
+    // (and the legacy top-level wallet) without touching other tenants.
+    const configuredWallet = 'G'.padEnd(56, 'A');
+    const previousWallet = process.env.PI_APP_WALLET;
+    process.env.PI_APP_WALLET = configuredWallet;
+    try {
+      const normalized = normalizeState({
+        wallet: 'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD',
+        invoices: [],
+        intents: [],
+        payments: [],
+        tenants: [
+          { id: 'tnt_default', slug: 'default', name: 'CoreGuard demo store', wallet: 'GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD' },
+          { id: 'tnt_other', slug: 'other', name: 'Other merchant', wallet: 'G'.padEnd(56, 'B') },
+        ],
+      });
+      ok(
+        'PI_APP_WALLET corrects the stored default wallet only',
+        normalized.wallet === configuredWallet &&
+          normalized.tenants[0].wallet === configuredWallet &&
+          normalized.tenants[1].wallet === 'G'.padEnd(56, 'B')
+      );
+    } finally {
+      if (previousWallet === undefined) delete process.env.PI_APP_WALLET;
+      else process.env.PI_APP_WALLET = previousWallet;
+    }
+  }
   {
     // Regression: facilitator construction must stay lazy. In import mode
     // (Vercel), touching db() before initStorage() crashed postgres boot.

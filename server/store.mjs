@@ -119,6 +119,16 @@ export function normalizeState(input) {
       },
     ];
   }
+  // The deployment-configured app wallet is authoritative for the default
+  // tenant only. A Postgres state seeded before PI_APP_WALLET was set must
+  // not keep receiving into the demo wallet forever; other tenants keep
+  // their own wallets untouched.
+  const configuredWallet = String(process.env.PI_APP_WALLET || '').trim();
+  if (configuredWallet && input.wallet !== configuredWallet) {
+    input.wallet = configuredWallet;
+    const configuredTenant = input.tenants.find((t) => t.id === DEFAULT_TENANT_ID) || input.tenants[0];
+    if (configuredTenant) configuredTenant.wallet = configuredWallet;
+  }
   const fallback = input.tenants.find((t) => t.id === DEFAULT_TENANT_ID) || input.tenants[0];
   const tenantOfInvoice = new Map((input.invoices || []).map((i) => [i.id, i.tenantId]));
   for (const invoice of input.invoices || []) if (!invoice.tenantId) invoice.tenantId = fallback.id;
