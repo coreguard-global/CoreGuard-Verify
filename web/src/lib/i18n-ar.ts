@@ -654,6 +654,9 @@ export const AR: Record<string, string> = {
   'Your legal name (for the acknowledgment)': 'اسمك القانوني (للإقرار)',
   'Guarantor legal name': 'الاسم القانوني للكفيل',
   'Your Pi wallet address (optional, G…)': 'عنوان محفظة Pi الخاص بك (اختياري، G…)',
+  'Charity': 'الصدقة',
+  'Circles': 'الجمعيات',
+  'Partners': 'الشركاء',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

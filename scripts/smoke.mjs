@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Smoke the seven public pages over real HTTP.
+// Smoke every public page shell over real HTTP.
 //
 //   node scripts/smoke.mjs
 //
@@ -19,7 +19,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PAGES = ['/', '/index.html', '/app.html', '/attack.html', '/merchant.html', '/verify.html', '/developers.html', '/privacy.html'];
+const PAGES = [
+  '/', '/index.html', '/app.html', '/attack.html', '/merchant.html', '/verify.html',
+  '/developers.html', '/privacy.html', '/terms.html', '/docs.html', '/demo.html',
+  '/brand.html', '/store.html', '/sanad.html', '/charity.html', '/circle.html',
+  '/profile.html', '/partner.html',
+];
 
 let pass = 0;
 const failures = [];
@@ -79,6 +84,28 @@ try {
   ok('the sandbox lane is announced', health?.mode === 'sandbox');
   ok('the audit mode is published', typeof health?.audit?.mode === 'string', health?.audit?.mode);
 
+  // React shells: the document is a mount point plus head metadata; the
+  // skip link, landmarks and boot logic render from the bundles. Follow the
+  // entry chunk's static imports so shared chunks count as served too.
+  const bundleTextFor = async (html) => {
+    const seen = new Set();
+    const queue = [...html.matchAll(/<script\b[^>]*src="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+    let text = '';
+    while (queue.length && seen.size < 8) {
+      const src = queue.shift();
+      if (seen.has(src)) continue;
+      seen.add(src);
+      const res = await fetch(base + src);
+      if (!res.ok) return { text, failed: src };
+      const chunk = await res.text();
+      text += chunk;
+      for (const m of chunk.matchAll(/(?:from|import)\s*["'](\.\/[^"']+\.js)["']/g)) {
+        queue.push('/assets/' + m[1].replace(/^\.\//, ''));
+      }
+    }
+    return { text, failed: null };
+  };
+
   for (const page of PAGES) {
     const res = await fetch(base + page);
     const html = await res.text();
@@ -86,21 +113,20 @@ try {
     ok(`${page} is html`, /text\/html/.test(res.headers.get('content-type') || ''));
     ok(`${page} defaults to English`, /<html lang="en">/.test(html));
     ok(`${page} does not ship a baked-in RTL document`, !/<html[^>]*dir="rtl"/.test(html));
-    ok(`${page} has the boot script`, /\/js\/site\.js/.test(html));
-    ok(`${page} has a skip link and main landmark`, /class="skip-link" href="#main"/.test(html) && /<main id="main"/.test(html));
+    ok(`${page} mounts the React root with a module bundle`, /id="root"/.test(html) && /<script type="module"[^>]*src="\/assets\//.test(html));
+    const { text: bundle, failed } = await bundleTextFor(html);
+    ok(`${page} bundle serves (with shared chunks)`, !failed && bundle.length > 1000, failed || `${(bundle.length / 1024).toFixed(1)}KB`);
+    ok(`${page} carries the skip link in its bundle`, bundle.includes('skip-link') && bundle.includes('#main'));
   }
 
-  for (const asset of ['/css/coreguard.css', '/js/i18n.js', '/js/site.js', '/js/common.js']) {
-    const res = await fetch(base + asset);
-    const body = await res.text();
-    ok(`${asset} is served`, res.status === 200 && body.length > 100, `${res.status} ${(body.length / 1024).toFixed(1)}KB`);
-  }
+  const cssHref = (await (await fetch(`${base}/`)).text()).match(/href="(\/assets\/[^"]+\.css)"/)?.[1];
+  ok('the shell links the built stylesheet', Boolean(cssHref), cssHref || 'none found');
+  const css = cssHref ? await (await fetch(base + cssHref)).text() : '';
+  ok('the served stylesheet carries the RTL rules', /html\[dir=(?:"rtl"|rtl)\]/.test(css));
 
-  const css = await (await fetch(`${base}/css/coreguard.css`)).text();
-  ok('the served stylesheet carries the RTL rules', /html\[dir="rtl"\]/.test(css));
-  const i18n = await (await fetch(`${base}/js/i18n.js`)).text();
-  ok('the served i18n bundle carries Arabic', /[\u0600-\u06FF]/.test(i18n));
-  ok('the served i18n bundle defaults to English', /stored \|\| 'en'/.test(i18n));
+  const { text: homeBundle } = await bundleTextFor(await (await fetch(`${base}/`)).text());
+  ok('the served bundle carries Arabic', /[\u0600-\u06FF]/.test(homeBundle));
+  ok('the served bundle carries the language storage key', homeBundle.includes('cg_lang'));
 
   // A visitor who asks for Arabic still receives the English document: the switch
   // is applied in the browser, so the server stays cacheable and honest.

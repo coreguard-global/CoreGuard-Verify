@@ -45,12 +45,16 @@ export function ModeChip({ prefix }: { prefix?: boolean }) {
 const NAV_LINKS: Array<{ href: string; label: string }> = [
   { href: '/', label: 'Home' },
   { href: '/app.html', label: 'Pay & Verify' },
-  { href: '/store.html', label: 'Store' },
   { href: '/sanad.html', label: 'Sanad' },
+  { href: '/store.html', label: 'Store' },
+  { href: '/charity.html', label: 'Charity' },
+  { href: '/circle.html', label: 'Circles' },
+  { href: '/profile.html', label: 'Trust profile' },
   { href: '/merchant.html', label: 'Merchants' },
   { href: '/attack.html', label: 'Attack Lab' },
   { href: '/verify.html', label: 'Verify' },
   { href: '/developers.html', label: 'Developers' },
+  { href: '/partner.html', label: 'Partners' },
 ];
 
 function isActive(href: string): boolean {
