@@ -201,7 +201,7 @@ export const OPENAPI_SPEC = {
           required: ['status'],
           properties: { status: { type: 'string', enum: ['invited', 'active', 'rejected', 'suspended'] } },
         }),
-        responses: { 200: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Store owner only'), 404: err('Not found') },
+        responses: { 200: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Store owner only'), 404: err('Not found'), 409: err('Country not enabled or KYB incomplete') },
       },
     },
     '/api/pilot/metrics': {

@@ -11,11 +11,14 @@
 
 import { AR, AR_HTML } from './i18n-ar.ts';
 import { FR, FR_HTML } from './i18n-fr.ts';
+import { ES, ES_HTML } from './i18n-es.ts';
+import { PT, PT_HTML } from './i18n-pt.ts';
+import { ID, ID_HTML } from './i18n-id.ts';
 
-export { AR, AR_HTML, FR, FR_HTML };
+export { AR, AR_HTML, FR, FR_HTML, ES, ES_HTML, PT, PT_HTML, ID, ID_HTML };
 
 const STORAGE_KEY = 'cg_lang';
-export const SUPPORTED = ['en', 'ar', 'fr'] as const;
+export const SUPPORTED = ['en', 'ar', 'fr', 'es', 'pt', 'id'] as const;
 export type Lang = (typeof SUPPORTED)[number];
 const RTL = new Set<string>(['ar']);
 
@@ -26,6 +29,9 @@ interface LocaleDict {
 const DICTS: Partial<Record<Lang, LocaleDict>> = {
   ar: { plain: AR, rich: AR_HTML },
   fr: { plain: FR, rich: FR_HTML },
+  es: { plain: ES, rich: ES_HTML },
+  pt: { plain: PT, rich: PT_HTML },
+  id: { plain: ID, rich: ID_HTML },
 };
 
 const norm = (text: unknown): string => String(text ?? '').replace(/\s+/g, ' ').trim();
