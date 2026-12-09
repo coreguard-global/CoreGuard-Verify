@@ -24,6 +24,14 @@ interface Summary {
   totals: { paidPi: number; paid: number; blocked: number; unknown: number };
 }
 
+interface PlatformRevenue {
+  feePercent: number;
+  sanadIssueFeePi: number;
+  accruedPi: number;
+  settledPi: number;
+  byKind: Record<string, { accruedPi: number; settledPi: number; count: number }>;
+}
+
 type BadgeState = 'verified' | 'unverified' | 'unavailable' | 'loading';
 
 function badgeWording(state: BadgeState, payments: number | null): string {
@@ -51,6 +59,8 @@ export default function MerchantPage() {
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [bookError, setBookError] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [revenue, setRevenue] = useState<PlatformRevenue | null>(null);
+  const [settleUsername, setSettleUsername] = useState('');
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -202,9 +212,28 @@ export default function MerchantPage() {
   useEffect(() => {
     if (!owner) return;
     void loadSummary();
+    void api<PlatformRevenue>('/api/platform/revenue')
+      .then(setRevenue)
+      .catch(() => setRevenue(null));
     const t = window.setInterval(() => void loadSummary(), 15000);
     return () => window.clearInterval(t);
   }, [owner, loadSummary]);
+
+  const settleFees = useCallback(async () => {
+    const username = settleUsername.trim();
+    if (!username) return toast('Write the Pioneer whose fees to settle', 'error');
+    try {
+      const res = await api<{ invoiceId: string; totalPi: number; count: number }>('/api/platform/settle', {
+        method: 'POST',
+        body: { username },
+      });
+      toast(`Settlement invoice created: ${fmtPi(res.totalPi)} across ${res.count} fee(s) — send its pay link`, 'ok');
+      copyText(`${location.origin}/app.html?invoice=${res.invoiceId}`);
+      setSettleUsername('');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Settlement failed', 'error');
+    }
+  }, [settleUsername]);
 
   /* Live badge preview using the same embed script merchants would ship. */
   useEffect(() => {
@@ -511,6 +540,44 @@ export default function MerchantPage() {
                     ) : (
                       <span className="dim">no activity yet</span>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {owner && revenue && (
+                <div className="card">
+                  <div className="card-hd">
+                    <h3>Platform revenue</h3>
+                    <span className="pill pill-orange">owner only</span>
+                  </div>
+                  <p className="small muted">
+                    Service fees in Pi — store commission {revenue.feePercent}% on settled sales, sanad issuance{' '}
+                    {fmtPi(revenue.sanadIssueFeePi)} per accepted promise. Charity donations are always fee-free.
+                    Accruals become cash only when the debtor pays the settlement invoice.
+                  </p>
+                  <div className="grid grid-2 mt-14">
+                    <div className="kpi">
+                      <span className="label">Accrued (unsettled)</span>
+                      <span className="value">{fmtPi(revenue.accruedPi)}</span>
+                    </div>
+                    <div className="kpi">
+                      <span className="label">Settled in Pi</span>
+                      <span className="value" style={{ color: 'var(--allow)' }}>
+                        {fmtPi(revenue.settledPi)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex mt-14" style={{ gap: 8 }}>
+                    <input
+                      type="text"
+                      aria-label="Username whose fees to settle"
+                      placeholder="Pioneer username to settle"
+                      value={settleUsername}
+                      onChange={(e) => setSettleUsername(e.target.value)}
+                    />
+                    <button className="btn btn-ghost btn-sm" onClick={() => void settleFees()}>
+                      Create settlement invoice
+                    </button>
                   </div>
                 </div>
               )}

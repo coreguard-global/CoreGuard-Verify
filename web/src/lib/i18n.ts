@@ -582,6 +582,19 @@ export const AR: Record<string, string> = {
   '6 / 12 / 24 / 36 months': '6 / 12 / 24 / 36 شهرًا',
   'Fixed contribution, payout order fixed in the record': 'مساهمة ثابتة وترتيب صرف مثبت في السجل',
   'Two models, never mixed: merchant-funded plans (the merchant carries the credit risk; CoreGuard documents, schedules and records) start here. Platform-funded credit only ever runs through a licensed partner with capital and reserves. No default is ever promised to be zero — security means collateral, limits, reminders and enforceable records, stated plainly.': 'نموذجان لا يختلطان: خطط يموّلها التاجر (التاجر يتحمل مخاطر الائتمان؛ وCoreGuard توثّق وتجدول وتسجل) تبدأ هنا. والائتمان المموّل من المنصة لا يعمل إلا عبر شريك مرخّص برأس مال واحتياطيات. لا نَعِد أبدًا بانعدام التعثر — الأمان يعني ضمانات وحدودًا وتذكيرات وسجلات قابلة للإنفاذ، بصورة صريحة.',
+
+  /* Platform revenue leaves. */
+  "For merchants, malls, apps and companies — inside Pi's ecosystem or beyond it: your customers become Pioneers who pay, borrow on sanads, save in circles and donate, all denominated in Pi and all proven by receipts. Partners keep the sale; CoreGuard keeps the record.": 'للتجار والمولات والتطبيقات والشركات — داخل منظومة Pi أو خارجها: عملاؤك يبقوا بايونيرز يدفعوا ويستلفوا بسندات ويحوشوا في جمعيات ويتبرعوا، كل ده بالـPi وكل ده مثبت بالإيصالات. الشركاء يحتفظوا بالبيع؛ وCoreGuard تحتفظ بالسجل.',
+  'Platform revenue': 'إيرادات المنصة',
+  'owner only': 'للمالك فقط',
+  'Service fees in Pi — store commission': 'رسوم خدمة بـPi — عمولة المتجر',
+  '% on settled sales, sanad issuance': '% على المبيعات المستوية، وإصدار السند',
+  'per accepted promise. Charity donations are always fee-free. Accruals become cash only when the debtor pays the settlement invoice.': 'لكل وعد مقبول. تبرعات الصدقة دائمًا بدون رسوم. والتراكمات لا تصير نقدًا إلا عندما يدفع المدين فاتورة التسوية.',
+  'Accrued (unsettled)': 'المتراكم (غير مسوّى)',
+  'Settled in Pi': 'المسوّى بـPi',
+  'Username whose fees to settle': 'اسم المستخدم المطلوب تسوية رسومه',
+  'Pioneer username to settle': 'اسم بايونير لتسوية رسومه',
+  'Create settlement invoice': 'أنشئ فاتورة التسوية',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

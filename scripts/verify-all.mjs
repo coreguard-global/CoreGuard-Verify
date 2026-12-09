@@ -796,6 +796,54 @@ const main = async () => {
     rmSync(storeDir, { recursive: true, force: true });
   }
 
+  section('Platform service fees (passive Pi income)');
+  {
+    const owner = await signIn('merchant');
+    const seller = await signIn('fee_seller');
+    const buyer = await signIn('fee_buyer');
+    const pct = Number(process.env.PI_PLATFORM_FEE_PERCENT ?? 5);
+    const item = await req('/api/store/items', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { title: 'Fee course', amountPi: 10, kind: 'text', secret: 'FEE-SECRET' },
+    });
+    const { intent } = (await req('/api/intents', { method: 'POST', cookie: buyer.cookie, body: { invoiceId: item.json.invoiceId } })).json;
+    const pid = 'sbx_fee_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: buyer.cookie, body: { intentId: intent.id, paymentId: pid } });
+    const done = await req('/api/payments/complete', { method: 'POST', cookie: buyer.cookie, body: { intentId: intent.id, paymentId: pid } });
+    ok('store sale settles (fee test precondition)', done.json?.verdict === 'ALLOW');
+
+    const buyerView = await req('/api/platform/revenue', { cookie: buyer.cookie });
+    ok('revenue is owner-only', buyerView.status === 403);
+    const expectedFee = Math.round(10 * (pct / 100) * 100) / 100;
+    const rev = await req('/api/platform/revenue', { cookie: owner.cookie });
+    ok(
+      'the settled sale accrues the platform commission',
+      rev.status === 200 && rev.json?.byKind?.['store-commission']?.accruedPi >= expectedFee,
+      JSON.stringify(rev.json?.byKind),
+    );
+
+    const settle = await req('/api/platform/settle', { method: 'POST', cookie: owner.cookie, body: { username: seller.user.username } });
+    ok('the owner invoices accrued fees for settlement in Pi', settle.status === 201 && settle.json?.totalPi >= expectedFee, `status ${settle.status}`);
+    const feeIntent = (await req('/api/intents', { method: 'POST', cookie: seller.cookie, body: { invoiceId: settle.json.invoiceId } })).json;
+    const pid2 = 'sbx_fee_settle_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: seller.cookie, body: { intentId: feeIntent.intent.id, paymentId: pid2 } });
+    const feeDone = await req('/api/payments/complete', { method: 'POST', cookie: seller.cookie, body: { intentId: feeIntent.intent.id, paymentId: pid2 } });
+    ok('the seller settles the platform fee invoice in Pi', feeDone.json?.verdict === 'ALLOW');
+    const rev2 = await req('/api/platform/revenue', { cookie: owner.cookie });
+    ok('settled fees move from accrued to settled', rev2.json?.byKind?.['store-commission']?.settledPi >= expectedFee, JSON.stringify(rev2.json?.byKind));
+
+    const lender = await signIn('fee_lender');
+    const sanad = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: buyer.user.username, amountPi: 5, dueDate: new Date(Date.now() + 30 * 86400000).toISOString() },
+    });
+    await req(`/api/sanads/${sanad.json.sanad.id}/accept`, { method: 'POST', cookie: buyer.cookie });
+    const rev3 = await req('/api/platform/revenue', { cookie: owner.cookie });
+    ok('accepting a sanad accrues the flat issuance service fee', rev3.json?.byKind?.['sanad-issuance']?.accruedPi >= 0.1, JSON.stringify(rev3.json?.byKind?.['sanad-issuance']));
+  }
+
   section('Rate limits');
   // A separate store with tight budgets proves the limiter without touching this
   // server's counters. A refused call must answer 429 and write nothing.
