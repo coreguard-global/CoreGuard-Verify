@@ -2388,6 +2388,9 @@ route('POST', '/api/partners/apply', async (req, res, ctx) => {
     beneficialOwner: beneficialOwner.slice(0, 120) || null,
     sanctionsAttestation: true,
     sanctionAttestedAt: new Date().toISOString(),
+    // Verification tier by completeness: enhanced needs a named beneficial
+    // owner AND a contact channel; finance partners cannot activate below it.
+    kycTier: beneficialOwner.length >= 2 && contactEmail ? 'enhanced' : 'standard',
     message: message.slice(0, 1000),
     status: 'received',
     countryEnabled: countryAllowed(countryCode),
@@ -2396,7 +2399,16 @@ route('POST', '/api/partners/apply', async (req, res, ctx) => {
   db().partnerApplications.unshift(application);
   save();
   event('partner.applied', { applicationId: application.id, type, actor: ctx.session.username });
-  json(res, 201, { application: { id: application.id, status: application.status } });
+  json(res, 201, {
+    application: {
+      id: application.id,
+      status: application.status,
+      type: application.type,
+      countryCode: application.countryCode,
+      countryEnabled: application.countryEnabled,
+      kycTier: application.kycTier,
+    },
+  });
 });
 
 /* ---------------------------------------------- financing readiness (Phases 2-3)
@@ -2532,6 +2544,12 @@ route('POST', '/api/partners/:id/status', async (req, res, ctx) => {
   }
   const application = (db().partnerApplications || []).find((a) => a.id === ctx.params.id);
   if (!application) return json(res, 404, { error: 'application not found' });
+  if (String((ctx.body || {}).status || '') === 'active' && application.type === 'finance' && application.kycTier !== 'enhanced') {
+    return json(res, 409, {
+      error: 'finance partners must complete enhanced KYB (beneficial owner + contact email) before activation',
+      code: 'KYB_INCOMPLETE',
+    });
+  }
   if (String((ctx.body || {}).status || '') === 'active' && application.countryCode && !countryAllowed(application.countryCode)) {
     return json(res, 409, {
       error: `country ${application.countryCode} is not enabled yet — activation waits for local counsel and a licensed partner there`,

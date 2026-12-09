@@ -96,6 +96,36 @@ export function LangSwitch() {
       >
         FR
       </button>
+      <button
+        type="button"
+        className="lang-btn"
+        data-lang="es"
+        lang="es"
+        aria-pressed={lang === 'es'}
+        onClick={() => setLang('es')}
+      >
+        ES
+      </button>
+      <button
+        type="button"
+        className="lang-btn"
+        data-lang="pt"
+        lang="pt"
+        aria-pressed={lang === 'pt'}
+        onClick={() => setLang('pt')}
+      >
+        PT
+      </button>
+      <button
+        type="button"
+        className="lang-btn"
+        data-lang="id"
+        lang="id"
+        aria-pressed={lang === 'id'}
+        onClick={() => setLang('id')}
+      >
+        ID
+      </button>
     </div>
   );
 }

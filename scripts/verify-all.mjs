@@ -1085,6 +1085,60 @@ const main = async () => {
     rmSync(storeDir, { recursive: true, force: true });
   }
 
+  section('Language packs + KYB tiers');
+  {
+    const i18n = await import('../web/src/lib/i18n.ts');
+    ok('six locales are wired (en/ar/fr/es/pt/id)', ['en', 'ar', 'fr', 'es', 'pt', 'id'].every((l) => i18n.SUPPORTED.includes(l)));
+    ok(
+      'each new pack translates the chrome strings',
+      Object.keys(i18n.ES).length >= 60 && Object.keys(i18n.PT).length >= 60 && Object.keys(i18n.ID).length >= 60,
+      `es:${Object.keys(i18n.ES).length} pt:${Object.keys(i18n.PT).length} id:${Object.keys(i18n.ID).length}`,
+    );
+    ok('packs fall back safely (missing keys stay English by design)', i18n.t('definitely-not-a-key-xyz') === 'definitely-not-a-key-xyz');
+
+    const owner = await signIn('merchant');
+    const applicant = await signIn('kyb_applicant');
+    const thin = await req('/api/partners/apply', {
+      method: 'POST',
+      cookie: applicant.cookie,
+      body: {
+        company: 'Thin Finance Ltd',
+        type: 'finance',
+        countryCode: 'EG',
+        beneficialOwner: 'Thin Owner',
+        sanctionsAttestation: true,
+        message: 'We want to pilot financed installments.',
+      },
+    });
+    ok('a finance application without contact channel is only standard tier', thin.status === 201 && thin.json?.application?.kycTier === 'standard', JSON.stringify(thin.json?.application));
+    const thinId = thin.json?.application?.id;
+    const blocked = await req(`/api/partners/${thinId}/status`, { method: 'POST', cookie: owner.cookie, body: { status: 'active' } });
+    // Activation passes through the owner check first; the application id
+    // returned by apply is the public id — fetch mine to confirm the tier.
+    const mineThin = await req('/api/partners/mine', { cookie: applicant.cookie });
+    const thinRow = (mineThin.json?.applications || []).find((a) => a.id === thinId);
+    ok('standard-tier finance partners cannot activate', blocked.status === 409 && blocked.json?.code === 'KYB_INCOMPLETE' && thinRow?.kycTier === 'standard', `status ${blocked.status}`);
+    const full = await req('/api/partners/apply', {
+      method: 'POST',
+      cookie: applicant.cookie,
+      body: {
+        company: 'Full Finance Ltd',
+        type: 'finance',
+        countryCode: 'EG',
+        beneficialOwner: 'Full Owner',
+        contactEmail: 'finance@example.com',
+        sanctionsAttestation: true,
+        message: 'We want to pilot financed installments.',
+      },
+    });
+    const activated = await req(`/api/partners/${full.json.application.id}/status`, {
+      method: 'POST',
+      cookie: owner.cookie,
+      body: { status: 'active' },
+    });
+    ok('enhanced-tier finance partners activate', full.json?.application?.kycTier === 'enhanced' && activated.status === 200 && activated.json?.application?.status === 'active');
+  }
+
   section('Platform service fees (passive Pi income)');
   {
     const owner = await signIn('merchant');
