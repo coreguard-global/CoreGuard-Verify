@@ -713,6 +713,90 @@ const main = async () => {
     );
   }
 
+  section('Facilities: graduated tranches, eligibility, pilot gate');
+  {
+    const borrower = await signIn('fac_borrower');
+    const elig = await req('/api/finance/eligibility', {
+      method: 'POST',
+      cookie: borrower.cookie,
+      body: { purpose: 'purchase', amountPi: 40 },
+    });
+    ok('eligibility is indicative and evidence-based (no approval claimed)', elig.status === 200 && elig.json?.indicativeLimitPi === 50 && elig.json?.eligible === true, JSON.stringify(elig.json));
+    const tooBig = await req('/api/finance/eligibility', {
+      method: 'POST',
+      cookie: borrower.cookie,
+      body: { purpose: 'purchase', amountPi: 9000 },
+    });
+    ok('amounts above the indicative limit are refused with reasons', tooBig.json?.eligible === false && tooBig.json?.reasons?.length >= 1);
+
+    const fac = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: borrower.cookie,
+      body: { purpose: 'study', amountPi: 30, tranches: 3, intervalDays: 30 },
+    });
+    ok('a facility opens as locked tranches with exact total', fac.status === 201 && fac.json?.facility?.tranches?.reduce((s, t) => s + t.amountPi, 0) === 30, `status ${fac.status}`);
+    const facility = fac.json.facility;
+    const locked = await req('/api/intents', { method: 'POST', cookie: borrower.cookie, body: { invoiceId: facility.tranches[1].invoiceId } });
+    ok('tranche 2 cannot open before tranche 1 settles', locked.status === 409 && locked.json?.code === 'TRANCHE_LOCKED');
+    const first = (await req('/api/intents', { method: 'POST', cookie: borrower.cookie, body: { invoiceId: facility.tranches[0].invoiceId } })).json;
+    const pid = 'sbx_fac_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: borrower.cookie, body: { intentId: first.intent.id, paymentId: pid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: borrower.cookie, body: { intentId: first.intent.id, paymentId: pid } });
+    const second = await req('/api/intents', { method: 'POST', cookie: borrower.cookie, body: { invoiceId: facility.tranches[1].invoiceId } });
+    ok('settling tranche 1 unlocks tranche 2', second.status === 201);
+
+    // Closed pilot on a spawned server: buy-plan refuses non-enrolled sellers.
+    const pilotDir = mkdtempSync(join(tmpdir(), 'cg-pilot-'));
+    const pilotPort = safePort(3210);
+    const pilotChild = startServer(pilotPort, { PI_DATA_DIR: pilotDir, PI_PILOT_MODE: '1' });
+    const pilotBase = `http://127.0.0.1:${pilotPort}`;
+    try {
+      ok('the pilot-mode store starts', await waitForServer(pilotBase), pilotChild.tail());
+      const pSeller = await signIn('pilot_seller', pilotBase);
+      const pBuyer = await signIn('pilot_buyer', pilotBase);
+      const pOwner = await signIn('pilot_owner', pilotBase);
+      await req('/api/merchant/claim', { method: 'POST', cookie: pOwner.cookie, base: pilotBase });
+      const pItem = await req('/api/store/items', {
+        method: 'POST',
+        cookie: pSeller.cookie,
+        base: pilotBase,
+        body: { title: 'Pilot course', amountPi: 12, kind: 'text', secret: 'PILOT-SECRET' },
+      });
+      const blockedPlan = await req(`/api/store/items/${pItem.json.item.id}/buy-plan`, {
+        method: 'POST',
+        cookie: pBuyer.cookie,
+        base: pilotBase,
+        body: { installments: 3 },
+      });
+      ok('pilot mode refuses plans from non-enrolled sellers', blockedPlan.status === 403 && blockedPlan.json?.code === 'PILOT_NOT_ENROLLED');
+      const applied = await req('/api/partners/apply', {
+        method: 'POST',
+        cookie: pSeller.cookie,
+        base: pilotBase,
+        body: { company: 'Pilot Seller Co', type: 'merchant', message: 'We want to pilot installment sales.' },
+      });
+      const activated = await req(`/api/partners/${applied.json.application.id}/status`, {
+        method: 'POST',
+        cookie: pOwner.cookie,
+        base: pilotBase,
+        body: { status: 'active' },
+      });
+      ok('the owner activates a partner application', activated.status === 200 && activated.json?.application?.status === 'active');
+      const allowedPlan = await req(`/api/store/items/${pItem.json.item.id}/buy-plan`, {
+        method: 'POST',
+        cookie: pBuyer.cookie,
+        base: pilotBase,
+        body: { installments: 3 },
+      });
+      ok('enrolled sellers can offer installment plans in pilot mode', allowedPlan.status === 201);
+      const metrics = await req('/api/pilot/metrics', { cookie: pOwner.cookie, base: pilotBase });
+      ok('pilot metrics report mode, plans and reserve allocation', metrics.status === 200 && metrics.json?.pilotMode === true && metrics.json?.reserve?.percent === 10);
+    } finally {
+      await stopServer(pilotChild);
+      rmSync(pilotDir, { recursive: true, force: true });
+    }
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section

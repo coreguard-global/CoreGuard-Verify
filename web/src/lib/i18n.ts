@@ -628,6 +628,25 @@ export const AR: Record<string, string> = {
   'Long · 1 year': 'طويل · سنة',
   'Long · 2 years': 'طويل · سنتين',
   'Long · 3 years': 'طويل · 3 سنين',
+
+  /* Phase 2-3 leaves. */
+  'Reserve allocation': 'تخصيص الاحتياطي',
+  'Eligibility preview': 'معاينة الأهلية',
+  'indicative · not an approval': 'إرشادي · ليس موافقة',
+  'Check indicative limit': 'افحص الحد الإرشادي',
+  'Within indicative limit': 'داخل الحد الإرشادي',
+  'Not eligible yet': 'غير مؤهل بعد',
+  'Pilot metrics': 'مقاييس التجريبي',
+  'Facility — study, vehicle, or a bigger purchase': 'تسهيل — دراسة أو سيارة أو شراء أكبر',
+  'Open facility': 'افتح التسهيل',
+  'Pay tranche': 'ادفع الشريحة',
+  'tranches': 'شرائح',
+  'Purchase from a merchant': 'شراء من تاجر',
+  'Your legal name (optional, for the acknowledgment)': 'اسمك القانوني (اختياري، للإقرار)',
+  'Security agreed (optional)': 'الضمان المتفق عليه (اختياري)',
+  'Close': 'إغلاق',
+  '% of settled fees =': '% من الرسوم المسوّاة =',
+  '— informational; real reserves are partner-held.': '— معلوماتي؛ الاحتياطيات الحقيقية لدى الشريك.',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

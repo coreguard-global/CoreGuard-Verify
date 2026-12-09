@@ -969,6 +969,24 @@ async function completePayment({ intent, invoice, paymentId, session }) {
       }
       if (circleTouched) save();
     }
+    // Facility tranches: settlement unlocks the next tranche's invoice.
+    if (invoice.kind === 'facility-tranche') {
+      const facility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
+      const tranche = facility?.tranches?.find((t) => t.invoiceId === invoice.id);
+      if (facility && tranche && tranche.status !== 'paid') {
+        tranche.status = 'paid';
+        tranche.paidAt = paidAt;
+        tranche.receiptId = receipt.receiptId;
+        if (facility.tranches.every((t) => t.status === 'paid')) {
+          facility.status = 'complete';
+          facility.completedAt = paidAt;
+          event('facility.completed', { facilityId: facility.id, receiptId: receipt.receiptId, actor: intent.username });
+        } else {
+          event('facility.tranche_paid', { facilityId: facility.id, seq: tranche.seq, receiptId: receipt.receiptId, actor: intent.username });
+        }
+        save();
+      }
+    }
     // Platform service fees accrue on settlement (never on charity — donations stay fee-free).
     if (invoice.kind === 'storefront') {
       const item = (db().storeItems || []).find((i) => i.invoiceId === invoice.id);
@@ -1958,6 +1976,8 @@ route('GET', '/api/platform/revenue', async (req, res, ctx) => {
   json(res, 200, {
     feePercent: PLATFORM_FEE_PERCENT(),
     sanadIssueFeePi: SANAD_ISSUE_FEE_PI(),
+    reservePercent: Number.isFinite(Number(process.env.PI_PLATFORM_RESERVE_PERCENT ?? 10)) ? Number(process.env.PI_PLATFORM_RESERVE_PERCENT ?? 10) : 10,
+    reservePi: Math.round(settledPi * (Number(process.env.PI_PLATFORM_RESERVE_PERCENT ?? 10) / 100) * 100) / 100,
     accruedPi: Math.round(accruedPi * 100) / 100,
     settledPi: Math.round(settledPi * 100) / 100,
     byKind,
@@ -2164,6 +2184,9 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
   const item = (db().storeItems || []).find((i) => i.id === ctx.params.id && i.active !== false);
   if (!item) return json(res, 404, { error: 'item not found' });
   if (item.uid === ctx.session.uid) return json(res, 400, { error: 'you cannot buy your own item in installments' });
+  if (!pilotGateForSeller(item.username)) {
+    return json(res, 403, { error: 'installment plans are in closed pilot — this seller is not enrolled yet', code: 'PILOT_NOT_ENROLLED' });
+  }
   const rawCount = Number((ctx.body || {}).installments ?? 0);
   const count = Number.isFinite(rawCount) ? Math.round(rawCount) : 0;
   if (count < 2 || count > 12) return json(res, 400, { error: 'installments must be between 2 and 12' });
@@ -2249,6 +2272,197 @@ route('POST', '/api/partners/apply', async (req, res, ctx) => {
   save();
   event('partner.applied', { applicationId: application.id, type, actor: ctx.session.username });
   json(res, 201, { application: { id: application.id, status: application.status } });
+});
+
+/* ---------------------------------------------- financing readiness (Phases 2-3)
+   Closed pilot + licensed-partner readiness. Nothing here disburses funds:
+   eligibility is indicative (from settled-receipt evidence only), facilities
+   are documented tranche schedules whose settlement CoreGuard records, and
+   platform-funded credit remains gated on a licensed partner with capital
+   and reserves (see docs/FINANCING-RISK.md and docs/FINANCING-LAUNCH-GATES.md). */
+
+const FACILITY_PURPOSES = ['loan', 'study', 'vehicle', 'purchase'];
+
+function facilityTermsFor(profile, purpose, amountPi) {
+  const levelCap = profile.level === 'trusted' ? 10000 : profile.level === 'settled' ? 2000 : 300;
+  const indicativeLimitPi = Math.min(levelCap, profile.limits.exposurePi);
+  const highValue = purpose === 'study' || purpose === 'vehicle';
+  const frozen = profile.sanads.overdueNow > 0;
+  const reasons = [];
+  if (frozen) reasons.push('an accepted promise is currently overdue — new facilities freeze until it settles');
+  if (amountPi > indicativeLimitPi) reasons.push(`amount exceeds the indicative limit for the ${profile.level} level (${indicativeLimitPi} Pi)`);
+  return {
+    eligible: reasons.length === 0,
+    reasons,
+    indicativeLimitPi,
+    level: profile.level,
+    frozen,
+    collateralPi: amountPi > 100 || highValue ? Math.round(amountPi * 0.2 * 100) / 100 : 0,
+    guarantorRequired: amountPi > 500 || highValue,
+    disclosures: [
+      'Indicative only — not a credit approval and no funds are disbursed by CoreGuard.',
+      'Any financing is provided by a licensed partner, never by this platform directly.',
+      'All amounts are denominated in Pi; no fiat value is promised.',
+    ],
+  };
+}
+
+function facilityView(f) {
+  return {
+    ...f,
+    paidCount: (f.tranches || []).filter((t) => t.status === 'paid').length,
+    trancheCount: (f.tranches || []).length,
+  };
+}
+
+route('POST', '/api/finance/eligibility', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const purpose = FACILITY_PURPOSES.includes(String(body.purpose || 'loan')) ? String(body.purpose || 'loan') : 'loan';
+  const amountPi = Number(body.amountPi);
+  if (!Number.isFinite(amountPi) || amountPi <= 0) return json(res, 400, { error: 'a positive amountPi is required' });
+  const profile = computeProfile(ctx.session.username);
+  json(res, 200, { purpose, amountPi, ...facilityTermsFor(profile, purpose, amountPi) });
+});
+
+route('POST', '/api/finance/facilities', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const purpose = FACILITY_PURPOSES.includes(String(body.purpose || 'loan')) ? String(body.purpose || 'loan') : 'loan';
+  const amountPi = Number(body.amountPi);
+  if (!Number.isFinite(amountPi) || amountPi <= 0 || amountPi > 10000) {
+    return json(res, 400, { error: 'a positive amountPi (<= 10000) is required' });
+  }
+  const rawCount = Number(body.tranches ?? 3);
+  const trancheCount = Number.isFinite(rawCount) ? Math.min(12, Math.max(2, Math.round(rawCount))) : 3;
+  const rawInterval = Number(body.intervalDays ?? 30);
+  const intervalDays = [7, 30].includes(rawInterval) ? rawInterval : 30;
+  const profile = computeProfile(ctx.session.username);
+  const terms = facilityTermsFor(profile, purpose, amountPi);
+  if (!terms.eligible) {
+    return json(res, 403, { error: 'not eligible for a facility at this time', code: 'NOT_ELIGIBLE', eligibility: terms });
+  }
+  const tenant = defaultTenant();
+  const parts = splitAmount(Math.round(amountPi * 100) / 100, trancheCount);
+  const facilityId = newId('facility');
+  const tranches = parts.map((part, i) => {
+    const invoice = {
+      id: newId('inv'),
+      label: `${purpose} facility tranche ${i + 1}/${trancheCount} — ${ctx.session.username}`,
+      memo: `Facility ${facilityId} tranche ${i + 1}`.slice(0, 120),
+      amountPi: part,
+      kind: 'facility-tranche',
+      active: true,
+      tenantId: tenant.id,
+      createdBy: ctx.session.uid,
+      facilityId,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(invoice);
+    return {
+      seq: i + 1,
+      amountPi: part,
+      dueDate: new Date(Date.now() + (i + 1) * intervalDays * 86400000).toISOString(),
+      invoiceId: invoice.id,
+      status: 'pending',
+      paidAt: null,
+      receiptId: null,
+    };
+  });
+  const facility = {
+    id: facilityId,
+    borrowerUid: ctx.session.uid,
+    borrowerUsername: ctx.session.username,
+    purpose,
+    totalPi: Math.round(amountPi * 100) / 100,
+    tranches,
+    status: 'active',
+    collateralPi: terms.collateralPi,
+    guarantorRequired: terms.guarantorRequired,
+    createdAt: new Date().toISOString(),
+    completedAt: null,
+  };
+  db().facilities.unshift(facility);
+  save();
+  event('facility.created', { facilityId, purpose, totalPi: facility.totalPi, actor: ctx.session.username });
+  json(res, 201, { facility: facilityView(facility), firstPayPath: `/app.html?invoice=${tranches[0].invoiceId}` });
+});
+
+route('GET', '/api/finance/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const facilities = (db().facilities || []).filter((f) => f.borrowerUid === ctx.session.uid).map(facilityView);
+  json(res, 200, { facilities });
+});
+
+route('GET', '/api/partners/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const applications = (db().partnerApplications || []).filter((a) => a.uid === ctx.session.uid);
+  json(res, 200, { applications });
+});
+
+route('POST', '/api/partners/:id/status', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!tenantOwner(ctx.session, defaultTenant())) {
+    return json(res, 403, { error: 'only the store owner manages partner applications', code: 'PLATFORM_REVENUE_FORBIDDEN' });
+  }
+  const application = (db().partnerApplications || []).find((a) => a.id === ctx.params.id);
+  if (!application) return json(res, 404, { error: 'application not found' });
+  const status = String((ctx.body || {}).status || '');
+  if (!['invited', 'active', 'rejected', 'suspended'].includes(status)) {
+    return json(res, 400, { error: 'status must be invited, active, rejected or suspended' });
+  }
+  application.status = status;
+  application.statusUpdatedAt = new Date().toISOString();
+  save();
+  event('partner.status_changed', { applicationId: application.id, status, actor: ctx.session.username });
+  json(res, 200, { application });
+});
+
+/** Closed-pilot gate for merchant installment plans (PI_PILOT_MODE=1). */
+function pilotGateForSeller(username) {
+  if (String(process.env.PI_PILOT_MODE || '') !== '1') return true;
+  return (db().partnerApplications || []).some(
+    (a) => sameUsername(a.username, username) && a.status === 'active',
+  );
+}
+
+route('GET', '/api/pilot/metrics', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!tenantOwner(ctx.session, defaultTenant())) {
+    return json(res, 403, { error: 'pilot metrics are visible to the store owner only', code: 'PLATFORM_REVENUE_FORBIDDEN' });
+  }
+  const sanads = db().sanads || [];
+  const accepted = sanads.filter((s) => s.borrowerUid);
+  const views = accepted.map(sanadView);
+  const overdue = views.filter((s) => s.computedStatus === 'overdue').length;
+  const repaid = views.filter((s) => s.status === 'repaid').length;
+  const onTime = views.filter((s) => s.onTime).length;
+  const plans = db().plans || [];
+  const facilities = db().facilities || [];
+  const reservePercent = Number(process.env.PI_PLATFORM_RESERVE_PERCENT ?? 10);
+  const settledFeePi = (db().platformFees || []).filter((f) => f.status === 'settled').reduce((sum, f) => sum + f.feePi, 0);
+  json(res, 200, {
+    pilotMode: String(process.env.PI_PILOT_MODE || '') === '1',
+    sanads: {
+      accepted: accepted.length,
+      repaid,
+      repaidOnTime: onTime,
+      overdueNow: overdue,
+      overdueRate: accepted.length ? Math.round((overdue / accepted.length) * 10000) / 10000 : 0,
+    },
+    plans: { active: plans.filter((p) => p.status === 'active').length, complete: plans.filter((p) => p.status === 'complete').length },
+    facilities: {
+      active: facilities.filter((f) => f.status === 'active').length,
+      complete: facilities.filter((f) => f.status === 'complete').length,
+    },
+    reserve: {
+      percent: Number.isFinite(reservePercent) ? reservePercent : 10,
+      settledFeesPi: Math.round(settledFeePi * 100) / 100,
+      reservePi: Math.round(settledFeePi * ((Number.isFinite(reservePercent) ? reservePercent : 10) / 100) * 100) / 100,
+      note: 'Informational allocation of settled service fees; any real reserve is held by the licensed financing partner, not this platform.',
+    },
+    partnerApplications: (db().partnerApplications || []).length,
+  });
 });
 
 /* ------------------------------------------------------------ sanad promises
@@ -3020,6 +3234,22 @@ route('POST', '/api/intents', async (req, res, ctx) => {
     (i) => i.id === (ctx.body || {}).invoiceId && (!tenant || i.tenantId === tenant.id)
   );
   if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
+  // Graduated facilities: a tranche invoice opens only after the previous
+  // tranche settled. This is the Receipt-Backed Security tranche lock.
+  if (invoice.kind === 'facility-tranche') {
+    const facility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
+    const tranche = facility?.tranches?.find((t) => t.invoiceId === invoice.id);
+    if (facility && tranche && tranche.seq > 1) {
+      const previous = facility.tranches.find((t) => t.seq === tranche.seq - 1);
+      if (previous && previous.status !== 'paid') {
+        return json(res, 409, {
+          error: `tranche ${previous.seq} must settle before tranche ${tranche.seq} opens`,
+          code: 'TRANCHE_LOCKED',
+          facilityId: facility.id,
+        });
+      }
+    }
+  }
   const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
   json(res, 201, { intent });
 });

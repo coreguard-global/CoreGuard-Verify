@@ -148,6 +148,69 @@ export const OPENAPI_SPEC = {
         responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Store owner only'), 409: err('Nothing accrued') },
       },
     },
+    '/api/finance/eligibility': {
+      post: {
+        summary: 'Indicative facility eligibility from settled-receipt evidence (not an approval)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['amountPi'],
+          properties: { purpose: { type: 'string', enum: ['loan', 'study', 'vehicle', 'purchase'] }, amountPi: { type: 'number' } },
+        }),
+        responses: { 200: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
+    '/api/finance/facilities': {
+      post: {
+        summary: 'Open a documented tranche facility (tranches unlock by settlement; no funds disbursed by CoreGuard)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['amountPi'],
+          properties: {
+            purpose: { type: 'string', enum: ['loan', 'study', 'vehicle', 'purchase'] },
+            amountPi: { type: 'number' },
+            tranches: { type: 'integer', minimum: 2, maximum: 12 },
+            intervalDays: { type: 'integer', enum: [7, 30] },
+          },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Not eligible') },
+      },
+    },
+    '/api/finance/mine': {
+      get: {
+        summary: 'Your documented facilities and tranche progress',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/partners/mine': {
+      get: {
+        summary: 'Your own partner applications and their status',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/partners/{id}/status': {
+      post: {
+        summary: 'Store owner moves a partner application (invited/active/rejected/suspended)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Application id')],
+        requestBody: body({
+          type: 'object',
+          required: ['status'],
+          properties: { status: { type: 'string', enum: ['invited', 'active', 'rejected', 'suspended'] } },
+        }),
+        responses: { 200: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Store owner only'), 404: err('Not found') },
+      },
+    },
+    '/api/pilot/metrics': {
+      get: {
+        summary: 'Closed-pilot metrics: overdue rate, plans, facilities, reserve allocation (owner only)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Store owner only') },
+      },
+    },
     '/api/sanads': {
       post: {
         summary: 'Create a documented promise (sanad) for a named Pioneer borrower',

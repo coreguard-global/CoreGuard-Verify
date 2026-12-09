@@ -149,6 +149,7 @@ export function normalizeState(input) {
   if (!Array.isArray(input.partnerApplications)) input.partnerApplications = [];
   if (!Array.isArray(input.circles)) input.circles = [];
   if (!Array.isArray(input.platformFees)) input.platformFees = [];
+  if (!Array.isArray(input.facilities)) input.facilities = [];
   for (const payment of input.payments || []) {
     if (!payment.tenantId) payment.tenantId = tenantOfInvoice.get(payment.invoiceId) || fallback.id;
   }

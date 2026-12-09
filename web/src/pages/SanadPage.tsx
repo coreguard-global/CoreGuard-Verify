@@ -49,6 +49,16 @@ interface OwnProfile {
   usage: { activeAsLender: number; activeAsBorrower: number; exposurePi: number };
 }
 
+interface Facility {
+  id: string;
+  purpose: string;
+  totalPi: number;
+  status: string;
+  paidCount?: number;
+  trancheCount?: number;
+  tranches: Array<{ seq: number; amountPi: number; dueDate: string; invoiceId: string; status: string }>;
+}
+
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Waiting for the borrower to accept',
   open: 'Open — repayment pending',
@@ -82,6 +92,11 @@ export default function SanadPage() {
   const [guarantorUsername, setGuarantorUsername] = useState('');
   const [governingLaw, setGoverningLaw] = useState('');
   const [guarantorLegalName, setGuarantorLegalName] = useState('');
+  const [facPurpose, setFacPurpose] = useState('study');
+  const [facAmount, setFacAmount] = useState('');
+  const [facTranches, setFacTranches] = useState(4);
+  const [facInterval, setFacInterval] = useState(30);
+  const [facilities, setFacilities] = useState<Facility[] | null>(null);
   const [acceptLegalName, setAcceptLegalName] = useState('');
   const [ackText, setAckText] = useState<string | null>(null);
   const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
@@ -134,9 +149,38 @@ export default function SanadPage() {
     };
   }, [signIn]);
 
+  const loadFacilities = useCallback(async () => {
+    try {
+      const { facilities: rows } = await api<{ facilities: Facility[] }>('/api/finance/mine');
+      setFacilities(rows);
+    } catch {
+      setFacilities(null);
+    }
+  }, []);
+
   useEffect(() => {
     if (user) void loadMine();
   }, [user, loadMine]);
+
+  useEffect(() => {
+    if (user) void loadFacilities();
+  }, [user, loadFacilities]);
+
+  const createFacility = useCallback(async () => {
+    const amountPi = Number(facAmount);
+    if (!Number.isFinite(amountPi) || amountPi <= 0) return toast('Write the facility amount in Pi', 'error');
+    try {
+      const res = await api<{ firstPayPath: string }>('/api/finance/facilities', {
+        method: 'POST',
+        body: { purpose: facPurpose, amountPi, tranches: facTranches, intervalDays: facInterval },
+      });
+      toast('Facility opened — tranche 1 is payable now, later tranches unlock as you settle', 'ok');
+      await loadFacilities();
+      location.href = res.firstPayPath;
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not open the facility', 'error');
+    }
+  }, [facPurpose, facAmount, facTranches, facInterval, loadFacilities]);
 
   useEffect(() => {
     if (!user) return;
@@ -462,6 +506,89 @@ export default function SanadPage() {
                   {creating ? 'Creating…' : 'Create sanad'}
                 </button>
               </section>
+
+              {user && (
+                <section className="card">
+                  <div className="card-hd">
+                    <h3>Facility — study, vehicle, or a bigger purchase</h3>
+                    <span className="pill pill-orange">pilot</span>
+                  </div>
+                  <p className="small muted">
+                    A documented facility released in tranches: each tranche unlocks only after the previous one
+                    settled. Indicative and partner-gated — CoreGuard disburses nothing; eligibility comes from
+                    your settled-receipt history.
+                  </p>
+                  <div className="grid grid-2 mt-14">
+                    <div className="field">
+                      <label htmlFor="fac-purpose">Purpose</label>
+                      <select id="fac-purpose" value={facPurpose} onChange={(e) => setFacPurpose(e.target.value)}>
+                        <option value="study">Study fees</option>
+                        <option value="vehicle">Vehicle</option>
+                        <option value="purchase">Purchase</option>
+                        <option value="loan">Personal loan</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="fac-amount">Total amount (Pi)</label>
+                      <input id="fac-amount" type="number" min="0.01" step="0.01" placeholder="300" value={facAmount} onChange={(e) => setFacAmount(e.target.value)} />
+                    </div>
+                  </div>
+                  <div className="grid grid-2 mt-14">
+                    <div className="field">
+                      <label htmlFor="fac-tranches">Tranches</label>
+                      <select id="fac-tranches" value={facTranches} onChange={(e) => setFacTranches(Number(e.target.value))}>
+                        {[2, 3, 4, 6, 12].map((n) => (
+                          <option key={n} value={n}>
+                            {n} tranches
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="fac-interval">Tranche interval</label>
+                      <select id="fac-interval" value={facInterval} onChange={(e) => setFacInterval(Number(e.target.value))}>
+                        <option value={7}>Weekly</option>
+                        <option value={30}>Monthly</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button className="btn btn-primary mt-14" onClick={() => void createFacility()}>
+                    Open facility
+                  </button>
+                  {facilities && facilities.length > 0 && (
+                    <div className="stack-sm mt-14">
+                      {facilities.map((f) => (
+                        <div key={f.id} className="card card-tight">
+                          <div className="flex-between flex-wrap" style={{ gap: 8 }}>
+                            <strong>
+                              {f.purpose} · {fmtPi(f.totalPi)}
+                            </strong>
+                            <span className={`pill ${f.status === 'complete' ? 'pill-allow' : 'pill-orange'}`}>
+                              {f.paidCount ?? 0}/{f.trancheCount ?? f.tranches.length} tranches
+                            </span>
+                          </div>
+                          <div className="stack-sm tiny mt-8">
+                            {f.tranches.map((t) => (
+                              <div key={t.seq} className="flex-between flex-wrap" style={{ gap: 8 }}>
+                                <span>
+                                  Tranche {t.seq} · {fmtPi(t.amountPi)} · due {new Date(t.dueDate).toLocaleDateString()}
+                                </span>
+                                {t.status === 'paid' ? (
+                                  <span className="pill pill-allow">paid</span>
+                                ) : (
+                                  <a className="btn btn-ghost btn-sm" href={`/app.html?invoice=${encodeURIComponent(t.invoiceId)}`}>
+                                    Pay tranche {t.seq}
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {user && (
                 <section className="card">

@@ -27,6 +27,8 @@ interface Summary {
 interface PlatformRevenue {
   feePercent: number;
   sanadIssueFeePi: number;
+  reservePercent?: number;
+  reservePi?: number;
   accruedPi: number;
   settledPi: number;
   byKind: Record<string, { accruedPi: number; settledPi: number; count: number }>;
@@ -555,6 +557,11 @@ export default function MerchantPage() {
                     {fmtPi(revenue.sanadIssueFeePi)} per accepted promise. Charity donations are always fee-free.
                     Accruals become cash only when the debtor pays the settlement invoice.
                   </p>
+                  {typeof revenue.reservePi === 'number' && (
+                    <p className="tiny dim mt-8">
+                      Reserve allocation {revenue.reservePercent}% of settled fees = {fmtPi(revenue.reservePi)} — informational; real reserves are partner-held.
+                    </p>
+                  )}
                   <div className="grid grid-2 mt-14">
                     <div className="kpi">
                       <span className="label">Accrued (unsettled)</span>
