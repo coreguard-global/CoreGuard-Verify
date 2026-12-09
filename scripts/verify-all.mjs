@@ -1010,6 +1010,18 @@ const main = async () => {
       'OAuth redirect handling verifies state and scrubs the fragment token',
       sessionTs.includes('handleOAuthRedirect') && sessionTs.includes('OAUTH_STATE_MISMATCH') && sessionTs.includes('replaceState') && payTsx.includes('startOAuthSignIn'),
     );
+    {
+      const shells = ['index', 'app', 'merchant', 'attack', 'verify', 'demo', 'developers', 'docs', 'privacy', 'terms', 'brand', 'store', 'sanad', 'charity', 'circle', 'profile', 'partner'];
+      ok(
+        'every shell carries the blank-page watchdog and a no-JS fallback inside the root',
+        shells.every((p) => {
+          const h = readFileSync(join(ROOT, `public/${p === 'index' ? 'index' : p}.html`), 'utf8');
+          return h.includes('cg_watchdog_reload') && h.includes('id="root"><div');
+        }),
+      );
+      const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+      ok('vercel serves html shells no-cache and hashed bundles immutable', JSON.stringify(vercel.headers || []).includes('no-cache') && JSON.stringify(vercel.headers || []).includes('immutable'));
+    }
 
     const adsUser = await signIn('sdk_ads_user');
     const adVerify = await req('/api/ads/verify', { method: 'POST', cookie: adsUser.cookie, body: { adId: 'ad_test_42' } });
