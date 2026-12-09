@@ -565,6 +565,43 @@ const main = async () => {
     ok('profile exposes documentary commitments (not a wallet)', typeof orgProfile.json?.commitments?.asLenderOpenPi === 'number');
   }
 
+  section('Finance math + agreement legal names');
+  {
+    const finance = await import('../web/src/lib/finance.ts');
+    const parts = finance.splitAmount(10, 3);
+    ok('installment split sums exactly with the remainder last', parts.reduce((a, b) => a + b, 0) === 10 && parts.length === 3, JSON.stringify(parts));
+    const schedule = finance.buildSchedule(12, 3, 7, '2026-12-20T00:00:00.000Z');
+    ok('daily/weekly schedules space dues by the interval', schedule.length === 3 && schedule[1].dueDate.startsWith('2026-12-27') && schedule[2].amountPi >= schedule[0].amountPi);
+    ok('late fee is zero inside the grace window', finance.lateFeePi(100, 10, 5, 30) === 0);
+    ok('late fee is percent of the unpaid remainder after the window', finance.lateFeePi(100, 10, 31, 30) === 10 && finance.lateFeePi(0, 10, 99, 30) === 0);
+    ok('long presets reach three years', finance.PLAN_PRESETS.some((p) => p.days === 1095));
+
+    const lender = await signIn('legal_lender');
+    const borrower = await signIn('legal_borrower');
+    const created = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: {
+        borrowerUsername: borrower.user.username,
+        amountPi: 5,
+        dueDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+        lenderLegalName: 'Lender Legal',
+        securityNote: 'guarantor: @family_friend',
+      },
+    });
+    const accepted = await req(`/api/sanads/${created.json.sanad.id}/accept`, {
+      method: 'POST',
+      cookie: borrower.cookie,
+      body: { legalName: 'Borrower Legal' },
+    });
+    ok('acceptance records the borrower typed legal name', accepted.status === 200 && accepted.json?.sanad?.borrowerLegalName === 'Borrower Legal');
+    const ack = await req(`/api/sanads/${created.json.sanad.id}/acknowledgment`, { cookie: borrower.cookie });
+    ok(
+      'the acknowledgment carries both legal names and the security term',
+      ack.json?.text?.includes('Lender Legal') && ack.json?.text?.includes('Borrower Legal') && ack.json?.text?.includes('guarantor: @family_friend'),
+    );
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section

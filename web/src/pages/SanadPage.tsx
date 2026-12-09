@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
 import { api, fmtPi, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
+import { buildSchedule } from '../lib/finance';
 import type { SessionUser } from '../lib/types';
 
 interface SanadInstallment {
@@ -69,6 +70,9 @@ export default function SanadPage() {
   const [intervalDays, setIntervalDays] = useState(30);
   const [lateFeePercent, setLateFeePercent] = useState(0);
   const [lateFeeAfterDays, setLateFeeAfterDays] = useState(30);
+  const [lenderLegalName, setLenderLegalName] = useState('');
+  const [securityNote, setSecurityNote] = useState('');
+  const [acceptLegalName, setAcceptLegalName] = useState('');
   const [ackText, setAckText] = useState<string | null>(null);
   const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
   const [creating, setCreating] = useState(false);
@@ -159,6 +163,8 @@ export default function SanadPage() {
           intervalDays,
           lateFeePercent,
           lateFeeAfterDays,
+          lenderLegalName: lenderLegalName.trim() || undefined,
+          securityNote: securityNote.trim() || undefined,
         },
       });
       toast('Sanad created — share it and wait for their acceptance', 'ok');
@@ -176,9 +182,9 @@ export default function SanadPage() {
   }, [user, borrower, amount, dueDate, note, loadMine]);
 
   const act = useCallback(
-    async (path: string, okMsg: string) => {
+    async (path: string, okMsg: string, body?: Record<string, unknown>) => {
       try {
-        await api(path, { method: 'POST' });
+        await api(path, { method: 'POST', body });
         toast(okMsg, 'ok');
         await loadMine();
       } catch (err) {
@@ -352,6 +358,44 @@ export default function SanadPage() {
                     </select>
                   </div>
                 </div>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
+                    <label htmlFor="sanad-legal-name">Your legal name (optional, for the acknowledgment)</label>
+                    <input
+                      id="sanad-legal-name"
+                      type="text"
+                      maxLength={120}
+                      placeholder="As on your ID"
+                      value={lenderLegalName}
+                      onChange={(e) => setLenderLegalName(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-security">Security agreed (optional)</label>
+                    <input
+                      id="sanad-security"
+                      type="text"
+                      maxLength={300}
+                      placeholder="e.g. guarantor @friend, or 20% deposit held by seller"
+                      value={securityNote}
+                      onChange={(e) => setSecurityNote(e.target.value)}
+                    />
+                  </div>
+                </div>
+                {Number(amount) > 0 && dueDate && installmentCount > 1 && (
+                  <div className="card card-tight mt-14">
+                    <p className="tiny dim mono">SCHEDULE PREVIEW — server confirms exact terms on creation</p>
+                    {buildSchedule(Number(amount), installmentCount, intervalDays, new Date(dueDate).toISOString()).map((i) => (
+                      <p className="tiny dim mt-8" key={i.seq}>
+                        #{i.seq} · {fmtPi(i.amountPi)} · {new Date(i.dueDate).toLocaleDateString()}
+                      </p>
+                    ))}
+                    <p className="tiny dim mt-8">
+                      Total cost stays {fmtPi(Number(amount))} inside the grace window
+                      {lateFeePercent > 0 ? `; documented late charge ${lateFeePercent}% of unpaid after ${lateFeeAfterDays} grace days` : ''}.
+                    </p>
+                  </div>
+                )}
                 <p className="tiny dim mt-8">
                   The lending itself happens between you — the sanad documents it. Each installment settles
                   through the checkout page; the last settled receipt closes the sanad.
@@ -444,9 +488,27 @@ export default function SanadPage() {
                             })}
                             <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
                               {iAmBorrower && s.status === 'pending' && (
-                                <button className="btn btn-primary btn-sm" onClick={() => void act(`/api/sanads/${s.id}/accept`, 'Sanad accepted — it is now open')}>
-                                  Accept sanad
-                                </button>
+                                <>
+                                  <input
+                                    type="text"
+                                    aria-label="Your legal name for the acknowledgment"
+                                    placeholder="Your legal name (for the acknowledgment)"
+                                    maxLength={120}
+                                    style={{ maxWidth: 220 }}
+                                    value={acceptLegalName}
+                                    onChange={(e) => setAcceptLegalName(e.target.value)}
+                                  />
+                                  <button
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() =>
+                                      void act(`/api/sanads/${s.id}/accept`, 'Sanad accepted — it is now open', {
+                                        legalName: acceptLegalName.trim() || undefined,
+                                      })
+                                    }
+                                  >
+                                    Accept sanad
+                                  </button>
+                                </>
                               )}
                               {iAmBorrower && s.status === 'open' && !s.installments?.length && s.repayInvoiceId && (
                                 <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.repayInvoiceId)}`}>

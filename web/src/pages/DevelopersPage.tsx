@@ -346,6 +346,50 @@ app.post('/api/payments/complete', async (req, res) => {
                   Real value is sustainable daily use, not price. Pioneers pay, borrow on sanads, save in circles
                   and donate — all in Pi, all receipt-proven. Your customers, our record.
                 </p>
+                <div className="table-wrap mt-14">
+                  <table className="matrix table-api">
+                    <thead>
+                      <tr>
+                        <th>Plan</th>
+                        <th>Length</th>
+                        <th>Cost shape</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Daily</td>
+                        <td className="mono">7 / 14 / 30 days</td>
+                        <td>Small fixed service fee, shown before signing</td>
+                      </tr>
+                      <tr>
+                        <td>Short</td>
+                        <td className="mono">7 days – 2 months</td>
+                        <td>0% inside the window, or a fixed fee — disclosed upfront</td>
+                      </tr>
+                      <tr>
+                        <td>Medium</td>
+                        <td className="mono">3 / 6 months</td>
+                        <td>Fixed service fee, total cost shown before signing</td>
+                      </tr>
+                      <tr>
+                        <td>Long</td>
+                        <td className="mono">1 / 2 / 3 years</td>
+                        <td>Higher fee and more security (collateral / guarantor / reserve)</td>
+                      </tr>
+                      <tr>
+                        <td>Group savings</td>
+                        <td className="mono">6 / 12 / 24 / 36 months</td>
+                        <td>Fixed contribution, payout order fixed in the record</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p className="tiny dim mt-14">
+                  Two models, never mixed: merchant-funded plans (the merchant carries the credit risk; CoreGuard
+                  documents, schedules and records) start here. Platform-funded credit only ever runs through a
+                  licensed partner with capital and reserves. No default is ever promised to be zero — security
+                  means collateral, limits, reminders and enforceable records, stated plainly.
+                </p>
                 <p className="small muted">
                   Merchants inside and outside Pi, licensed finance partners, charities and creators: document
                   installment sales with Sanad receipts while the financing itself stays with licensed partners.
