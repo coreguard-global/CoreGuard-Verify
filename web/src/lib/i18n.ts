@@ -432,6 +432,8 @@ export const AR: Record<string, string> = {
   'an attack': 'هجومًا',
   'validation key': 'مفتاح التحقق',
   'pinet url': 'رابط pinet',
+  'Before paying: unlock your Pi wallet with biometrics if you can, then pay right away — the signing screen that follows belongs to Pi itself, its approval window expires within minutes, and a 24-word passphrase asked for there never reaches this app.':
+    'قبل الدفع: افتح محفظة Pi بالبصمة إن أمكن ثم ادفع فورًا — شاشة التوقيع التالية تخص Pi نفسه، ونافذة موافقته تنتهي بعد دقائق، وعبارة الـ24 كلمة التي يطلبها هناك لا تصل إلينا أبدًا.',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

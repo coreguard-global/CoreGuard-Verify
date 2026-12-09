@@ -247,8 +247,25 @@ export default function PayPage() {
               if (paymentId) void cancelPayment(paymentId);
             },
             onError: (error: unknown) => {
-              markStep('intent', 'fail', error instanceof Error ? error.message : String(error));
-              setFlowState('error');
+              const message = error instanceof Error ? error.message : String(error);
+              if (/expir/i.test(message)) {
+                // Pi's approval window closed before signing finished (often
+                // while the Pioneer was typing the passphrase manually).
+                // Nothing was charged: clear the dead intent so the next
+                // tap on Pay starts a fresh payment instead of colliding
+                // with the expired one.
+                markStep('intent', 'warn', 'payment window expired — start again');
+                setFlowState('expired');
+                intentRef.current = null;
+                paymentIdRef.current = null;
+                toast(
+                  'انتهت نافذة موافقة Pi قبل اكتمال التوقيع. اضغط Pay again لإنشاء دفعة جديدة — لن يُخصم شيء مرتين.',
+                  'error',
+                );
+              } else {
+                markStep('intent', 'fail', message);
+                setFlowState('error');
+              }
             },
           },
         );
@@ -323,11 +340,13 @@ export default function PayPage() {
       try {
         const me = await api<{ user: SessionUser | null }>('/api/me');
         if (!alive) return;
-        if (me.user) {
-          applyUser(me.user);
-        } else if (piBridgeLikely()) {
-          // Opened inside Pi Browser / Pi Sandbox: real Pi authentication
-          // starts immediately; the verified username is then displayed.
+        if (me.user) applyUser(me.user);
+        if (piBridgeLikely()) {
+          // Opened inside Pi Browser / Pi Sandbox: authenticate on every
+          // boot, even with a valid cookie session. This registers the
+          // onIncompletePaymentFound handler with the SDK (without it a
+          // stale interrupted payment can silently block the next wallet
+          // opening) and starts real Pi authentication immediately.
           await signIn();
         }
       } catch {
@@ -449,6 +468,13 @@ export default function PayPage() {
                     </button>
                   </div>
                   <p className="tiny dim mt-8">The amount is never sent from this page. It is read from the invoice id on the server.</p>
+                  {cfg?.mode === 'live' && (
+                    <p className="tiny dim mt-8">
+                      Before paying: unlock your Pi wallet with biometrics if you can, then pay right away — the
+                      signing screen that follows belongs to Pi itself, its approval window expires within
+                      minutes, and a 24-word passphrase asked for there never reaches this app.
+                    </p>
+                  )}
                 </section>
               )}
 
