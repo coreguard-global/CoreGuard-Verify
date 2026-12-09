@@ -97,6 +97,86 @@ async function confirmSession(fallbackUser: SessionUser, live: boolean): Promise
   return fallbackUser;
 }
 
+const OAUTH_STATE_KEY = 'cg_oauth_state';
+export const OAUTH_REDIRECT_PATH = '/app.html';
+
+/**
+ * Start Pi OAuth sign-in (Pi.signIn implicit flow). Works in ordinary
+ * browsers too — it navigates to accounts.pinet.com and returns to
+ * OAUTH_REDIRECT_PATH with the token in the URL fragment.
+ */
+export function startOAuthSignIn(clientId: string): void {
+  const cg = window.CGPi;
+  if (!cg?.sdkLoaded?.()) throw new Error('Pi SDK is not loaded on this page');
+  const state = globalThis.crypto?.randomUUID?.() || Math.random().toString(16).slice(2);
+  try {
+    sessionStorage.setItem(OAUTH_STATE_KEY, state);
+  } catch {
+    /* private mode — state check will fail closed below */
+  }
+  cg.initForMode?.(undefined);
+  cg.signInOAuth({
+    clientId,
+    redirectUri: `${location.origin}${OAUTH_REDIRECT_PATH}`,
+    scopes: ['username', 'wallet_address'],
+    state,
+  });
+}
+
+/**
+ * Handle the OAuth redirect back: verify the CSRF state, exchange the
+ * fragment token for a server-verified session, then scrub the fragment
+ * so the token never lingers in history. Returns the user or null.
+ */
+export async function handleOAuthRedirect(): Promise<SessionUser | null> {
+  const hash = String(window.location.hash || '').slice(1);
+  if (!hash.includes('access_token') && !hash.includes('error=')) return null;
+  const params = new URLSearchParams(hash);
+  const expected = (() => {
+    try {
+      return sessionStorage.getItem(OAUTH_STATE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  try {
+    sessionStorage.removeItem(OAUTH_STATE_KEY);
+  } catch {
+    /* ignore */
+  }
+  const scrub = () => {
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      /* ignore */
+    }
+  };
+  if (params.get('state') !== expected) {
+    scrub();
+    const err = new Error('Pi sign-in state mismatch — refusing the returned token') as Error & { code?: string };
+    err.code = 'OAUTH_STATE_MISMATCH';
+    throw err;
+  }
+  const providerError = params.get('error');
+  if (providerError) {
+    scrub();
+    const err = new Error(`Pi sign-in was not completed (${providerError})`) as Error & { code?: string };
+    err.code = 'OAUTH_DENIED';
+    throw err;
+  }
+  const accessToken = params.get('access_token');
+  if (!accessToken) {
+    scrub();
+    return null;
+  }
+  const res = await api<{ user: SessionUser }>('/api/session', {
+    method: 'POST',
+    body: { accessToken },
+  });
+  scrub();
+  return res.user;
+}
+
 /** True when this page load arrived through Pi Browser / Pi Sandbox. */
 export function piBridgeLikely(): boolean {
   return Boolean(window.CGPi?.bridgeLikely?.());

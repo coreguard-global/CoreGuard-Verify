@@ -12,6 +12,7 @@ export interface SessionUser {
 export interface PublicConfig {
   name?: string;
   version?: string;
+  oauthClientId?: string | null;
   mode: string;
   network: string;
   wallet?: string;

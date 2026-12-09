@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
 import { ChecksTable, ReceiptBlock, Stamp } from '../components/bits';
 import { api, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
-import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
+import { handleOAuthRedirect, initPiForMode, loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import type { Intent, Invoice, PublicConfig, Receipt, SessionUser, VerdictResult } from '../lib/types';
 
 type StepKind = '' | 'done' | 'warn' | 'fail';
@@ -376,6 +376,18 @@ export default function PayPage() {
       setCfg(loaded);
       initPiForMode(loaded);
       try {
+        // OAuth redirect back lands here with the token in the fragment:
+        // verify state, exchange it for a server-verified session, scrub it.
+        const oauthUser = await handleOAuthRedirect().catch((err: unknown) => {
+          toast(err instanceof Error ? err.message : 'Pi sign-in failed', 'error');
+          return null;
+        });
+        if (!alive) return;
+        if (oauthUser) {
+          applyUser(oauthUser);
+          toast(`Signed in as ${oauthUser.username}`, 'ok');
+          return;
+        }
         const me = await api<{ user: SessionUser | null }>('/api/me');
         if (!alive) return;
         if (me.user) applyUser(me.user);
@@ -448,6 +460,21 @@ export default function PayPage() {
                   {!user && (
                     <button className="btn btn-primary" id="btn-signin" disabled={signingIn} onClick={() => void signIn()}>
                       {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
+                    </button>
+                  )}
+                  {!user && cfg?.oauthClientId && (
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      id="btn-oauth-signin"
+                      onClick={() => {
+                        try {
+                          startOAuthSignIn(cfg.oauthClientId as string);
+                        } catch (err) {
+                          toast(err instanceof Error ? err.message : 'Pi browser sign-in unavailable', 'error');
+                        }
+                      }}
+                    >
+                      Sign in with Pi (browser)
                     </button>
                   )}
                   {user && (
