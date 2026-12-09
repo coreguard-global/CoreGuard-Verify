@@ -1,0 +1,278 @@
+/* Home: hero, live stats, the three verdicts, the flow, the boundaries. */
+
+import React, { useEffect, useState } from 'react';
+import { PageChrome, ModeChip } from '../components/Layout';
+import { api } from '../lib/api';
+
+const EXAMPLE_LINES: Array<{ k: string; v: React.ReactNode }> = [
+  { k: 'receipt  ', v: 'rcpt_9f2c41a8e0b7' },
+  { k: 'invoice  ', v: 'Verified merchant badge (1 Pi)' },
+  { k: 'payee    ', v: 'GCGUARD…TA6QX' },
+  { k: 'divider', v: null },
+  { k: '01 intent      ', v: '1.00 Pi · nonce 8c1f0a9d' },
+  { k: '02 authorization', v: <span className="v ok">ALLOW · 8/8 checks</span> },
+  { k: '03 approval    ', v: 'server · sandbox' },
+  { k: '04 execution   ', v: <span className="v ok">1.00 Pi to app wallet</span> },
+  { k: '05 settlement  ', v: 'txid sbx7a3f…91c2' },
+  { k: 'divider', v: null },
+  { k: 'chainHead', v: '4d81be…0f7a' },
+  { k: 'verdict  ', v: <span className="v ok">ALLOW</span> },
+];
+
+const FLOW: Array<{ t: string; s: string }> = [
+  { t: 'Pioneer signs in with Pi', s: 'access token verified server-side against GET /v2/me' },
+  { t: 'Server issues an authorization intent', s: 'amount read from the price book · single-use nonce · 10 minute expiry' },
+  { t: 'Approval unlocks the wallet', s: 'only after ALLOW — POST /v2/payments/:id/approve with the Server API Key' },
+  { t: 'Execution is compared, not assumed', s: 'amount + payee + txid re-checked against the intent before completion' },
+  { t: 'Receipt sealed, verifiable by anyone', s: 'hash chain + HMAC signature · no account needed to check it' },
+];
+
+export default function HomePage() {
+  const [stats, setStats] = useState<Record<string, number | string> | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const s = await api<Record<string, number | string>>('/api/stats');
+        if (alive) setStats(s);
+      } catch {
+        /* stats stay at the em-dash placeholder */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const stat = (k: string) => (stats && k in stats ? (k === 'paidPi' ? `${stats[k]} Pi` : stats[k]) : '—');
+
+  return (
+    <PageChrome footer="full" extraLinks={[{ href: '/docs.html', label: 'API Docs' }]}>
+      <main id="main">
+        <section className="hero">
+          <div className="wrap hero-grid">
+            <div>
+              <span className="eyebrow">
+                <span className="dot" />
+                Pi Network <ModeChip prefix />
+              </span>
+              <h1 className="display" data-i18n-html="home.hero.title">
+                Every Pi payment,
+                <br />
+                <span className="accent">
+                  with a receipt that
+                  <br />
+                  proves itself.
+                </span>
+              </h1>
+              <p className="lede" data-i18n-html="home.lede">
+                CoreGuard Verify sits between a Pioneer and a merchant&rsquo;s wallet. The server approves the
+                payment against a published price list, the chain settles it, and the whole sequence is sealed
+                into an <strong>evidence receipt</strong> — one anyone can re-verify without trusting us.
+              </p>
+              <div className="hero-actions">
+                <a className="btn btn-primary btn-lg" href="/app.html">
+                  Pay &amp; verify a payment
+                </a>
+                <a className="btn btn-ghost btn-lg" href="/attack.html">
+                  Run the attack lab
+                </a>
+              </div>
+              <p className="hero-note">
+                Testnet prototype · no mainnet claim · no revenue, customers or partners claimed
+              </p>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div className="flex-between mb-14">
+                <span className="tiny dim mono">EXAMPLE RECEIPT</span>
+                <span className="pill pill-allow">ALLOW</span>
+              </div>
+              <div className="receipt" style={{ fontSize: 11 }}>
+                {EXAMPLE_LINES.map((line, i) =>
+                  line.k === 'divider' ? (
+                    <div className="hr" key={i} />
+                  ) : (
+                    <div key={i}>
+                      <span className="k">{line.k}</span> <span className="v">{line.v}</span>
+                    </div>
+                  ),
+                )}
+              </div>
+              <div className="flex-between mt-14">
+                <span className="tiny dim mono">sha256 chain · HMAC-SHA256</span>
+                <a className="tiny" href="/verify.html">
+                  verify independently →
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <figure className="hero-banner">
+            <img
+              src="/assets/brand/banner-dark.png"
+              alt="CoreGuard — Verify · Protect · Empower. Execution Integrity for a Smarter Onchain Future"
+              width={1254}
+              height={540}
+              loading="lazy"
+            />
+            <figcaption>
+              Verify · Protect · Empower — see the <a href="/brand.html">official brand identity</a>
+            </figcaption>
+          </figure>
+        </section>
+
+        <section className="section" style={{ paddingTop: 8 }}>
+          <div className="wrap">
+            <div className="grid grid-4" id="stats-row">
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">Receipts issued</span>
+                  <span className="value" data-stat="receipts">
+                    {stat('receipts')}
+                  </span>
+                </div>
+              </div>
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">ALLOW</span>
+                  <span className="value" data-stat="allow" style={{ color: 'var(--allow)' }}>
+                    {stat('allow')}
+                  </span>
+                </div>
+              </div>
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">BLOCK</span>
+                  <span className="value" data-stat="block" style={{ color: 'var(--block)' }}>
+                    {stat('block')}
+                  </span>
+                </div>
+              </div>
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">UNKNOWN</span>
+                  <span className="value" data-stat="unknown" style={{ color: 'var(--unknown)' }}>
+                    {stat('unknown')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="section-hd">
+              <h2>Three answers. Never a fourth.</h2>
+              <p>
+                A verification layer that can be talked into saying &ldquo;paid&rdquo; is worse than no layer at
+                all. So the vocabulary is closed.
+              </p>
+            </div>
+            <div className="grid grid-3">
+              <div className="card">
+                <span className="pill pill-allow">ALLOW</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Every check passed
+                </h3>
+                <p className="small muted mt-8">
+                  Amount, payee, nonce, expiry, duplicate ledger and the chain transaction all agree. The order
+                  may settle.
+                </p>
+              </div>
+              <div className="card">
+                <span className="pill pill-block">BLOCK</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Evidence contradicts the request
+                </h3>
+                <p className="small muted mt-8">
+                  The receipt says exactly which check failed — amount, payee, replay, duplicate — and settlement
+                  never happens.
+                </p>
+              </div>
+              <div className="card">
+                <span className="pill pill-unknown">UNKNOWN</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Truth is not established
+                </h3>
+                <p className="small muted mt-8">
+                  Pending, missing txid, unreachable verifier. The order stays open and the record says so.
+                  Unknown is never success.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="split">
+              <div>
+                <div className="section-hd" style={{ marginBottom: 18 }}>
+                  <h2>What actually happens to a payment</h2>
+                  <p>The server is the only place money is decided. The browser can start a flow; it cannot authorise one.</p>
+                </div>
+                <div className="timeline">
+                  {FLOW.map((f, i) => (
+                    <div className="tl-item done" key={i}>
+                      <div className="tl-dot">{i + 1}</div>
+                      <div className="tl-body">
+                        <div className="t">{f.t}</div>
+                        <div className="s">{f.s}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="stack">
+                <div className="card">
+                  <div className="card-hd">
+                    <h3>The attack lab</h3>
+                    <span className="pill pill-block">7 attacks</span>
+                  </div>
+                  <p className="small muted">
+                    Rewrite the amount mid-flight, swap the payee, replay an authorization, kill the verifier.
+                    Each one produces a receipt that shows why it was refused.
+                  </p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/attack.html">
+                    Open the attack lab
+                  </a>
+                </div>
+                <div className="card">
+                  <div className="card-hd">
+                    <h3>For developers</h3>
+                    <span className="pill pill-orange">3 lines</span>
+                  </div>
+                  <pre className="code" style={{ fontSize: 11 }}>
+                    <span className="k">const</span> guard = createPiVerify({'{'} endpoint {'}'});
+                    <br />
+                    <span className="k">await</span> guard.authorize({'{'} intentId, paymentId {'}'});
+                    <br />
+                    <span className="k">await</span> guard.complete({'{'} intentId, paymentId, txid {'}'});
+                  </pre>
+                  <a className="btn btn-ghost btn-block mt-14" href="/developers.html">
+                    Integration kit
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap wrap-narrow">
+            <div className="statement" data-i18n-html="home.statement">
+              <strong>What this is not.</strong> Not a mainnet product. Not revenue, not customers, not a
+              partnership. The Pi app is registered on testnet; mainnet requires Pi Core Team approval for the
+              incoming multisig wallet. Until that exists, every claim on this site is limited to a working
+              testnet flow and reproducible evidence.
+            </div>
+          </div>
+        </section>
+      </main>
+    </PageChrome>
+  );
+}

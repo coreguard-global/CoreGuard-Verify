@@ -51,10 +51,22 @@
     "zk:demo": "node zk/scripts/demo.mjs",
     "verify:python-slhdsa": "python3 python/test_slhdsa_verify.py",
     "test:attestation": "npm --prefix attestation test",
-    "demo:attestation": "npm --prefix attestation run demo"
+    "demo:attestation": "npm --prefix attestation run demo",
+    "clean:web": "rm -rf public",
+    "build:web": "npm run clean:web && tsc --noEmit -p web/tsconfig.json && vite build --config web/vite.config.ts",
+    "dev:web": "vite --config web/vite.config.ts"
   },
   "license": "MIT",
   "dependencies": {
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
   }
 }

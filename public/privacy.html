@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- React entry: /src/entries/privacy.tsx (built by Vite) -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy — CoreGuard Pi Verify</title>
@@ -21,73 +22,11 @@
 <meta name="twitter:title" content="CoreGuard Verify — Evidence Over Narrative">
 <meta name="twitter:description" content="Verifiable Pi payments: prior authorization, fail-closed policy, and receipts anyone can replay. VERIFIED ≠ SAFE · Testnet prototype.">
 <meta name="twitter:image" content="https://coreguard-verify.vercel.app/assets/brand/og-cover.png">
-<link rel="stylesheet" href="/css/coreguard.css">
+  <script type="module" crossorigin src="/assets/privacy-DZgaDlbD.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/Layout-CWUQgNtd.js">
+  <link rel="stylesheet" crossorigin href="/assets/Layout-D8JvUsyU.css">
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
-<header class="nav">
-  <div class="wrap nav-in">
-    <a class="brand" href="/"><img class="brand-mark" src="/assets/brand/shield.png" alt="CoreGuard shield" width="34" height="34">Core<span class="em">Guard</span><span class="brand-tag">Verify · Protect · Empower</span></a>
-    <nav class="nav-links">
-      <a href="/">Home</a>
-      <a href="/app.html">Pay &amp; Verify</a>
-      <a href="/merchant.html">Merchants</a>
-      <a href="/attack.html">Attack Lab</a>
-      <a href="/verify.html">Verify</a>
-      <a href="/developers.html">Developers</a>
-    </nav>
-  </div>
-</header>
-
-<main id="main" class="page">
-  <div class="wrap wrap-narrow">
-    <div class="page-hd">
-      <span class="eyebrow"><span class="dot"></span>Privacy policy</span>
-      <h1>What we store, and what we never touch.</h1>
-      <p class="tiny dim mono">Last updated 4 December 2026 · testnet prototype</p>
-    </div>
-
-    <div class="stack">
-      <section class="card">
-        <h3>We store</h3>
-        <ul class="small muted" style="margin:10px 0 0;padding-left:18px;line-height:1.85">
-          <li data-i18n-html="privacy.weStore">Your app-scoped Pi <code>uid</code> and username, as returned by the Pi Platform API.</li>
-          <li>The invoice, the authorization intent (amount, nonce, expiry), the payment id and the transaction id.</li>
-          <li>The evidence receipt: the ordered steps, the policy checks and their outcomes.</li>
-          <li>An in-memory session cookie signed with a server key, valid for eight hours.</li>
-        </ul>
-      </section>
-
-      <section class="card">
-        <h3>We never receive</h3>
-        <ul class="small muted" style="margin:10px 0 0;padding-left:18px;line-height:1.85">
-          <li>Your Pi password, passphrase, wallet private key or recovery phrase.</li>
-          <li>Your KYC documents, phone number or email address.</li>
-          <li>Any ability to move funds: the app approves and completes payments; the Pioneer signs them in the Pi wallet.</li>
-        </ul>
-      </section>
-
-      <section class="card">
-        <h3>Retention and deletion</h3>
-        <p class="small muted">Receipts are kept so a payment can be audited later. In this prototype the ledger is a local file that an operator can delete at any time. A production deployment would publish a retention window and an export endpoint before going live.</p>
-      </section>
-
-      <section class="card">
-        <h3>Third parties</h3>
-        <p class="small muted">Pi Network's Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments. No other third party receives data from this prototype.</p>
-      </section>
-
-      <section class="card">
-        <h3>Contact</h3>
-        <p class="small muted">CoreGuard Global — the contact address published in the Pi Developer Portal entry for this app.</p>
-      </section>
-    </div>
-  </div>
-</main>
-
-<footer class="footer">
-  <div class="wrap"><div class="footer-base"><span>© 2026 CoreGuard Global</span><span>VERIFIED ≠ SAFE · UNKNOWN ≠ success</span></div></div>
-</footer>
-<script type="module" src="/js/site.js"></script>
+<div id="root"></div>
 </body>
 </html>

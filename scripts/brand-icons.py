@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Regenerate every CoreGuard brand raster from the committed shield.
 
-Source of truth: public/assets/brand/shield.png (the official transparent
-3D shield mark, 512x512) and public/assets/brand/banner-dark.png (the
-official dark lockup banner). Outputs land next to the sources so the
-site never depends on an external asset host at runtime.
+Source of truth: web/public/assets/brand/shield.png (the official
+transparent 3D shield mark, 512x512) and web/public/assets/brand/banner-dark.png
+(the official dark lockup banner). Outputs land next to the sources;
+Vite copies web/public to the served output.
 
 Requires Pillow:  pip install pillow
 Run:              python3 scripts/brand-icons.py
@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
-BRAND = ROOT / "public" / "assets" / "brand"
+BRAND = ROOT / "web" / "public" / "assets" / "brand"
 DEEP = (11, 15, 20, 255)  # Deep Core #0B0F14
 
 

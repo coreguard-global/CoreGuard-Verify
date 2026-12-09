@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- React entry: /src/entries/verify.tsx (built by Vite) -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Verify a receipt — CoreGuard Pi Verify</title>
@@ -22,75 +23,12 @@
 <meta name="twitter:title" content="CoreGuard Verify — Evidence Over Narrative">
 <meta name="twitter:description" content="Verifiable Pi payments: prior authorization, fail-closed policy, and receipts anyone can replay. VERIFIED ≠ SAFE · Testnet prototype.">
 <meta name="twitter:image" content="https://coreguard-verify.vercel.app/assets/brand/og-cover.png">
-<link rel="stylesheet" href="/css/coreguard.css">
+  <script type="module" crossorigin src="/assets/verify-Ce9DOeyi.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/Layout-CWUQgNtd.js">
+  <link rel="modulepreload" crossorigin href="/assets/bits-sW8Fp7C0.js">
+  <link rel="stylesheet" crossorigin href="/assets/Layout-D8JvUsyU.css">
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
-
-<header class="nav">
-  <div class="wrap nav-in">
-    <a class="brand" href="/"><img class="brand-mark" src="/assets/brand/shield.png" alt="CoreGuard shield" width="34" height="34">Core<span class="em">Guard</span><span class="brand-tag">Verify · Protect · Empower</span></a>
-    <nav class="nav-links">
-      <a href="/">Home</a>
-      <a href="/app.html">Pay &amp; Verify</a>
-      <a href="/merchant.html">Merchants</a>
-      <a href="/attack.html">Attack Lab</a>
-      <a href="/verify.html">Verify</a>
-      <a href="/developers.html">Developers</a>
-    </nav>
-  </div>
-</header>
-
-<main id="main" class="page">
-  <div class="wrap">
-    <div class="page-hd">
-      <span class="eyebrow"><span class="dot"></span>Receipt verifier · no account needed</span>
-      <h1>Don't trust the receipt. Check it.</h1>
-      <p>Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant's word is taken into account.</p>
-    </div>
-
-    <div class="split split-single">
-      <div class="stack">
-        <section class="card">
-          <div class="card-hd"><h3>By receipt id</h3><span class="tiny dim mono">uid is not required</span></div>
-          <div class="flex" style="gap:10px">
-            <input id="receipt-id" type="text" placeholder="rcpt_…" class="grow">
-            <button class="btn btn-primary" id="btn-check-id">Verify</button>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-hd"><h3>Or paste the receipt JSON</h3><button class="btn btn-ghost btn-sm" id="btn-sample">Load latest</button></div>
-          <textarea id="receipt-json" rows="9" placeholder='{"schemaVersion":"cg-pi-receipt/1", …}'></textarea>
-          <button class="btn btn-primary mt-14" id="btn-check-json">Verify pasted receipt</button>
-          <p class="tiny dim mt-8">Editing any step breaks the chain. That is the whole test.</p>
-        </section>
-
-        <section class="card">
-          <div class="card-hd"><h3>Recent receipts</h3><span class="tiny dim mono">latest 12</span></div>
-          <div class="stack-sm" id="recent-list"><p class="small muted">loading…</p></div>
-        </section>
-      </div>
-
-    </div>
-
-    <section class="card mt-22" id="verify-panel" aria-labelledby="verify-panel-title">
-      <div class="card-hd"><h3 id="verify-panel-title">Verification</h3><span class="tiny dim mono" id="verify-state">idle</span></div>
-      <div id="verify-body"><p class="small muted">Nothing verified yet.</p></div>
-    </section>
-  </div>
-</main>
-
-<footer class="footer">
-  <div class="wrap">
-    <div class="footer-base">
-      <span>© 2026 CoreGuard Global · MIT code · Protected brand</span>
-      <span>VERIFIED ≠ SAFE · UNKNOWN ≠ success</span>
-    </div>
-  </div>
-</footer>
-
-<script type="module" src="/js/verify.js"></script>
-<script type="module" src="/js/site.js"></script>
+<div id="root"></div>
 </body>
 </html>

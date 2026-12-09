@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- React entry: /src/entries/demo.tsx (built by Vite) -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Judge demo — CoreGuard Pi Verify</title>
@@ -22,89 +23,13 @@
 <meta name="twitter:title" content="CoreGuard Verify — Evidence Over Narrative">
 <meta name="twitter:description" content="Verifiable Pi payments: prior authorization, fail-closed policy, and receipts anyone can replay. VERIFIED ≠ SAFE · Testnet prototype.">
 <meta name="twitter:image" content="https://coreguard-verify.vercel.app/assets/brand/og-cover.png">
-<link rel="stylesheet" href="/css/coreguard.css">
+  <script type="module" crossorigin src="/assets/demo-Dk_rq22o.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/Layout-CWUQgNtd.js">
+  <link rel="stylesheet" crossorigin href="/assets/Layout-D8JvUsyU.css">
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
-
-<header class="nav">
-  <div class="wrap nav-in">
-    <a class="brand" href="/"><img class="brand-mark" src="/assets/brand/shield.png" alt="CoreGuard shield" width="34" height="34">Core<span class="em">Guard</span><span class="brand-tag">Verify · Protect · Empower</span></a>
-    <nav class="nav-links">
-      <a href="/">Home</a>
-      <a href="/app.html">Pay &amp; Verify</a>
-      <a href="/demo.html">Judge demo</a>
-      <a href="/merchant.html">Merchants</a>
-      <a href="/attack.html">Attack Lab</a>
-      <a href="/verify.html">Verify</a>
-      <a href="/developers.html">Developers</a>
-    </nav>
-  </div>
-</header>
-
-<main id="main" class="page">
-  <div class="wrap">
-    <div class="page-hd">
-      <span class="eyebrow"><span class="dot"></span>Pi Browser DApp · two-minute proof</span>
-      <h1>Authorize first. Settle second. Replay anytime.</h1>
-      <p>One run through the whole claim: a payment intent is authorized deterministically <em>before</em> any settlement, the sealed receipt re-verifies identically on replay, and the day's receipts fold into one anchor root. In Pi Browser this uses your wallet; everywhere else it drives the same server calls through the sandbox lane, and says so.</p>
-    </div>
-
-    <div class="split split-single">
-      <div class="stack">
-
-        <section class="card">
-          <div class="card-hd"><h3>1 · Environment</h3><span id="env-pill" class="pill pill-neutral">checking…</span></div>
-          <p class="small" id="env-detail">Reading server mode and Pi Browser presence.</p>
-          <div class="flex">
-            <button class="btn btn-ghost" id="btn-signin">Sign in with Pi</button>
-            <span class="tiny dim" id="sign-note">Sandbox sign-in verifies nothing against Pi and says so.</span>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-hd"><h3>2 · The run</h3><span id="run-pill" class="pill pill-neutral">idle</span></div>
-          <ol class="steps" id="steps">
-            <li data-step="intent"><span>Intent — a priced invoice becomes a payment intent</span></li>
-            <li data-step="authorize"><span>Authorization — deterministic replay decides ALLOW/BLOCK before settlement</span></li>
-            <li data-step="complete"><span>Completion — only after ALLOW; the receipt is sealed</span></li>
-            <li data-step="replay"><span>Replay — the same receipt re-verifies to the identical result, twice</span></li>
-            <li data-step="anchor"><span>Anchor — today's receipts fold into one signed Merkle root</span></li>
-          </ol>
-          <div class="flex mt-14">
-            <button class="btn btn-primary" id="btn-run">Run the full demo</button>
-            <a class="btn btn-ghost" href="/app.html">Open the full checkout</a>
-          </div>
-          <p class="small" id="run-note"></p>
-        </section>
-
-        <section class="card">
-          <div class="card-hd"><h3>3 · Use it in your Pi app</h3><span class="tiny dim mono">coreguard-verify-sdk</span></div>
-          <pre class="code">import { verifyPiTransaction, replayPiVerification }
-  from "coreguard-verify-sdk";
-
-const r = verifyPiTransaction({
-  receipt, issuerPublicKeys: [ISSUER_KEY], nowSeconds,
-});
-if (r.decision !== "PASS") return refuse(r); // fail closed
-
-const replay = replayPiVerification({ receipt, issuerPublicKeys, nowSeconds });
-// replay.deterministic === true, every time, on any machine.
-// PASS proves authorization — executionProof stays NOT_INCLUDED.</pre>
-          <p class="small">Zero dependencies, browser + Node. See <code>sdk/README.md</code> in the repo and <code>docs/HACKATHON.md</code> for the evidence map behind every claim on this page.</p>
-        </section>
-
-      </div>
-    </div>
-  </div>
-</main>
-
-<footer class="foot"><div class="wrap"><span>CoreGuard Pi Verify · sandbox unless the server says live · VERIFIED != SAFE</span></div></footer>
-
+<div id="root"></div>
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
-<script src="/js/pi-sdk.js"></script>
 <script src="/js/overlay.js"></script>
-<script type="module" src="/js/demo.js"></script>
-<script type="module" src="/js/site.js"></script>
 </body>
 </html>
