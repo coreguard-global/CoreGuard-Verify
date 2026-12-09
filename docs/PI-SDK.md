@@ -29,7 +29,8 @@ never touches Pi shapes directly:
 | `Pi.showDownloadPiBrowserModal` | `CGPi.showDownloadPiBrowserModal` | |
 | `Pi.getSafeAreaInsets` | `CGPi.getSafeAreaInsets` | Zeros when unsupported |
 | `Pi.openConversation` | `CGPi.openConversation` | |
-| `Pi.Wallet` (lazy) | `CGPi.wallet()` | Throws until the SDK creates it (after init/auth) |
+| `Pi.getPiHostAppInfo` / `getPiHostAppName` | `CGPi.getHostAppInfo()` / `getHostAppName()` | Host app identity for diagnostics |
+| `Pi.Wallet` (lazy) | `CGPi.wallet()` + `CGPi.walletGetAddresses()` | Throws until the SDK creates it (after init/auth) |
 | `Pi.SmartContract` (lazy) | `CGPi.smartContract()` | Subscriptions / native-token surface used by entitlement reads |
 
 Every optional method fails closed with a clear error when the host Pi
@@ -49,6 +50,11 @@ Browser build lacks it — nothing silently no-ops.
 | `GET /v2/user_wallets` (Bearer) | `getUserWallets` | `wallet_address` scope |
 | `GET /v2/ads_network/status/:adId` | `rewardedAdStatus` | Server API Key |
 | `POST /v2/in_app_notifications/notify` | `sendInAppNotifications` | Server-only; 256/request validated client- and server-side |
+
+App routes exposing two of these to signed-in users (owner-gated where Pi
+requires server authority): `POST /api/ads/verify` (rewarded-ad mediator
+check — the client’s word is never trusted) and `POST /api/notifications`
+(store-owner only).
 
 Retry policy is asymmetric on purpose: GETs retry with backoff (3 attempts),
 money-mutating POSTs are never blindly retried — the caller re-reads payment

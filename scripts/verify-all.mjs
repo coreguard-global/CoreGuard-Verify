@@ -935,11 +935,12 @@ const main = async () => {
       'signInOAuth', 'showAd', 'isAdReady', 'requestAd', 'nativeFeatures', 'openShareDialog',
       'shareFile', 'openUrlInSystemBrowser', 'scanQrCode', 'requestPermission', 'copyText',
       'checkUserHasPiBrowser', 'checkUserHasMiningApp', 'showDownloadPiBrowserModal',
-      'getSafeAreaInsets', 'openConversation', 'wallet', 'smartContract',
+      'getSafeAreaInsets', 'openConversation', 'wallet', 'walletGetAddresses', 'smartContract',
+      'getHostAppInfo', 'getHostAppName',
     ]) {
       if (!piTs.includes(method)) throw new Error(`pi.ts is missing wrapper: ${method}`);
     }
-    ok('browser wrapper covers the full Pi SDK surface (18 methods)', true);
+    ok('browser wrapper covers the full Pi SDK surface (20 methods)', true);
 
     const sbx = createPiTransport({ PI_PLATFORM_BASE: 'http://127.0.0.1:9' });
     const live = createPiTransport({ PI_API_KEY: 'test', PI_PLATFORM_BASE: 'http://127.0.0.1:9' });
@@ -971,6 +972,12 @@ const main = async () => {
     );
     const cfg = await req('/api/config');
     ok('public config exposes sdk versions (oauth client id when configured)', cfg.json?.sdkVersions?.platform === 'v2' && 'oauthClientId' in (cfg.json || {}));
+
+    const adsUser = await signIn('sdk_ads_user');
+    const adVerify = await req('/api/ads/verify', { method: 'POST', cookie: adsUser.cookie, body: { adId: 'ad_test_42' } });
+    ok('rewarded ads verify server-side against the mediator status', adVerify.status === 200 && adVerify.json?.granted === true);
+    const adAnon = await req('/api/ads/verify', { method: 'POST', body: { adId: 'ad_test_42' } });
+    ok('ad verification needs a session', adAnon.status === 401);
   }
 
   section('Merchant identity');
@@ -1267,6 +1274,26 @@ const main = async () => {
     await req(`/api/sanads/${sanad.json.sanad.id}/accept`, { method: 'POST', cookie: buyer.cookie });
     const rev3 = await req('/api/platform/revenue', { cookie: owner.cookie });
     ok('accepting a sanad accrues the flat issuance service fee', rev3.json?.byKind?.['sanad-issuance']?.accruedPi >= 0.1, JSON.stringify(rev3.json?.byKind?.['sanad-issuance']));
+
+    const notifAnon = await req('/api/notifications', { method: 'POST', body: { notifications: [{ title: 't', body: 'b', user_uid: 'u1', subroute: '/sanad.html' }] } });
+    const notifBuyer = await req('/api/notifications', {
+      method: 'POST',
+      cookie: buyer.cookie,
+      body: { notifications: [{ title: 't', body: 'b', user_uid: 'u1', subroute: '/sanad.html' }] },
+    });
+    ok('in-app notifications are owner-only', notifAnon.status === 401 && notifBuyer.status === 403);
+    const notifSent = await req('/api/notifications', {
+      method: 'POST',
+      cookie: owner.cookie,
+      body: { notifications: [{ title: 'Hello', body: 'Your sanad is open', user_uid: buyer.user.uid, subroute: '/sanad.html' }] },
+    });
+    ok('the owner can send in-app notifications through Pi', notifSent.status === 200 && notifSent.json?.delivered_notifications?.length === 1);
+    const notifBad = await req('/api/notifications', {
+      method: 'POST',
+      cookie: owner.cookie,
+      body: { notifications: [{ title: 't', body: 'b', user_uid: 'u1', subroute: 'no-slash' }] },
+    });
+    ok('notifications without a valid subroute are refused', notifBad.status === 422);
   }
 
   section('Rate limits');

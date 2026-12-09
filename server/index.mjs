@@ -2119,6 +2119,39 @@ route('POST', '/api/platform/settle', async (req, res, ctx) => {
   json(res, 201, { invoiceId: invoice.id, totalPi, count: due.length, payPath: `/app.html?invoice=${invoice.id}` });
 });
 
+/** Rewarded-ad verification: the client shows the ad, the server asks Pi's
+ *  mediator whether it truly paid out. Never trust the client's word. */
+route('POST', '/api/ads/verify', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const adId = String((ctx.body || {}).adId || '').trim();
+  if (!adId) return json(res, 400, { error: 'adId is required' });
+  try {
+    const status = await pi.rewardedAdStatus(adId);
+    json(res, 200, {
+      adId,
+      mediatorAckStatus: status?.mediator_ack_status ?? null,
+      granted: status?.mediator_ack_status === 'granted',
+      grantedAt: status?.mediator_granted_at ?? null,
+    });
+  } catch (err) {
+    json(res, err.status && err.status < 500 ? err.status : 502, { error: 'ad status could not be verified', detail: String(err.message || err) });
+  }
+});
+
+/** In-app notifications (owner-operated): server-only by Pi's design. */
+route('POST', '/api/notifications', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!tenantOwner(ctx.session, defaultTenant())) {
+    return json(res, 403, { error: 'notifications are sent by the store owner only', code: 'PLATFORM_REVENUE_FORBIDDEN' });
+  }
+  try {
+    const result = await pi.sendInAppNotifications((ctx.body || {}).notifications);
+    json(res, 200, result);
+  } catch (err) {
+    json(res, err.status && err.status < 500 ? err.status : 502, { error: 'notifications could not be sent', detail: String(err.message || err) });
+  }
+});
+
 /* ------------------------------------------------------------ consumer store
    A pioneer lists a digital item (a note, a file link, a code) for a price.
    Buying it is an ordinary invoice payment through the same fail-closed
