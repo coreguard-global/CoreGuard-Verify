@@ -1,0 +1,317 @@
+/* Sanad: a documented promise between two Pioneers. */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PageChrome, ModeChip } from '../components/Layout';
+import { api, fmtPi, toast } from '../lib/api';
+import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
+import type { SessionUser } from '../lib/types';
+
+interface Sanad {
+  id: string;
+  lenderUsername: string;
+  borrowerUsername: string;
+  amountPi: number;
+  dueDate: string;
+  note?: string;
+  status: string;
+  computedStatus?: string;
+  onTime?: boolean;
+  repayInvoiceId?: string;
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Waiting for the borrower to accept',
+  open: 'Open — repayment pending',
+  overdue: 'Overdue',
+  repaid: 'Repaid',
+  cancelled: 'Cancelled',
+};
+
+const STATUS_CLASS: Record<string, string> = {
+  pending: 'pill-unknown',
+  open: 'pill-orange',
+  overdue: 'pill-block',
+  repaid: 'pill-allow',
+  cancelled: 'pill-neutral',
+};
+
+export default function SanadPage() {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [sanads, setSanads] = useState<Sanad[] | null>(null);
+  const [borrower, setBorrower] = useState('');
+  const [amount, setAmount] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [note, setNote] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const cfgRef = useRef<Awaited<ReturnType<typeof loadConfig>>>(null);
+
+  const loadMine = useCallback(async () => {
+    try {
+      const { sanads: rows } = await api<{ sanads: Sanad[] }>('/api/sanads/mine');
+      setSanads(rows);
+    } catch {
+      setSanads(null);
+    }
+  }, []);
+
+  const signIn = useCallback(async (): Promise<SessionUser | null> => {
+    setSigningIn(true);
+    try {
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'] });
+      setUser(u);
+      toast(`Signed in as ${u.username}`, 'ok');
+      return u;
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error');
+      return null;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const loaded = await loadConfig();
+      if (!alive) return;
+      cfgRef.current = loaded;
+      initPiForMode(loaded);
+      try {
+        const me = await api<{ user: SessionUser | null }>('/api/me');
+        if (!alive) return;
+        if (me.user) setUser(me.user);
+        else if (piBridgeLikely()) await signIn();
+      } catch {
+        /* signed-out state stands */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [signIn]);
+
+  useEffect(() => {
+    if (user) void loadMine();
+  }, [user, loadMine]);
+
+  const create = useCallback(async () => {
+    if (!user) {
+      toast('Sign in with Pi first', 'error');
+      return;
+    }
+    const amountPi = Number(amount);
+    if (!borrower.trim()) return toast('Write the borrower’s Pi username', 'error');
+    if (!Number.isFinite(amountPi) || amountPi <= 0) return toast('Write a positive amount', 'error');
+    if (!dueDate) return toast('Pick the date they will pay you back', 'error');
+    setCreating(true);
+    try {
+      await api('/api/sanads', {
+        method: 'POST',
+        body: { borrowerUsername: borrower.trim(), amountPi, dueDate: new Date(dueDate).toISOString(), note: note.trim() },
+      });
+      toast('Sanad created — share it and wait for their acceptance', 'ok');
+      setBorrower('');
+      setAmount('');
+      setDueDate('');
+      setNote('');
+      await loadMine();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not create the sanad', 'error');
+    } finally {
+      setCreating(false);
+    }
+  }, [user, borrower, amount, dueDate, note, loadMine]);
+
+  const act = useCallback(
+    async (path: string, okMsg: string) => {
+      try {
+        await api(path, { method: 'POST' });
+        toast(okMsg, 'ok');
+        await loadMine();
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Action failed', 'error');
+      }
+    },
+    [loadMine],
+  );
+
+  const me = user?.username || '';
+
+  return (
+    <PageChrome>
+      <main id="main" className="page">
+        <div className="wrap">
+          <div className="page-hd">
+            <span className="eyebrow">
+              <span className="dot" />
+              Sanad · documented promises · <ModeChip prefix />
+            </span>
+            <h1>Lent Pi to a Pioneer? Put it on a sanad.</h1>
+            <p>
+              Record who owes what and by when. The borrower accepts with their verified Pi sign-in, repays with
+              Pi, and the sealed receipt closes the promise — no more &ldquo;I never received it&rdquo;.
+              A sanad is proof, not enforcement: it records the trust, it does not collect the debt.
+            </p>
+          </div>
+
+          <div className="grid grid-3 mb-14">
+            <div className="card card-tight">
+              <h3 style={{ fontSize: 15 }}>1 · Write the sanad</h3>
+              <p className="small muted mt-8">Borrower username, amount, and the day they will pay you back.</p>
+            </div>
+            <div className="card card-tight">
+              <h3 style={{ fontSize: 15 }}>2 · They accept</h3>
+              <p className="small muted mt-8">Acceptance needs their real Pi sign-in — a name typed in a chat proves nothing.</p>
+            </div>
+            <div className="card card-tight">
+              <h3 style={{ fontSize: 15 }}>3 · Repay &amp; close</h3>
+              <p className="small muted mt-8">Repayment settles in Pi and its receipt closes the sanad for good.</p>
+            </div>
+          </div>
+
+          <div className="split">
+            <div className="stack">
+              <section className="card">
+                <div className="card-hd">
+                  <h3>New sanad</h3>
+                  {!user && (
+                    <button className="btn btn-ghost btn-sm" disabled={signingIn} onClick={() => void signIn()}>
+                      {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-2">
+                  <div className="field">
+                    <label htmlFor="sanad-borrower">Borrower Pi username</label>
+                    <input
+                      id="sanad-borrower"
+                      type="text"
+                      placeholder="their_username"
+                      value={borrower}
+                      onChange={(e) => setBorrower(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-amount">Amount (Pi)</label>
+                    <input
+                      id="sanad-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="10"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
+                    <label htmlFor="sanad-due">They will pay back by</label>
+                    <input id="sanad-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-note">Note (optional)</label>
+                    <input
+                      id="sanad-note"
+                      type="text"
+                      maxLength={300}
+                      placeholder="For the phone repair"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <p className="tiny dim mt-8">
+                  The lending itself happens between you — the sanad documents it. Repayment runs through the
+                  checkout page and its receipt closes this instantly.
+                </p>
+                <button className="btn btn-primary mt-14" disabled={creating} onClick={() => void create()}>
+                  {creating ? 'Creating…' : 'Create sanad'}
+                </button>
+              </section>
+
+              {user && (
+                <section className="card">
+                  <div className="card-hd">
+                    <h3>My sanads</h3>
+                    <span className="tiny dim mono">signed in as {me}</span>
+                  </div>
+                  {!sanads ? (
+                    <p className="small muted">loading…</p>
+                  ) : !sanads.length ? (
+                    <p className="small muted">No sanads yet — create the first one above, or accept one sent to you.</p>
+                  ) : (
+                    <div className="stack-sm">
+                      {sanads.map((s) => {
+                        const status = s.computedStatus || s.status;
+                        const iAmLender = s.lenderUsername === me;
+                        const iAmBorrower = s.borrowerUsername.toLowerCase() === me.toLowerCase();
+                        return (
+                          <div key={s.id} className="card card-tight">
+                            <div className="flex-between flex-wrap" style={{ gap: 8 }}>
+                              <strong>
+                                {fmtPi(s.amountPi)} — {iAmLender ? `to ${s.borrowerUsername}` : `from ${s.lenderUsername}`}
+                              </strong>
+                              <span className={`pill ${STATUS_CLASS[status] || 'pill-neutral'}`}>{STATUS_LABEL[status] || status}</span>
+                            </div>
+                            <p className="tiny dim mt-8">
+                              Due {new Date(s.dueDate).toLocaleDateString()}
+                              {s.note ? ` · ${s.note}` : ''}
+                              {status === 'repaid' ? (s.onTime ? ' · repaid on time' : ' · repaid late') : ''}
+                            </p>
+                            <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
+                              {iAmBorrower && s.status === 'pending' && (
+                                <button className="btn btn-primary btn-sm" onClick={() => void act(`/api/sanads/${s.id}/accept`, 'Sanad accepted — it is now open')}>
+                                  Accept sanad
+                                </button>
+                              )}
+                              {iAmBorrower && s.status === 'open' && s.repayInvoiceId && (
+                                <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.repayInvoiceId)}`}>
+                                  Repay {fmtPi(s.amountPi)}
+                                </a>
+                              )}
+                              {iAmLender && s.status === 'pending' && (
+                                <button className="btn btn-ghost btn-sm" onClick={() => void act(`/api/sanads/${s.id}/cancel`, 'Sanad cancelled')}>
+                                  Cancel
+                                </button>
+                              )}
+                              {s.status === 'repaid' && s.repayInvoiceId && (
+                                <span className="tiny dim">Closed by settled repayment receipt</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <aside className="sidebar stack">
+              <div className="card">
+                <div className="card-hd">
+                  <h3>Why a sanad?</h3>
+                </div>
+                <p className="small muted">
+                  Most Pioneer-to-Pioneer lending dies in chat screenshots. A sanad pins three facts that nobody
+                  can rewrite later: who promised, how much, and by when — acknowledged by both Pi identities,
+                  closed only by a real payment receipt.
+                </p>
+                <p className="small muted mt-14">
+                  Repaid-on-time sanads also build your <a href="/profile.html">trust profile</a> — the one
+                  reputation in Pi nobody can buy or fake, because it is counted from settled receipts alone.
+                </p>
+              </div>
+              <div className="note">
+                <strong>Honest limits.</strong> A sanad documents a promise; it does not enforce it, hold funds,
+                or contact anyone. Testnet prototype — keep the real conversation, keep the sanad as the record.
+              </div>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </PageChrome>
+  );
+}

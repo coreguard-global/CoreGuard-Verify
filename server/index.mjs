@@ -874,6 +874,18 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     verdict: receipt.verdict,
   });
   storeReceipt(receipt, { kind: 'execution', status });
+  // Sanad repayment: a settled payment against a sanad's repayment invoice
+  // closes the promise. The receipt is the proof; nothing else marks it paid.
+  if (status === 'PAID' && receipt.verdict === VERDICT.ALLOW) {
+    const sanad = (db().sanads || []).find((s) => s.repayInvoiceId === invoice.id && s.status === 'open');
+    if (sanad) {
+      sanad.status = 'repaid';
+      sanad.repaidAt = new Date().toISOString();
+      sanad.repaidReceiptId = receipt.receiptId;
+      save();
+      event('sanad.repaid', { sanadId: sanad.id, receiptId: receipt.receiptId, actor: intent.username });
+    }
+  }
   // Notify subscribed endpoints after the evidence is stored, never before.
   emitSafely(intent.tenantId || DEFAULT_TENANT_ID, receipt.verdict === VERDICT.ALLOW ? 'payment.settled' : 'payment.blocked', {
     paymentId,
@@ -1886,6 +1898,286 @@ route('POST', '/api/store/unlock', async (req, res, ctx) => {
     event('store.unlocked', { itemId: item.id, receiptId: receipt.receiptId, actor: ctx.session.username });
   }
   json(res, 200, { isStoreItem: true, title: item.title, kind: item.kind, secret: item.secret });
+});
+
+/* ------------------------------------------------------------ sanad promises
+   A documented promise between two Pioneers: a lender records an amount and
+   a due date for a named borrower; the borrower acknowledges with their
+   verified Pi session; repayment is an ordinary invoice payment whose
+   settled receipt closes the sanad. This is evidence, not enforcement and
+   not custody — lending itself happens outside the app. */
+
+function sanadView(s) {
+  const overdue = s.status === 'open' && s.dueDate && Date.parse(s.dueDate) < Date.now();
+  const onTime =
+    s.status === 'repaid' && s.repaidAt && (!s.dueDate || Date.parse(s.repaidAt) <= Date.parse(s.dueDate) + 86400000);
+  return { ...s, computedStatus: s.status === 'repaid' ? 'repaid' : overdue ? 'overdue' : s.status, onTime: Boolean(onTime) };
+}
+
+const sameUsername = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+
+route('POST', '/api/sanads', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const borrowerUsername = String(body.borrowerUsername || '').trim();
+  const amount = Number(body.amountPi);
+  const note = String(body.note || '').trim().slice(0, 300);
+  const dueMs = Date.parse(String(body.dueDate || ''));
+  if (!/^[a-zA-Z0-9_]{2,60}$/.test(borrowerUsername)) {
+    return json(res, 400, { error: "borrowerUsername must be the borrower's Pi username" });
+  }
+  if (sameUsername(borrowerUsername, ctx.session.username)) {
+    return json(res, 400, { error: 'a sanad is between two different Pioneers' });
+  }
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10000) {
+    return json(res, 400, { error: 'a positive amountPi (<= 10000) is required' });
+  }
+  if (!Number.isFinite(dueMs)) return json(res, 400, { error: 'a valid dueDate is required' });
+  const tenant = defaultTenant();
+  const amountPi = Math.round(amount * 100) / 100;
+  const invoice = {
+    id: newId('inv'),
+    label: `Sanad repayment — ${borrowerUsername}`,
+    memo: note.slice(0, 120) || `Sanad repayment by ${borrowerUsername}`,
+    amountPi,
+    kind: 'sanad-repay',
+    active: true,
+    tenantId: tenant.id,
+    createdBy: ctx.session.uid,
+    createdAt: new Date().toISOString(),
+  };
+  const sanad = {
+    id: newId('sanad'),
+    lenderUid: ctx.session.uid,
+    lenderUsername: ctx.session.username,
+    borrowerUsername,
+    borrowerUid: null,
+    amountPi,
+    dueDate: new Date(dueMs).toISOString(),
+    note,
+    status: 'pending',
+    repayInvoiceId: invoice.id,
+    acceptedAt: null,
+    repaidAt: null,
+    repaidReceiptId: null,
+    createdAt: new Date().toISOString(),
+  };
+  db().invoices.unshift(invoice);
+  db().sanads.unshift(sanad);
+  save();
+  event('sanad.created', { sanadId: sanad.id, amountPi, actor: ctx.session.username });
+  json(res, 201, { sanad: sanadView(sanad), repayPath: `/app.html?invoice=${invoice.id}` });
+});
+
+route('GET', '/api/sanads/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const me = ctx.session;
+  const mine = (db().sanads || [])
+    .filter(
+      (s) =>
+        s.lenderUid === me.uid ||
+        s.borrowerUid === me.uid ||
+        sameUsername(s.borrowerUsername, me.username),
+    )
+    .map(sanadView);
+  json(res, 200, { sanads: mine });
+});
+
+route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  if (!sameUsername(sanad.borrowerUsername, ctx.session.username)) {
+    return json(res, 403, { error: 'only the named borrower can accept this sanad' });
+  }
+  if (sanad.status !== 'pending') return json(res, 409, { error: `sanad is ${sanad.status}, not pending` });
+  sanad.status = 'open';
+  sanad.borrowerUid = ctx.session.uid;
+  sanad.acceptedAt = new Date().toISOString();
+  save();
+  event('sanad.accepted', { sanadId: sanad.id, actor: ctx.session.username });
+  json(res, 200, { sanad: sanadView(sanad) });
+});
+
+route('POST', '/api/sanads/:id/cancel', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  if (sanad.lenderUid !== ctx.session.uid) return json(res, 403, { error: 'only the lender can cancel a pending sanad' });
+  if (sanad.status !== 'pending') return json(res, 409, { error: `sanad is ${sanad.status}, not pending` });
+  sanad.status = 'cancelled';
+  save();
+  event('sanad.cancelled', { sanadId: sanad.id, actor: ctx.session.username });
+  json(res, 200, { sanad: sanadView(sanad) });
+});
+
+route('GET', '/api/sanads/:id', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  const participant =
+    sanad.lenderUid === ctx.session.uid ||
+    sanad.borrowerUid === ctx.session.uid ||
+    sameUsername(sanad.borrowerUsername, ctx.session.username);
+  if (!participant) return json(res, 403, { error: 'this sanad is between two other Pioneers' });
+  json(res, 200, { sanad: sanadView(sanad) });
+});
+
+/* --------------------------------------------------------- trust profiles
+   A pioneer's public record computed ONLY from settled evidence: ALLOW
+   execution receipts (distinct payments), store sales, and sanads. Nothing
+   here can be self-declared — no receipt, no count. */
+
+route('GET', '/api/profile/:username', async (req, res, ctx) => {
+  const username = String(ctx.params.username || '').trim();
+  if (!username) return json(res, 400, { error: 'username required' });
+  const settledPayments = new Map();
+  for (const r of allReceipts()) {
+    if (r.verdict !== VERDICT.ALLOW) continue;
+    if (!sameUsername(r.subject?.username, username)) continue;
+    const pid = r.subject?.paymentId || r.receiptId;
+    if (!settledPayments.has(pid)) settledPayments.set(pid, Number(r.subject?.amountPi || 0));
+  }
+  let settledVolume = 0;
+  for (const v of settledPayments.values()) settledVolume += v;
+  const myInvoiceIds = new Set((db().storeItems || []).filter((i) => sameUsername(i.username, username)).map((i) => i.invoiceId));
+  const storePayments = new Set();
+  let storeVolume = 0;
+  for (const r of allReceipts()) {
+    if (r.verdict !== VERDICT.ALLOW || !myInvoiceIds.has(r.subject?.invoiceId)) continue;
+    const pid = r.subject?.paymentId || r.receiptId;
+    if (storePayments.has(pid)) continue;
+    storePayments.add(pid);
+    storeVolume += Number(r.subject?.amountPi || 0);
+  }
+  const asBorrower = (db().sanads || []).filter((s) => sameUsername(s.borrowerUsername, username) && s.borrowerUid);
+  const asLender = (db().sanads || []).filter((s) => sameUsername(s.lenderUsername, username));
+  let repaidOnTime = 0;
+  let overdueNow = 0;
+  for (const s of asBorrower) {
+    const v = sanadView(s);
+    if (v.onTime) repaidOnTime += 1;
+    if (v.computedStatus === 'overdue') overdueNow += 1;
+  }
+  const repaid = asBorrower.filter((s) => s.status === 'repaid').length;
+  const level =
+    settledPayments.size >= 5 && repaidOnTime >= 1 && overdueNow === 0
+      ? 'trusted'
+      : settledPayments.size >= 1 || repaid >= 1
+        ? 'settled'
+        : 'new';
+  json(res, 200, {
+    username,
+    level,
+    settledPayments: settledPayments.size,
+    settledVolumePi: Math.round(settledVolume * 100) / 100,
+    storeSales: storePayments.size,
+    storeVolumePi: Math.round(storeVolume * 100) / 100,
+    sanads: {
+      issued: asLender.filter((s) => s.status === 'open' || s.status === 'repaid').length,
+      accepted: asBorrower.length,
+      repaid,
+      repaidOnTime,
+      overdueNow,
+    },
+  });
+});
+
+/* ------------------------------------------------------------- charity box
+   Verifiable donations: every gift is an ordinary settled payment against
+   a campaign invoice, and the public ledger is built from those receipts
+   alone — amount, donor handle, time. The organizer never edits totals. */
+
+function charityView(c) {
+  const invoiceIds = new Set(c.invoiceIds || []);
+  const byPayment = new Map();
+  for (const r of allReceipts()) {
+    if (r.verdict !== VERDICT.ALLOW || !invoiceIds.has(r.subject?.invoiceId)) continue;
+    const pid = r.subject?.paymentId || r.receiptId;
+    if (!byPayment.has(pid)) {
+      byPayment.set(pid, {
+        username: r.subject?.username || 'pioneer',
+        amountPi: Number(r.subject?.amountPi || 0),
+        at: r.issuedAt || r.createdAt || null,
+        receiptId: r.receiptId,
+      });
+    }
+  }
+  const donations = [...byPayment.values()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const raisedPi = Math.round(donations.reduce((sum, d) => sum + d.amountPi, 0) * 100) / 100;
+  return {
+    id: c.id,
+    title: c.title,
+    description: c.description,
+    goalPi: c.goalPi ?? null,
+    organizer: c.organizerUsername,
+    createdAt: c.createdAt,
+    raisedPi,
+    donorCount: new Set(donations.map((d) => d.username)).size,
+    recentDonations: donations.slice(0, 5),
+    progress: c.goalPi ? Math.min(100, Math.round((raisedPi / c.goalPi) * 100)) : null,
+  };
+}
+
+route('POST', '/api/charity/campaigns', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const title = String(body.title || '').trim();
+  if (!title) return json(res, 400, { error: 'a campaign title is required' });
+  const goal = body.goalPi === undefined || body.goalPi === null || body.goalPi === '' ? null : Number(body.goalPi);
+  if (goal !== null && (!Number.isFinite(goal) || goal <= 0)) {
+    return json(res, 400, { error: 'goalPi must be positive when set' });
+  }
+  const campaign = {
+    id: newId('charity'),
+    title: title.slice(0, 120),
+    description: String(body.description || '').slice(0, 500),
+    goalPi: goal === null ? null : Math.round(goal * 100) / 100,
+    organizerUid: ctx.session.uid,
+    organizerUsername: ctx.session.username,
+    invoiceIds: [],
+    createdAt: new Date().toISOString(),
+  };
+  db().charities.unshift(campaign);
+  save();
+  event('charity.created', { campaignId: campaign.id, actor: ctx.session.username });
+  json(res, 201, { campaign: charityView(campaign) });
+});
+
+route('GET', '/api/charity/campaigns', async (req, res) => {
+  json(res, 200, { campaigns: (db().charities || []).map(charityView) });
+});
+
+route('GET', '/api/charity/campaigns/:id', async (req, res, ctx) => {
+  const campaign = (db().charities || []).find((c) => c.id === ctx.params.id);
+  if (!campaign) return json(res, 404, { error: 'campaign not found' });
+  json(res, 200, { campaign: charityView(campaign) });
+});
+
+route('POST', '/api/charity/campaigns/:id/donate', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const campaign = (db().charities || []).find((c) => c.id === ctx.params.id);
+  if (!campaign) return json(res, 404, { error: 'campaign not found' });
+  const amount = Number((ctx.body || {}).amountPi);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10000) {
+    return json(res, 400, { error: 'a positive amountPi (<= 10000) is required' });
+  }
+  const invoice = {
+    id: newId('inv'),
+    label: campaign.title.slice(0, 120),
+    memo: `Donation — ${campaign.title}`.slice(0, 120),
+    amountPi: Math.round(amount * 100) / 100,
+    kind: 'charity-donate',
+    active: true,
+    tenantId: defaultTenant().id,
+    createdBy: ctx.session.uid,
+    createdAt: new Date().toISOString(),
+  };
+  db().invoices.unshift(invoice);
+  campaign.invoiceIds = [...(campaign.invoiceIds || []), invoice.id];
+  save();
+  event('charity.donation_invoice', { campaignId: campaign.id, invoiceId: invoice.id, amountPi: invoice.amountPi, actor: ctx.session.username });
+  json(res, 201, { invoiceId: invoice.id, donatePath: `/app.html?invoice=${invoice.id}` });
 });
 
 route('DELETE', '/api/invoices/:id', async (req, res, ctx) => {
