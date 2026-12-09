@@ -88,6 +88,15 @@ conventional credit bureaus.
 6. The method of claim 1, wherein late charges are computed from the unpaid
    remainder only after an agreed grace window and recorded as terms in the
    fingerprint.
+7. The method of claim 1, wherein the trust level is weighted by the number
+   of distinct counterparties across settled receipts, such that repeated
+   settlements with a single counterparty raise the level materially less
+   than the same count distributed across distinct counterparties
+   (diversity-weighted trust; wash-cycle resistance).
+8. The method of claim 1, wherein settlement of an installment before its
+   due date records a fee credit for the payer (and a reward credit for a
+   staking guarantor upon on-time completion), applicable against future
+   platform service fees — an incentive-side mirror of the late terms.
 
 ## Enablement map
 

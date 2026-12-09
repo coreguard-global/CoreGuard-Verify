@@ -8,7 +8,8 @@ import { createPaymentIntent } from "../../piar1/packages/core/src/intent.js";
 import { createPaymentPolicy } from "../../piar1/packages/core/src/policy.js";
 import { issueReceipt } from "../../piar1/packages/core/src/receipt.js";
 
-import { evaluateWalletSignPolicy, replayPiVerification, verifyPiReceipt, verifyPiTransaction } from "../src/index.js";
+import { evaluateWalletSignPolicy, replayPiVerification, verifyPiReceipt, verifyPiTransaction, verifyTrustExport } from "../src/index.js";
+import { canonicalJson } from "../../piar1/packages/core/src/canonical.js";
 
 const NOW = 1_800_000_000;
 const seed = (label) => createHash("sha256").update(`coreguard-sdk-test:${label}`).digest("hex");
@@ -135,4 +136,23 @@ test("browser wallet guard agrees with the SDK policy on shared fixtures", async
   });
   assert.equal(blocked.allowed, false);
   assert.equal(called, false);
+});
+
+test("trust export fingerprint verifies and tampering fails closed", () => {
+  const core = {
+    username: "pioneer1",
+    level: "settled",
+    settledPayments: 3,
+    settledVolumePi: "12.50",
+    storeSales: 2,
+    repaidOnTime: 1,
+    overdueNow: 0,
+    counterparties: 4,
+  };
+  const fingerprint = createHash("sha256").update(canonicalJson(core)).digest("hex");
+  assert.equal(verifyTrustExport({ core, fingerprint }).valid, true);
+  const tampered = { ...core, settledPayments: 99 };
+  assert.equal(verifyTrustExport({ core: tampered, fingerprint }).valid, false);
+  assert.equal(verifyTrustExport({ core: null, fingerprint }).valid, false);
+  assert.equal(verifyTrustExport({ core, fingerprint: "zz" }).valid, false);
 });

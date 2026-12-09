@@ -21,6 +21,8 @@ interface Profile {
     overdueNow: number;
   };
   commitments?: { asBorrowerOpenPi: number; asLenderOpenPi: number };
+  diversity?: { counterparties: number; effectiveSettled: number };
+  rebateBalancePi?: number;
 }
 
 const LEVEL_LABEL: Record<Profile['level'], string> = {
@@ -70,6 +72,19 @@ export default function ProfilePage() {
     if (!profile) return;
     copyText(`${location.origin}/profile.html?u=${encodeURIComponent(profile.username)}`);
     toast('Profile link copied — put it where buyers can see it', 'ok');
+  }, [profile]);
+
+  const exportTrust = useCallback(async () => {
+    if (!profile) return;
+    try {
+      const res = await fetch(`/api/profile/${encodeURIComponent(profile.username)}/export`);
+      const data = (await res.json().catch(() => null)) as { fingerprint?: string } | null;
+      if (!res.ok || !data?.fingerprint) throw new Error('export failed');
+      copyText(JSON.stringify(data));
+      toast(`Trust export fingerprint ${data.fingerprint.slice(0, 12)}… copied — any partner can verify it`, 'ok');
+    } catch {
+      toast('Could not create the trust export', 'error');
+    }
   }, [profile]);
 
   return (
@@ -158,6 +173,9 @@ export default function ProfilePage() {
                   <button className="btn btn-primary btn-sm" onClick={share}>
                     Share this profile
                   </button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => void exportTrust()}>
+                    Export verifiable trust statement
+                  </button>
                   <a className="btn btn-ghost btn-sm" href="/store.html">
                     Pioneer store
                   </a>
@@ -185,6 +203,12 @@ export default function ProfilePage() {
                 </ul>
                 <p className="tiny dim mt-14">
                   Overdue sanads: {profile.sanads.overdueNow} · Sanads issued: {profile.sanads.issued} · Repaid: {profile.sanads.repaid}
+                  {profile.diversity
+                    ? ` · Distinct settled counterparties: ${profile.diversity.counterparties} (diversity-weighted score ${profile.diversity.effectiveSettled})`
+                    : ''}
+                  {typeof profile.rebateBalancePi === 'number' && profile.rebateBalancePi > 0
+                    ? ` · Earned fee credits balance: ${fmtPi(profile.rebateBalancePi)}`
+                    : ''}
                 </p>
               </section>
 

@@ -578,6 +578,35 @@ const main = async () => {
     ok('circle details are participants-only', outsiderView.status === 403);
     const orgProfile = await req(`/api/profile/${encodeURIComponent(org.user.username)}`);
     ok('profile exposes documentary commitments (not a wallet)', typeof orgProfile.json?.commitments?.asLenderOpenPi === 'number');
+
+    // Portable trust export: fingerprint verifies against the live profile.
+    const exported = await req(`/api/profile/${encodeURIComponent(org.user.username)}/export`);
+    const verified = await req('/api/profile/verify-export', {
+      method: 'POST',
+      body: { username: org.user.username, fingerprint: exported.json?.fingerprint },
+    });
+    ok('trust export fingerprint verifies against current settled evidence', exported.status === 200 && verified.json?.validNow === true);
+    const forged = await req('/api/profile/verify-export', {
+      method: 'POST',
+      body: { username: org.user.username, fingerprint: '0'.repeat(64) },
+    });
+    ok('a forged fingerprint does not verify', forged.json?.validNow === false);
+
+    // Credit freeze generalizes: an overdue borrower cannot open buy plans.
+    const frozenItem = await req('/api/store/items', {
+      method: 'POST',
+      cookie: org.cookie,
+      body: { title: 'Freeze check course', amountPi: 8, kind: 'text', secret: 'FREEZE-CHECK' },
+    });
+    const frozenItemPub = (await req('/api/store/items')).json.items.find((i) => i.title === 'Freeze check course');
+    // ack_borrower holds an accepted, currently-overdue sanad from the late
+    // test above — new plans must refuse them while frozen.
+    const frozenPlan = await req(`/api/store/items/${frozenItemPub.id}/buy-plan`, {
+      method: 'POST',
+      cookie: borrower.cookie,
+      body: { installments: 2 },
+    });
+    ok('overdue borrowers are frozen out of new installment plans', frozenPlan.status === 403 && frozenPlan.json?.code === 'CREDIT_FROZEN', `status ${frozenPlan.status}`);
   }
 
   section('Finance math + agreement legal names');
@@ -652,6 +681,18 @@ const main = async () => {
     const cpid = 'sbx_collat_' + Date.now();
     await req('/api/payments/authorize', { method: 'POST', cookie: borrower.cookie, body: { intentId: cg.intent.id, paymentId: cpid } });
     await req('/api/payments/complete', { method: 'POST', cookie: borrower.cookie, body: { intentId: cg.intent.id, paymentId: cpid } });
+    const stakeBlocked = await req(`/api/sanads/${big.json.sanad.id}/guarantor-accept`, {
+      method: 'POST',
+      cookie: guarantor.cookie,
+      body: { legalName: 'Guarantor Person' },
+    });
+    ok('the guarantor stake must settle before the role is recorded', stakeBlocked.status === 409 && stakeBlocked.json?.code === 'STAKE_REQUIRED');
+    const stakeIntent = (
+      await req('/api/intents', { method: 'POST', cookie: guarantor.cookie, body: { invoiceId: big.json.sanad.guarantorStakeInvoiceId } })
+    ).json;
+    const stakePid = 'sbx_stake_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: guarantor.cookie, body: { intentId: stakeIntent.intent.id, paymentId: stakePid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: guarantor.cookie, body: { intentId: stakeIntent.intent.id, paymentId: stakePid } });
     const gAccepted = await req(`/api/sanads/${big.json.sanad.id}/guarantor-accept`, {
       method: 'POST',
       cookie: guarantor.cookie,
