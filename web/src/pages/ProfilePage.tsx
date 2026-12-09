@@ -7,6 +7,8 @@ import { copyText, fmtPi, toast } from '../lib/api';
 interface Profile {
   username: string;
   level: 'new' | 'settled' | 'trusted';
+  limits?: { active: number; exposurePi: number };
+  usage?: { activeAsLender: number; activeAsBorrower: number; exposurePi: number };
   settledPayments: number;
   settledVolumePi: number;
   storeSales: number;
@@ -184,6 +186,37 @@ export default function ProfilePage() {
                   Overdue sanads: {profile.sanads.overdueNow} · Sanads issued: {profile.sanads.issued} · Repaid: {profile.sanads.repaid}
                 </p>
               </section>
+
+              {profile.limits && profile.usage && (
+                <section className="card">
+                  <h3>Documentation limits</h3>
+                  <p className="small muted mt-8">
+                    At the {profile.level} level: up to {profile.limits.active} active sanads and{' '}
+                    {fmtPi(profile.limits.exposurePi)} open exposure. Limits rise automatically as settled
+                    evidence grows — and fall back when promises go overdue.
+                  </p>
+                  <div className="grid grid-3 mt-14">
+                    <div className="kpi">
+                      <span className="label">Active as lender</span>
+                      <span className="value">
+                        {profile.usage.activeAsLender}/{profile.limits.active}
+                      </span>
+                    </div>
+                    <div className="kpi">
+                      <span className="label">Active as borrower</span>
+                      <span className="value">
+                        {profile.usage.activeAsBorrower}/{profile.limits.active}
+                      </span>
+                    </div>
+                    <div className="kpi">
+                      <span className="label">Open exposure</span>
+                      <span className="value">
+                        {fmtPi(profile.usage.exposurePi)}/{fmtPi(profile.limits.exposurePi)}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              )}
             </div>
           )}
         </div>

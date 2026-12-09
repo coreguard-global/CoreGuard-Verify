@@ -55,28 +55,25 @@ export default function HomePage() {
             <div>
               <span className="eyebrow">
                 <span className="dot" />
-                Pi Network <ModeChip prefix />
+                SANAD · by CoreGuard <ModeChip prefix />
               </span>
-              <h1 className="display" data-i18n-html="home.hero.title">
-                Every Pi payment,
+              <h1 className="display">
+                سلّفت حد Pi؟ خُد سَنَد.
                 <br />
-                <span className="accent">
-                  with a receipt that
-                  <br />
-                  proves itself.
-                </span>
+                <span className="accent">رجّعهولك؟ السند يتقفل بإيصال</span>
               </h1>
-              <p className="lede" data-i18n-html="home.lede">
-                CoreGuard Verify sits between a Pioneer and a merchant&rsquo;s wallet. The server approves the
-                payment against a published price list, the chain settles it, and the whole sequence is sealed
-                into an <strong>evidence receipt</strong> — one anyone can re-verify without trusting us.
+              <p className="lede">
+                Sanad is the documented promise between Pioneers: who owes what, by when — acknowledged by both
+                Pi identities, repaid in Pi, and closed only by a sealed receipt. No screenshots, no
+                &ldquo;I never received it&rdquo;. Underneath sits the same CoreGuard engine: authorization
+                before the wallet opens, fail-closed verdicts, receipts anyone can replay.
               </p>
               <div className="hero-actions">
-                <a className="btn btn-primary btn-lg" href="/app.html">
-                  Pay &amp; verify a payment
+                <a className="btn btn-primary btn-lg" href="/sanad.html">
+                  Create a sanad
                 </a>
-                <a className="btn btn-ghost btn-lg" href="/attack.html">
-                  Run the attack lab
+                <a className="btn btn-ghost btn-lg" href="/profile.html">
+                  See trust profiles
                 </a>
               </div>
               <p className="hero-note">
@@ -157,6 +154,56 @@ export default function HomePage() {
                     {stat('unknown')}
                   </span>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="section-hd">
+              <h2>One promise layer. Every Pioneer product.</h2>
+              <p>Sanad leads; the store, the charity box and trust profiles run on the same receipts.</p>
+            </div>
+            <div className="grid grid-3">
+              <div className="card">
+                <span className="pill pill-orange">SANAD</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Documented promises, repaid in Pi
+                </h3>
+                <p className="small muted mt-8">
+                  Lending between Pioneers, in one payment or in installments — acknowledged by both identities,
+                  closed only by settled receipts.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
+                  Open Sanad
+                </a>
+              </div>
+              <div className="card">
+                <span className="pill pill-orange">STORE</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Pioneer storefront
+                </h3>
+                <p className="small muted mt-8">
+                  Sell digital items for Pi — unlock only for the buyer who paid, or spread the purchase across
+                  installments inside the seller&rsquo;s own plan.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/store.html">
+                  Visit the store
+                </a>
+              </div>
+              <div className="card">
+                <span className="pill pill-orange">CHARITY</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Charity box
+                </h3>
+                <p className="small muted mt-8">
+                  Donations settle as receipts; the public ledger is recomputed from them on every view. Nobody
+                  edits the total.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/charity.html">
+                  Open the charity box
+                </a>
               </div>
             </div>
           </div>

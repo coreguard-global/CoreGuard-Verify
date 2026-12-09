@@ -145,6 +145,8 @@ export function normalizeState(input) {
   // Sanad promises + charity campaigns (consumer products built on invoices).
   if (!Array.isArray(input.sanads)) input.sanads = [];
   if (!Array.isArray(input.charities)) input.charities = [];
+  if (!Array.isArray(input.plans)) input.plans = [];
+  if (!Array.isArray(input.partnerApplications)) input.partnerApplications = [];
   for (const payment of input.payments || []) {
     if (!payment.tenantId) payment.tenantId = tenantOfInvoice.get(payment.invoiceId) || fallback.id;
   }

@@ -21,6 +21,18 @@ interface StoreItem {
   volumePi?: number;
 }
 
+interface Plan {
+  id: string;
+  itemTitle: string;
+  buyerUsername: string;
+  sellerUsername: string;
+  totalPi: number;
+  status: string;
+  paidCount: number;
+  installmentCount: number;
+  installments: Array<{ seq: number; amountPi: number; invoiceId: string; status: string }>;
+}
+
 const buyUrl = (invoiceId: string) => `${location.origin}/app.html?invoice=${encodeURIComponent(invoiceId)}`;
 
 export default function StorePage() {
@@ -28,6 +40,8 @@ export default function StorePage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [items, setItems] = useState<StoreItem[] | null>(null);
   const [mine, setMine] = useState<StoreItem[] | null>(null);
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [planCounts, setPlanCounts] = useState<Record<string, number>>({});
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -54,7 +68,34 @@ export default function StorePage() {
     } catch {
       setMine(null);
     }
+    try {
+      const { plans: rows } = await api<{ plans: Plan[] }>('/api/store/plans/mine');
+      setPlans(rows);
+    } catch {
+      setPlans(null);
+    }
   }, []);
+
+  const buyPlan = useCallback(
+    async (item: StoreItem) => {
+      if (!user) {
+        toast('Sign in with Pi first — the plan is recorded under your name', 'error');
+        return;
+      }
+      const installments = planCounts[item.id] || 3;
+      try {
+        const res = await api<{ firstPayPath: string }>(`/api/store/items/${item.id}/buy-plan`, {
+          method: 'POST',
+          body: { installments },
+        });
+        toast('Installment plan created — pay the first installment to unlock', 'ok');
+        location.href = res.firstPayPath;
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Could not create the plan', 'error');
+      }
+    },
+    [user, planCounts],
+  );
 
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
@@ -263,6 +304,40 @@ export default function StorePage() {
                   )}
                 </section>
               )}
+
+              {user && plans && plans.length > 0 && (
+                <section className="card">
+                  <div className="card-hd">
+                    <h3>Installment plans</h3>
+                    <span className="tiny dim mono">settled receipts mark each installment</span>
+                  </div>
+                  <div className="stack-sm">
+                    {plans.map((p) => {
+                      const next = p.installments.find((i) => i.status !== 'paid');
+                      return (
+                        <div key={p.id} className="flex-between flex-wrap" style={{ gap: 8 }}>
+                          <span>
+                            <strong>{p.itemTitle}</strong>{' '}
+                            <span className="tiny dim">
+                              {p.buyerUsername === user.username ? `from ${p.sellerUsername}` : `to ${p.buyerUsername}`} ·{' '}
+                              {p.paidCount}/{p.installmentCount} paid · {fmtPi(p.totalPi)}
+                            </span>
+                          </span>
+                          {p.status === 'active' && next && p.buyerUsername === user.username ? (
+                            <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(next.invoiceId)}`}>
+                              Pay installment {next.seq} · {fmtPi(next.amountPi)}
+                            </a>
+                          ) : (
+                            <span className={`pill ${p.status === 'complete' ? 'pill-allow' : 'pill-neutral'}`}>
+                              {p.status === 'complete' ? 'complete' : 'active'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
             </div>
 
             <aside className="sidebar stack">
@@ -290,6 +365,22 @@ export default function StorePage() {
                         <a className="btn btn-primary btn-block mt-14" href={`/app.html?invoice=${encodeURIComponent(i.invoiceId)}`}>
                           Buy with Pi
                         </a>
+                        <div className="flex mt-8" style={{ gap: 8 }}>
+                          <select
+                            aria-label={`Installments for ${i.title}`}
+                            value={planCounts[i.id] || 3}
+                            onChange={(e) => setPlanCounts((prev) => ({ ...prev, [i.id]: Number(e.target.value) }))}
+                          >
+                            {[2, 3, 4, 6, 12].map((n) => (
+                              <option key={n} value={n}>
+                                {n} installments
+                              </option>
+                            ))}
+                          </select>
+                          <button className="btn btn-ghost btn-sm" onClick={() => void buyPlan(i)}>
+                            Buy in installments
+                          </button>
+                        </div>
                       </div>
                     ))
                   )}
