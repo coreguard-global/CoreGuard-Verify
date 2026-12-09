@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- React entry: /src/entries/merchant.tsx (built by Vite) -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Merchant hub — CoreGuard Pi Verify</title>
@@ -21,115 +22,14 @@
 <meta name="twitter:title" content="CoreGuard Verify — Evidence Over Narrative">
 <meta name="twitter:description" content="Verifiable Pi payments: prior authorization, fail-closed policy, and receipts anyone can replay. VERIFIED ≠ SAFE · Testnet prototype.">
 <meta name="twitter:image" content="https://coreguard-verify.vercel.app/assets/brand/og-cover.png">
-<link rel="stylesheet" href="/css/coreguard.css">
   <link rel="manifest" href="/manifest.webmanifest">
+  <script type="module" crossorigin src="/assets/merchant-CNHRc_xs.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/Layout-CWUQgNtd.js">
+  <link rel="modulepreload" crossorigin href="/assets/bits-sW8Fp7C0.js">
+  <link rel="stylesheet" crossorigin href="/assets/Layout-D8JvUsyU.css">
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
-
-<header class="nav">
-  <div class="wrap nav-in">
-    <a class="brand" href="/"><img class="brand-mark" src="/assets/brand/shield.png" alt="CoreGuard shield" width="34" height="34">Core<span class="em">Guard</span><span class="brand-tag">Verify · Protect · Empower</span></a>
-    <nav class="nav-links">
-      <a href="/">Home</a>
-      <a href="/app.html">Pay &amp; Verify</a>
-      <a href="/merchant.html">Merchants</a>
-      <a href="/attack.html">Attack Lab</a>
-      <a href="/verify.html">Verify</a>
-      <a href="/developers.html">Developers</a>
-    </nav>
-  </div>
-</header>
-
-<main id="main" class="page">
-  <div class="wrap">
-    <div class="page-hd">
-      <span class="eyebrow"><span class="dot"></span>Merchant · <span data-mode-chip class="mode-chip" style="margin-left:4px">—</span></span>
-      <h1>Your store, with memory.</h1>
-      <p>Every payment attempt is recorded — the settled ones, the refused ones and the ones we could not prove. That is what makes a dispute answerable instead of arguable.</p>
-    </div>
-
-    <div class="grid grid-4 mb-14 hidden" id="kpi-grid">
-      <div class="card card-tight"><div class="kpi"><span class="label">Settled volume</span><span class="value" id="kpi-paidPi">—<small>Pi</small></span></div></div>
-      <div class="card card-tight"><div class="kpi"><span class="label">Settled payments</span><span class="value" id="kpi-paid" style="color:var(--allow)">—</span></div></div>
-      <div class="card card-tight"><div class="kpi"><span class="label">Refused attempts</span><span class="value" id="kpi-blocked" style="color:var(--block)">—</span></div></div>
-      <div class="card card-tight"><div class="kpi"><span class="label">Unproven</span><span class="value" id="kpi-unknown" style="color:var(--unknown)">—</span></div></div>
-    </div>
-
-    <div class="split">
-      <div class="stack">
-        <section class="card" id="pricebook-card">
-          <div class="card-hd"><h3>Price book</h3><span class="tiny dim mono">server-side truth</span></div>
-          <div class="table-wrap">
-            <table class="table">
-              <thead><tr><th>Invoice</th><th>Amount</th><th class="col-id">Id</th></tr></thead>
-              <tbody id="invoice-rows"><tr><td colspan="3" class="dim small">loading…</td></tr></tbody>
-            </table>
-          </div>
-          <hr class="hr">
-          <div class="grid grid-2">
-            <div class="field"><label for="new-label">New invoice label</label><input id="new-label" type="text" placeholder="Verified checkout — 30 days" maxlength="120"></div>
-            <div class="field"><label for="new-amount">Amount (Pi)</label><input id="new-amount" type="number" min="0.01" step="0.01" placeholder="5"></div>
-          </div>
-          <div class="flex flex-wrap mt-14">
-            <button class="btn btn-ghost" id="btn-create" disabled>Publish invoice</button>
-            <button class="btn btn-ghost btn-sm" id="btn-merchant-signin">Sign in with Pi</button>
-            <button class="btn btn-ghost btn-sm hidden" id="btn-merchant-signout">Sign out</button>
-            <button class="btn btn-ghost btn-sm hidden" id="btn-claim">Claim this store</button>
-          </div>
-          <p class="tiny dim mt-8" id="merchant-auth-note">Reading the price book needs no account. The payment ledger and every price-book write belong to the store owner — sign in to check whether that is you.</p>
-        </section>
-
-        <section class="card hidden" id="ledger-card">
-          <div class="card-hd"><h3>Payment ledger</h3><span class="tiny dim mono">newest first</span></div>
-          <div class="table-wrap">
-            <table class="table table-ledger">
-              <thead><tr><th>Payment</th><th>Invoice</th><th>Amount</th><th>Verdict</th><th>Status</th><th>When</th></tr></thead>
-              <tbody id="payment-rows"><tr><td colspan="6" class="dim small">loading…</td></tr></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
-      <aside class="sidebar stack">
-        <div class="card">
-          <div class="card-hd"><h3>Verification badge</h3><span class="pill pill-orange">embed</span></div>
-          <p class="small muted">Renders only from settled receipts and hides itself otherwise. If the store has no proven payment, the badge does not lie.</p>
-          <div class="mt-14" id="badge-mount"></div>
-          <p class="tiny dim mt-8" id="badge-note"></p>
-          <div class="field mt-14">
-            <label>Copy this into any Pi app storefront</label>
-            <label class="visually-hidden" for="badge-snippet">Badge embed snippet</label><textarea id="badge-snippet" readonly rows="4" style="min-height:auto"></textarea>
-          </div>
-          <button class="btn btn-ghost btn-sm mt-8" id="btn-copy-badge">Copy snippet</button>
-        </div>
-
-        <div class="card hidden" id="activity-card">
-          <div class="card-hd"><h3>Recent activity</h3></div>
-          <div class="stack-sm tiny" id="event-list"><span class="dim">loading…</span></div>
-        </div>
-
-        <div class="note" data-i18n-html="merchant.refuse">
-          <strong>Why refuse instead of refund?</strong> A refused attempt costs a support ticket. A refund costs trust, float and time.
-          Refusal happens before the wallet opens, so no funds ever move.
-        </div>
-      </aside>
-    </div>
-  </div>
-</main>
-
-<footer class="footer">
-  <div class="wrap">
-    <div class="footer-base">
-      <span>© 2026 CoreGuard Global · MIT code · Protected brand</span>
-      <span>VERIFIED ≠ SAFE · UNKNOWN ≠ success</span>
-    </div>
-  </div>
-</footer>
-
+<div id="root"></div>
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
-<script src="/js/pi-sdk.js"></script>
-<script type="module" src="/js/merchant.js"></script>
-<script type="module" src="/js/site.js"></script>
 </body>
 </html>

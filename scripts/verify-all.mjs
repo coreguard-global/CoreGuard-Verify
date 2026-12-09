@@ -179,20 +179,20 @@ const main = async () => {
     ok('sandbox lane still issues clearly-labeled local identities', localAlias.username === 'sandbox_alice' && !localAlias.liveVerified);
 
     const readPub = (p) => readFileSync(join(ROOT, p), 'utf8');
-    const piSdk = readPub('public/js/pi-sdk.js');
-    const common = readPub('public/js/common.js');
-    const pay = readPub('public/js/pay.js');
-    const merchant = readPub('public/js/merchant.js');
-    const demo = readPub('public/js/demo.js');
+    const piSdk = readPub('web/src/lib/pi.ts');
+    const common = readPub('web/src/lib/session.ts');
+    const pay = readPub('web/src/pages/PayPage.tsx');
+    const merchant = readPub('web/src/pages/MerchantPage.tsx');
+    const demo = readPub('web/src/pages/DemoPage.tsx');
     ok('SDK wrapper detects the Pi Sandbox ancestor/host', piSdk.includes('sandbox.minepi.com') && piSdk.includes('ancestorOrigins'));
     ok('SDK wrapper derives the sandbox flag from server mode', piSdk.includes('initForMode') && piSdk.includes("serverMode !== 'live'"));
     ok('shared sign-in refuses to fabricate a token in live mode', common.includes('signInWithPi') && common.includes('PI_BROWSER_REQUIRED'));
     ok('pay page auto-starts Pi auth inside the bridge and never presets a sandbox token', pay.includes('piBridgeLikely()') && pay.includes('signInWithPi') && !pay.includes("let accessToken = 'sandbox.pioneer'"));
     ok('merchant page shares the same live-safe sign-in', merchant.includes('signInWithPi') && !merchant.includes("let accessToken = 'sandbox.merchant'"));
     ok('demo page shares the same live-safe sign-in', demo.includes('signInWithPi') && !demo.includes("let accessToken = 'sandbox.pioneer'"));
-    ok('identity pills keep the exact Pi username case', readPub('public/css/coreguard.css').includes('.pill-identity') && pay.includes('pill-identity'));
+    ok('identity pills keep the exact Pi username case', readPub('web/src/styles.css').includes('.pill-identity') && pay.includes('pill-identity'));
     ok('sign-in confirms the session cookie was kept before claiming success', common.includes('PI_SESSION_NOT_STORED'));
-    ok('pay page repairs a dropped session instead of failing every payment', pay.includes('err.status !== 401') && pay.includes('setUser(null)'));
+    ok('pay page repairs a dropped session instead of failing every payment', pay.includes('err.status !== 401') && pay.includes('applyUser(null)'));
 
     // Embedded Pi Browser contexts drop SameSite=Strict cookies, which made
     // sign-in succeed and the first payment fail with "Pi session required".
@@ -230,11 +230,13 @@ const main = async () => {
 
     const pages = ['index.html', 'app.html', 'merchant.html', 'attack.html', 'verify.html', 'demo.html', 'developers.html', 'docs.html', 'privacy.html', 'terms.html', 'brand.html'];
     const readPage = (p) => readFileSync(join(ROOT, 'public', p), 'utf8');
+    const readSrc = (p) => readFileSync(join(ROOT, p), 'utf8');
     ok('every page carries the icon set and social cards', pages.every((p) => { const h = readPage(p); return h.includes('apple-touch-icon') && h.includes('og:image') && h.includes('twitter:card'); }));
-    ok('every page header wears the real shield mark', pages.every((p) => readPage(p).includes('/assets/brand/shield.png')));
+    ok('every page header wears the real shield mark', readSrc('web/src/components/Layout.tsx').includes('/assets/brand/shield.png'));
     ok('no page still references the retired generic mark', pages.every((p) => !readPage(p).includes('/assets/mark.svg')));
-    ok('home hero carries the official dark banner', readPage('index.html').includes('hero-banner') && readPage('index.html').includes('/assets/brand/banner-dark.png'));
-    ok('brand page publishes sizes, colors and downloads', readPage('brand.html').includes('#FF8A00') && readPage('brand.html').includes('shield-16.png') && readPage('brand.html').includes('Every size, one shield'));
+    ok('home hero carries the official dark banner', readSrc('web/src/pages/HomePage.tsx').includes('hero-banner') && readSrc('web/src/pages/HomePage.tsx').includes('/assets/brand/banner-dark.png'));
+    ok('brand page publishes sizes, colors and downloads', readSrc('web/src/pages/BrandPage.tsx').includes('#FF8A00') && readSrc('web/src/pages/BrandPage.tsx').includes('shield-${s}.png') && readSrc('web/src/pages/BrandPage.tsx').includes('Every size, one shield'));
+    ok('built shells mount the React roots', pages.every((p) => readPage(p).includes('id="root"')));
 
     const manifest = await req('/manifest.webmanifest');
     let parsed = null;
@@ -1858,7 +1860,10 @@ const main = async () => {
   const docsPage = await req('/docs.html');
   ok(
     'the interactive docs page is served and reads the spec',
-    docsPage.status === 200 && docsPage.text.includes('/api/openapi.json') && docsPage.text.includes('docs-filter'),
+    docsPage.status === 200 &&
+      docsPage.text.includes('id="root"') &&
+      readFileSync(join(ROOT, 'web/src/pages/DocsPage.tsx'), 'utf8').includes('/api/openapi.json') &&
+      readFileSync(join(ROOT, 'web/src/pages/DocsPage.tsx'), 'utf8').includes('docs-filter'),
     `status ${docsPage.status}`
   );
 

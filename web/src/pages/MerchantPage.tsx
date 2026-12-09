@@ -1,0 +1,528 @@
+/* Merchant hub: public price book, owner-only ledger, badge snippet. */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PageChrome, ModeChip } from '../components/Layout';
+import { Pill } from '../components/bits';
+import { api, copyText, fmtPi, shortId, timeAgo, toast, ApiError } from '../lib/api';
+import { tf } from '../lib/i18n';
+import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
+import type { Invoice, PublicConfig, SessionUser } from '../lib/types';
+
+const BADGE_INVOICE = 'inv_checkout_50';
+
+interface MerchantIdentity {
+  isOwner?: boolean;
+  owner?: { username: string } | null;
+  claimable?: boolean;
+  claimPolicy?: string;
+  [key: string]: unknown;
+}
+
+interface Summary {
+  payments: Array<Record<string, unknown>>;
+  events: Array<{ type: string; at: string }>;
+  totals: { paidPi: number; paid: number; blocked: number; unknown: number };
+}
+
+type BadgeState = 'verified' | 'unverified' | 'unavailable' | 'loading';
+
+function badgeWording(state: BadgeState, payments: number | null): string {
+  if (state === 'verified') {
+    if (payments === 1) return tf('Rendered from 1 settled receipt on {invoice}.', { invoice: BADGE_INVOICE });
+    if (payments && payments > 1) return tf('Rendered from {n} settled receipts on {invoice}.', { n: payments, invoice: BADGE_INVOICE });
+    return tf('Rendered from settled receipts on {invoice}.', { invoice: BADGE_INVOICE });
+  }
+  if (state === 'unverified') {
+    return tf(
+      'Withheld: no settled receipt exists yet for {invoice}, so the badge renders nothing. Pay that invoice from Pay & Verify to turn it on.',
+      { invoice: BADGE_INVOICE },
+    );
+  }
+  if (state === 'unavailable') {
+    return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this server.';
+  }
+  return 'Loading the badge preview…';
+}
+
+export default function MerchantPage() {
+  const [cfg, setCfg] = useState<PublicConfig | null>(null);
+  const [session, setSession] = useState<SessionUser | null>(null);
+  const [identity, setIdentity] = useState<MerchantIdentity | null>(null);
+  const [invoices, setInvoices] = useState<Invoice[] | null>(null);
+  const [bookError, setBookError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [label, setLabel] = useState('');
+  const [amount, setAmount] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+  const [badge, setBadge] = useState<{ state: BadgeState; payments: number | null }>({ state: 'loading', payments: null });
+
+  const badgeMountRef = useRef<HTMLDivElement | null>(null);
+  const cfgRef = useRef<PublicConfig | null>(null);
+  const sessionRef = useRef<SessionUser | null>(null);
+  const owner = Boolean(identity?.isOwner);
+
+  const snippet = `<div id="cg-badge"></div>\n<script src="${location.origin}/embed-badge.js" data-invoice="${BADGE_INVOICE}" data-target="cg-badge"><\/script>`;
+
+  const refreshIdentity = useCallback(async () => {
+    try {
+      setIdentity(await api<MerchantIdentity>('/api/merchant'));
+    } catch {
+      setIdentity(null);
+    }
+  }, []);
+
+  const loadBook = useCallback(async () => {
+    try {
+      const { invoices: rows } = await api<{ invoices: Invoice[] }>('/api/invoices');
+      setInvoices(rows);
+      setBookError(null);
+    } catch (err) {
+      setBookError(err instanceof Error ? err.message : 'Could not load the price book');
+    }
+  }, []);
+
+  const loadSummary = useCallback(async () => {
+    if (!owner) return;
+    try {
+      setSummary(await api<Summary>('/api/merchant/summary'));
+    } catch (err) {
+      // The session expired or the store changed hands: re-read the identity
+      // so the ledger disappears instead of showing a stale copy.
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        if (err.status === 401) {
+          sessionRef.current = null;
+          setSession(null);
+        }
+        await refreshIdentity();
+      }
+    }
+  }, [owner, refreshIdentity]);
+
+  const signIn = useCallback(async (): Promise<SessionUser | null> => {
+    setSigningIn(true);
+    try {
+      // Live mode sends only a real Pi access token (verified server-side
+      // against GET /v2/me); no bridge means a clear error, never a fake token.
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'], sandboxToken: 'sandbox.merchant' });
+      sessionRef.current = u;
+      setSession(u);
+      await refreshIdentity();
+      toast(`Signed in as ${u.username}`, 'ok');
+      return u;
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error');
+      return null;
+    } finally {
+      setSigningIn(false);
+    }
+  }, [refreshIdentity]);
+
+  const signOut = useCallback(async () => {
+    await api('/api/session', { method: 'DELETE' }).catch(() => {});
+    sessionRef.current = null;
+    setSession(null);
+    setSummary(null);
+    await refreshIdentity();
+    toast('Signed out — the price book stays public to read', 'ok');
+  }, [refreshIdentity]);
+
+  const claim = useCallback(async () => {
+    try {
+      await api('/api/merchant/claim', { method: 'POST' });
+      toast('Store claimed — the ledger is yours', 'ok');
+      await refreshIdentity();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Claim failed', 'error');
+      // 409: someone claimed it between the button appearing and the click.
+      if (err instanceof ApiError && err.status === 409) await refreshIdentity();
+    }
+  }, [refreshIdentity]);
+
+  const createInvoice = useCallback(async () => {
+    if (!sessionRef.current) {
+      toast('Sign in with Pi first — a published price is a signed statement', 'error');
+      return;
+    }
+    if (!owner) {
+      toast(
+        identity?.owner
+          ? `Only ${identity.owner.username} can publish to this store`
+          : 'This store has no owner configured — the operator must set one before anything can be published',
+        'error',
+      );
+      return;
+    }
+    const amountPi = Number(amount);
+    if (!label.trim() || !Number.isFinite(amountPi) || amountPi <= 0) {
+      toast('Label and a positive amount are required', 'error');
+      return;
+    }
+    try {
+      await api('/api/invoices', { method: 'POST', body: { label: label.trim(), amountPi } });
+      setLabel('');
+      setAmount('');
+      toast('Invoice published to the price book', 'ok');
+      await Promise.all([loadBook(), loadSummary()]);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Publish failed', 'error');
+    }
+  }, [amount, identity, label, loadBook, loadSummary, owner]);
+
+  /* Boot: config, public book, session restore / immediate Pi sign-in. */
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const loaded = await loadConfig();
+      if (!alive) return;
+      cfgRef.current = loaded;
+      setCfg(loaded);
+      initPiForMode(loaded);
+      await loadBook();
+      try {
+        const me = await api<{ user: SessionUser | null }>('/api/me');
+        if (me.user) {
+          sessionRef.current = me.user;
+          setSession(me.user);
+        } else if (piBridgeLikely()) {
+          // Inside Pi Browser / Pi Sandbox: real Pi authentication starts immediately.
+          await signIn();
+        }
+      } catch {
+        /* signed-out state stands */
+      }
+      await refreshIdentity();
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Owner ledger: load now and poll, exactly like the vanilla hub. */
+  useEffect(() => {
+    if (!owner) return;
+    void loadSummary();
+    const t = window.setInterval(() => void loadSummary(), 15000);
+    return () => window.clearInterval(t);
+  }, [owner, loadSummary]);
+
+  /* Live badge preview using the same embed script merchants would ship. */
+  useEffect(() => {
+    const mount = badgeMountRef.current;
+    if (!mount) return;
+    const sync = () => {
+      const state = mount.getAttribute('data-cg-badge');
+      const payments = Number(mount.getAttribute('data-cg-payments'));
+      if (state === 'verified' || state === 'unverified' || state === 'unavailable') {
+        setBadge({ state, payments: Number.isFinite(payments) ? payments : null });
+      }
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(mount, { attributes: true, attributeFilter: ['data-cg-badge', 'data-cg-payments'] });
+    const s = document.createElement('script');
+    s.src = '/embed-badge.js';
+    s.dataset.invoice = BADGE_INVOICE;
+    s.dataset.target = 'badge-mount';
+    document.body.appendChild(s);
+    return () => {
+      observer.disconnect();
+      s.remove();
+    };
+  }, []);
+
+  const authNote = !session
+    ? 'Reading the price book needs no account. The payment ledger and every price-book write belong to the store owner — sign in to check whether that is you.'
+    : !identity
+      ? 'Could not read the store identity — reload to check whether this account owns the store.'
+      : owner
+        ? `Owner session: ${session.username}. The ledger and price-book writes are enabled for this account, and only this account.`
+        : identity?.owner
+          ? `This store is owned by ${identity.owner.username}. The ledger and price-book writes are theirs; the price book stays readable by anyone.`
+          : identity?.claimPolicy === 'sandbox-demo'
+            ? 'This store has no owner yet. Claim it to unlock the ledger and price-book writes — the demo claim can only happen once.'
+            : 'This store has no owner configured, so nobody can read the ledger or change prices yet. The operator sets the owner with PI_MERCHANT_UID or scripts/set-merchant.mjs — a visitor cannot claim it.';
+
+  return (
+    <PageChrome>
+      <main id="main" className="page">
+        <div className="wrap">
+          <div className="page-hd">
+            <span className="eyebrow">
+              <span className="dot" />
+              Merchant · <ModeChip prefix />
+            </span>
+            <h1>Your store, with memory.</h1>
+            <p>
+              Every payment attempt is recorded — the settled ones, the refused ones and the ones we could not
+              prove. That is what makes a dispute answerable instead of arguable.
+            </p>
+          </div>
+
+          {owner && (
+            <div className="grid grid-4 mb-14" id="kpi-grid">
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">Settled volume</span>
+                  <span className="value" id="kpi-paidPi">
+                    {summary ? (
+                      <>
+                        {summary.totals.paidPi}
+                        <small>Pi</small>
+                      </>
+                    ) : (
+                      <>
+                        —<small>Pi</small>
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">Settled payments</span>
+                  <span className="value" id="kpi-paid" style={{ color: 'var(--allow)' }}>
+                    {summary?.totals.paid ?? '—'}
+                  </span>
+                </div>
+              </div>
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">Refused attempts</span>
+                  <span className="value" id="kpi-blocked" style={{ color: 'var(--block)' }}>
+                    {summary?.totals.blocked ?? '—'}
+                  </span>
+                </div>
+              </div>
+              <div className="card card-tight">
+                <div className="kpi">
+                  <span className="label">Unproven</span>
+                  <span className="value" id="kpi-unknown" style={{ color: 'var(--unknown)' }}>
+                    {summary?.totals.unknown ?? '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="split">
+            <div className="stack">
+              <section className="card" id="pricebook-card">
+                <div className="card-hd">
+                  <h3>Price book</h3>
+                  <span className="tiny dim mono">server-side truth</span>
+                </div>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Invoice</th>
+                        <th>Amount</th>
+                        <th className="col-id">Id</th>
+                      </tr>
+                    </thead>
+                    <tbody id="invoice-rows">
+                      {bookError ? (
+                        <tr>
+                          <td colSpan={3} className="dim small">
+                            {bookError}
+                          </td>
+                        </tr>
+                      ) : !invoices ? (
+                        <tr>
+                          <td colSpan={3} className="dim small">
+                            loading…
+                          </td>
+                        </tr>
+                      ) : !invoices.length ? (
+                        <tr>
+                          <td colSpan={3} className="dim small">
+                            The price book is empty.
+                          </td>
+                        </tr>
+                      ) : (
+                        invoices.map((i) => (
+                          <tr key={i.id}>
+                            <td>
+                              <strong>{i.label}</strong>
+                              <br />
+                              <span className="tiny dim">{i.memo || ''}</span>
+                              <br />
+                              <span className="tiny dim mono id-inline">{i.id}</span>
+                            </td>
+                            <td className="nowrap">
+                              <strong>{fmtPi(i.amountPi)}</strong>
+                              {i.settled ? (
+                                <>
+                                  <br />
+                                  <span className="tiny dim">settled</span>
+                                </>
+                              ) : null}
+                            </td>
+                            <td className="mono col-id">{i.id}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <hr className="hr" />
+                <div className="grid grid-2">
+                  <div className="field">
+                    <label htmlFor="new-label">New invoice label</label>
+                    <input
+                      id="new-label"
+                      type="text"
+                      placeholder="Verified checkout — 30 days"
+                      maxLength={120}
+                      value={label}
+                      onChange={(e) => setLabel(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="new-amount">Amount (Pi)</label>
+                    <input
+                      id="new-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="5"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap mt-14">
+                  <button
+                    className="btn btn-ghost"
+                    id="btn-create"
+                    disabled={!owner}
+                    title={owner ? '' : 'Only the store owner can publish a price'}
+                    onClick={() => void createInvoice()}
+                  >
+                    Publish invoice
+                  </button>
+                  {!session && (
+                    <button className="btn btn-ghost btn-sm" id="btn-merchant-signin" disabled={signingIn} onClick={() => void signIn()}>
+                      {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
+                    </button>
+                  )}
+                  {session && (
+                    <button className="btn btn-ghost btn-sm" id="btn-merchant-signout" onClick={() => void signOut()}>
+                      Sign out
+                    </button>
+                  )}
+                  {identity?.claimable && (
+                    <button className="btn btn-ghost btn-sm" id="btn-claim" onClick={() => void claim()}>
+                      Claim this store
+                    </button>
+                  )}
+                </div>
+                <p className="tiny dim mt-8" id="merchant-auth-note">
+                  {authNote}
+                </p>
+              </section>
+
+              {owner && (
+                <section className="card" id="ledger-card">
+                  <div className="card-hd">
+                    <h3>Payment ledger</h3>
+                    <span className="tiny dim mono">newest first</span>
+                  </div>
+                  <div className="table-wrap">
+                    <table className="table table-ledger">
+                      <thead>
+                        <tr>
+                          <th>Payment</th>
+                          <th>Invoice</th>
+                          <th>Amount</th>
+                          <th>Verdict</th>
+                          <th>Status</th>
+                          <th>When</th>
+                        </tr>
+                      </thead>
+                      <tbody id="payment-rows">
+                        {!summary?.payments?.length ? (
+                          <tr>
+                            <td colSpan={6} className="dim small">
+                              No payments yet. <a href="/app.html">Run one from Pay &amp; Verify →</a>
+                            </td>
+                          </tr>
+                        ) : (
+                          summary.payments.map((p, idx) => (
+                            <tr key={String(p.id || idx)}>
+                              <td className="mono">{shortId(p.id as string, 12, 5)}</td>
+                              <td className="mono">{shortId(p.invoiceId as string, 12, 4)}</td>
+                              <td className="nowrap">{fmtPi(p.amountPi as number)}</td>
+                              <td>
+                                <Pill verdict={String(p.verdict || p.status || '')} />
+                              </td>
+                              <td className="mono">{String(p.status || '')}</td>
+                              <td className="dim nowrap">{timeAgo(p.createdAt as string)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+            </div>
+
+            <aside className="sidebar stack">
+              <div className="card">
+                <div className="card-hd">
+                  <h3>Verification badge</h3>
+                  <span className="pill pill-orange">embed</span>
+                </div>
+                <p className="small muted">
+                  Renders only from settled receipts and hides itself otherwise. If the store has no proven
+                  payment, the badge does not lie.
+                </p>
+                <div className="mt-14" id="badge-mount" ref={badgeMountRef} />
+                <p className="tiny dim mt-8" id="badge-note">
+                  {badgeWording(badge.state, badge.payments)}
+                </p>
+                <div className="field mt-14">
+                  <label>Copy this into any Pi app storefront</label>
+                  <label className="visually-hidden" htmlFor="badge-snippet">
+                    Badge embed snippet
+                  </label>
+                  <textarea id="badge-snippet" readOnly rows={4} style={{ minHeight: 'auto' }} value={snippet} />
+                </div>
+                <button className="btn btn-ghost btn-sm mt-8" id="btn-copy-badge" onClick={() => copyText(snippet)}>
+                  Copy snippet
+                </button>
+              </div>
+
+              {owner && (
+                <div className="card" id="activity-card">
+                  <div className="card-hd">
+                    <h3>Recent activity</h3>
+                  </div>
+                  <div className="stack-sm tiny" id="event-list">
+                    {summary?.events?.length ? (
+                      summary.events.map((e, idx) => (
+                        <div className="flex-between" style={{ gap: 10 }} key={idx}>
+                          <span className="mono dim">{e.type}</span>
+                          <span className="dim">{timeAgo(e.at)}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="dim">no activity yet</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="note" data-i18n-html="merchant.refuse">
+                <strong>Why refuse instead of refund?</strong> A refused attempt costs a support ticket. A refund
+                costs trust, float and time. Refusal happens before the wallet opens, so no funds ever move.
+              </div>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </PageChrome>
+  );
+}

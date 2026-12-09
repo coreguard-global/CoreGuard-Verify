@@ -1,0 +1,91 @@
+/* Shared browser helpers — no framework leakage; React components import these. */
+
+import { tf } from './i18n';
+
+export class ApiError extends Error {
+  status: number;
+  data: unknown;
+  constructor(message: string, status: number, data?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+  }
+}
+
+export async function api<T = Record<string, unknown>>(
+  path: string,
+  opts: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const { method = 'GET', body } = opts;
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: 'same-origin',
+  });
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const d = (data ?? {}) as { error?: string; detail?: string };
+    throw new ApiError(d.error || d.detail || `Request failed (${res.status})`, res.status, data);
+  }
+  return data as T;
+}
+
+export const fmtPi = (n: unknown): string =>
+  `${Number(n) % 1 === 0 ? Number(n) : Number(n).toFixed(2)} Pi`;
+
+export function shortId(id: unknown, head = 10, tail = 4): string {
+  const s = String(id || '');
+  return s.length <= head + tail + 1 ? s : `${s.slice(0, head)}…${s.slice(-tail)}`;
+}
+
+export function timeAgo(iso: string | undefined): string {
+  if (!iso) return '';
+  const diff = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diff)) return '';
+  const s = Math.round(diff / 1000);
+  if (s < 60) return tf('{n}s ago', { n: Math.max(s, 0) });
+  if (m(s) < 60) return tf('{n}m ago', { n: m(s) });
+  if (h(s) < 24) return tf('{n}h ago', { n: h(s) });
+  return tf('{n}d ago', { n: d(s) });
+}
+const m = (s: number) => Math.floor(s / 60);
+const h = (s: number) => Math.floor(s / 3600);
+const d = (s: number) => Math.floor(s / 86400);
+
+export function copyText(text: string): void {
+  const done = () => toast('Copied to clipboard', 'ok');
+  const failed = () => toast('Copy failed — select the text manually', 'error');
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done, failed);
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy') ? done() : failed();
+    } catch {
+      failed();
+    } finally {
+      ta.remove();
+    }
+  }
+}
+
+/* Toasts ride a DOM event so any component can fire one and the single
+   ToastHost in the layout renders the stack — same UX as the vanilla era. */
+export interface ToastDetail {
+  message: string;
+  kind?: string;
+}
+
+export function toast(message: string, kind = ''): void {
+  window.dispatchEvent(new CustomEvent<ToastDetail>('cg-toast', { detail: { message, kind } }));
+}

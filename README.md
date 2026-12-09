@@ -183,7 +183,7 @@ prove the files match what the release page published.
 
 The seven public pages are written in English and stay English: `<html lang="en">` is in the file,
 `?lang=ar` still serves the English document, and the switch is applied in the browser by
-`public/js/i18n.js`. Arabic lives in one dictionary keyed by the English string, so a missing key
+`web/src/lib/i18n.ts`. Arabic lives in one dictionary keyed by the English string, so a missing key
 degrades to English instead of breaking the page; blocks that mix prose with `<code>` opt in through
 `data-i18n-html`. Choosing a language stores `cg_lang` and reloads, and `?lang=` wins over the stored
 value. The same file sets `dir="rtl"` for Arabic, keeps identifiers and receipts LTR, and exposes the
@@ -294,12 +294,31 @@ npm run zk:verify -- --binding=zk/vectors/binding.json --ceiling=500000000
 ## Official Pi SDK
 
 The browser SDK is loaded from Pi's own origin (`https://sdk.minepi.com/pi-sdk.js`)
-on the app and merchant pages, and `public/js/pi-sdk.js` is the one wrapper that
+on the app and merchant pages, and `web/src/lib/pi.ts` is the one wrapper that
 initializes it, detects Pi Browser, authenticates, and starts payments. Outside
 Pi Browser it returns no token, so the app keeps its sandbox lane instead of
 throwing. CSP allows exactly those Pi origins. The server transport covers the
 official Platform API surface: user verification, approve, complete, cancel,
 payment reads, incomplete payments and app-to-user payments.
+
+## Frontend build (React + Vite + TypeScript)
+
+The public pages are a multi-page React 19 + TypeScript app (`web/`), built by
+Vite (`target: es2019`, so the bundles stay runnable in the Pi Browser WebView)
+into `public/` — the directory the server and Vercel serve. Every legacy URL is
+preserved (`/app.html`, `/merchant.html`, …) and the Pi SDK stays a classic
+script tag loaded before the bundles. Static product assets that third parties
+embed or fetch by URL (`/embed-badge.js`, `/sdk/pi-verify.mjs`,
+`/validation-key.txt`, brand icons, the manifest) live in `web/public/` and are
+copied verbatim. Rebuild after any `web/` change:
+
+```
+npm run build:web   # cleans public/, type-checks, then vite build
+```
+
+The committed `public/` output is what deploys; there is no build step at
+deploy time. The server remains the source of truth — React renders state the
+API returns and can never authorize a payment by itself.
 
 ## x402 Pi scheme and FABRIC conformance
 
@@ -464,7 +483,9 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            store.mjs (mutable bookkeeping) · evidence.mjs (append-only evidence) ·
            storage.mjs (JSON/SQLite + lease) · kms.mjs (key providers) · paths.mjs ·
            lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
-public/    pages, design system (css/coreguard.css), embed-badge.js, sdk/pi-verify.mjs
+web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
+           vite build output lands in public/ (pages, design system, brand assets,
+           embed-badge.js, sdk/pi-verify.mjs)
 scripts/   verify-all.mjs (277 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
