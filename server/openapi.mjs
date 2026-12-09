@@ -92,6 +92,98 @@ export const OPENAPI_SPEC = {
         responses: { 201: json(free), 401: err('Session required'), 403: err('Not the store owner') },
       },
     },
+    '/api/sanads': {
+      post: {
+        summary: 'Create a documented promise (sanad) for a named Pioneer borrower',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['borrowerUsername', 'amountPi', 'dueDate'],
+          properties: {
+            borrowerUsername: { type: 'string' },
+            amountPi: { type: 'number' },
+            dueDate: { type: 'string' },
+            note: { type: 'string' },
+          },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
+    '/api/sanads/mine': {
+      get: {
+        summary: 'Your sanads as lender or borrower',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/sanads/{id}': {
+      get: {
+        summary: 'One sanad (participants only)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not a participant'), 404: err('Not found') },
+      },
+    },
+    '/api/sanads/{id}/accept': {
+      post: {
+        summary: 'Borrower acknowledges the sanad with their verified Pi session',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Only the named borrower'), 404: err('Not found'), 409: err('Not pending') },
+      },
+    },
+    '/api/sanads/{id}/cancel': {
+      post: {
+        summary: 'Lender cancels a pending sanad',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Only the lender'), 404: err('Not found'), 409: err('Not pending') },
+      },
+    },
+    '/api/profile/{username}': {
+      get: {
+        summary: 'Public trust profile computed only from settled receipts and sanads',
+        parameters: [param('username', 'Pi username')],
+        responses: { 200: json(free) },
+      },
+    },
+    '/api/charity/campaigns': {
+      get: { summary: 'Public charity campaigns with receipt-built ledgers', responses: { 200: json(free) } },
+      post: {
+        summary: 'Start a verifiable donation campaign',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['title'],
+          properties: {
+            title: { type: 'string' },
+            description: { type: 'string' },
+            goalPi: { type: 'number' },
+          },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
+    '/api/charity/campaigns/{id}': {
+      get: {
+        summary: 'One campaign with its donation ledger',
+        parameters: [param('id', 'Campaign id')],
+        responses: { 200: json(free), 404: err('Not found') },
+      },
+    },
+    '/api/charity/campaigns/{id}/donate': {
+      post: {
+        summary: 'Create a donation invoice for a campaign (pay it on the app page)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Campaign id')],
+        requestBody: body({
+          type: 'object',
+          required: ['amountPi'],
+          properties: { amountPi: { type: 'number' } },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required'), 404: err('Not found') },
+      },
+    },
     '/api/store/items': {
       get: { summary: 'Public pioneer storefront (content stays locked until paid)', responses: { 200: json(free) } },
       post: {

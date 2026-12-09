@@ -290,6 +290,98 @@ const main = async () => {
     ok('seller sees one sale and its volume (not two receipts)', mineItem?.sales === 1 && mineItem?.volumePi === 2, JSON.stringify(mineItem));
   }
 
+  section('Sanad promises + trust profile');
+  {
+    const lender = await signIn('sanad_lender');
+    const bob = await signIn('sanad_bob');
+    const carol = await signIn('sanad_carol');
+    const created = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: bob.user.username, amountPi: 10, dueDate: new Date(Date.now() + 7 * 86400000).toISOString(), note: 'phone repair' },
+    });
+    ok('a lender can issue a sanad naming the borrower', created.status === 201 && created.json?.sanad?.status === 'pending', `status ${created.status}`);
+    const sanad = created.json.sanad;
+    const self = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: lender.user.username, amountPi: 1, dueDate: new Date(Date.now() + 86400000).toISOString() },
+    });
+    ok('a sanad to yourself is refused', self.status === 400);
+    const wrongAccept = await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: carol.cookie });
+    ok('only the named borrower can accept', wrongAccept.status === 403);
+    const accepted = await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: bob.cookie });
+    ok('the named borrower accepts with their Pi session', accepted.status === 200 && accepted.json?.sanad?.status === 'open');
+    const replay = await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: bob.cookie });
+    ok('accepting twice is refused', replay.status === 409);
+
+    const { intent } = (await req('/api/intents', { method: 'POST', cookie: bob.cookie, body: { invoiceId: sanad.repayInvoiceId } })).json;
+    const repayPayId = 'sbx_sanad_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: bob.cookie, body: { intentId: intent.id, paymentId: repayPayId } });
+    const done = await req('/api/payments/complete', { method: 'POST', cookie: bob.cookie, body: { intentId: intent.id, paymentId: repayPayId } });
+    ok('repayment settles through the ordinary flow', done.json?.verdict === 'ALLOW');
+
+    const mine = await req('/api/sanads/mine', { cookie: bob.cookie });
+    const closed = (mine.json?.sanads || []).find((s) => s.id === sanad.id);
+    ok('the settled repayment closes the sanad on time', closed?.status === 'repaid' && closed?.onTime === true && !!closed?.repaidReceiptId);
+
+    const lateCreated = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: bob.user.username, amountPi: 3, dueDate: new Date(Date.now() - 86400000).toISOString() },
+    });
+    await req(`/api/sanads/${lateCreated.json.sanad.id}/accept`, { method: 'POST', cookie: bob.cookie });
+    const bobMine = await req('/api/sanads/mine', { cookie: bob.cookie });
+    const late = (bobMine.json?.sanads || []).find((s) => s.id === lateCreated.json.sanad.id);
+    ok('an open sanad past its due date reads overdue, never repaid', late?.computedStatus === 'overdue');
+
+    const profile = await req(`/api/profile/${encodeURIComponent(bob.user.username)}`);
+    ok(
+      'trust profile counts only settled evidence',
+      profile.status === 200 &&
+        profile.json?.sanads?.repaidOnTime === 1 &&
+        profile.json?.sanads?.overdueNow === 1 &&
+        profile.json?.settledPayments >= 1 &&
+        ['settled', 'trusted'].includes(profile.json?.level),
+      JSON.stringify(profile.json),
+    );
+    const fresh = await req('/api/profile/never_seen_pioneer_xyz');
+    ok('a pioneer with no evidence is honestly new', fresh.status === 200 && fresh.json?.level === 'new' && fresh.json?.settledPayments === 0);
+  }
+
+  section('Charity box');
+  {
+    const org = await signIn('charity_org');
+    const donor = await signIn('charity_donor');
+    const anon = await req('/api/charity/campaigns', { method: 'POST', body: { title: 'anon' } });
+    ok('opening a campaign needs a session', anon.status === 401);
+    const created = await req('/api/charity/campaigns', {
+      method: 'POST',
+      cookie: org.cookie,
+      body: { title: 'School supplies', description: 'notebooks for our village school', goalPi: 100 },
+    });
+    ok('a signed-in pioneer opens a campaign', created.status === 201 && created.json?.campaign?.raisedPi === 0, `status ${created.status}`);
+    const campaignId = created.json.campaign.id;
+    const donate = await req(`/api/charity/campaigns/${campaignId}/donate`, {
+      method: 'POST',
+      cookie: donor.cookie,
+      body: { amountPi: 15 },
+    });
+    ok('a donation creates its own payable invoice', donate.status === 201 && !!donate.json?.invoiceId);
+    const { intent } = (await req('/api/intents', { method: 'POST', cookie: donor.cookie, body: { invoiceId: donate.json.invoiceId } })).json;
+    const donatePayId = 'sbx_charity_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: donor.cookie, body: { intentId: intent.id, paymentId: donatePayId } });
+    const done = await req('/api/payments/complete', { method: 'POST', cookie: donor.cookie, body: { intentId: intent.id, paymentId: donatePayId } });
+    ok('the donation settles through the ordinary flow', done.json?.verdict === 'ALLOW');
+    const list = await req('/api/charity/campaigns');
+    const pub = (list.json?.campaigns || []).find((c) => c.id === campaignId);
+    ok(
+      'the public ledger is built from the settled receipt alone',
+      pub?.raisedPi === 15 && pub?.donorCount === 1 && pub?.progress === 15 && pub?.recentDonations?.[0]?.username === donor.user.username,
+      JSON.stringify(pub),
+    );
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section

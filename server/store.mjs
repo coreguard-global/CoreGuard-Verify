@@ -142,6 +142,9 @@ export function normalizeState(input) {
   // ordinary invoices plus a secret that only a settled receipt can release.
   if (!Array.isArray(input.storeItems)) input.storeItems = [];
   if (!input.storeUnlocks || typeof input.storeUnlocks !== 'object') input.storeUnlocks = {};
+  // Sanad promises + charity campaigns (consumer products built on invoices).
+  if (!Array.isArray(input.sanads)) input.sanads = [];
+  if (!Array.isArray(input.charities)) input.charities = [];
   for (const payment of input.payments || []) {
     if (!payment.tenantId) payment.tenantId = tenantOfInvoice.get(payment.invoiceId) || fallback.id;
   }
