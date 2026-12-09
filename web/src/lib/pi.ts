@@ -102,6 +102,8 @@ export interface CGPiApi {
   wallet: () => unknown;
   walletGetAddresses: () => Promise<Array<{ publicKey: string }>>;
   smartContract: () => unknown;
+  smartContractSubscription: () => unknown;
+  smartContractNativeToken: () => unknown;
   getHostAppInfo: () => Promise<unknown>;
   getHostAppName: () => Promise<string>;
   sdkLoaded: () => boolean;
@@ -382,6 +384,20 @@ function wallet(): unknown {
   return Pi.Wallet;
 }
 
+/** Subscription sub-service (register / subscribe / status / process). */
+function smartContractSubscription(): unknown {
+  const sc = smartContract() as { Subscription?: unknown } | null;
+  if (!sc?.Subscription) throw new Error('Pi.SmartContract.Subscription is not available in this Pi Browser build');
+  return sc.Subscription;
+}
+
+/** Native-token sub-service (approve / transfer helpers). */
+function smartContractNativeToken(): unknown {
+  const sc = smartContract() as { NativeToken?: unknown } | null;
+  if (!sc?.NativeToken) throw new Error('Pi.SmartContract.NativeToken is not available in this Pi Browser build');
+  return sc.NativeToken;
+}
+
 /** Lazy Pi.SmartContract service accessor (subscriptions / native token). */
 function smartContract(): unknown {
   const Pi = requireSdk('SmartContract');
@@ -416,6 +432,8 @@ const CGPi: CGPiApi = {
   wallet,
   walletGetAddresses,
   smartContract,
+  smartContractSubscription,
+  smartContractNativeToken,
   getHostAppInfo,
   getHostAppName,
   sdkLoaded: () => !!sdk(),

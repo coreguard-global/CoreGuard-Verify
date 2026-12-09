@@ -31,7 +31,7 @@ never touches Pi shapes directly:
 | `Pi.openConversation` | `CGPi.openConversation` | |
 | `Pi.getPiHostAppInfo` / `getPiHostAppName` | `CGPi.getHostAppInfo()` / `getHostAppName()` | Host app identity for diagnostics |
 | `Pi.Wallet` (lazy) | `CGPi.wallet()` + `CGPi.walletGetAddresses()` | Throws until the SDK creates it (after init/auth) |
-| `Pi.SmartContract` (lazy) | `CGPi.smartContract()` | Subscriptions / native-token surface used by entitlement reads |
+| `Pi.SmartContract` (lazy) | `CGPi.smartContract()` + `smartContractSubscription()` / `smartContractNativeToken()` | Subscriptions (register/subscribe/status/process) and native-token helpers; entitlement *reads* also happen server-side via Soroban RPC |
 
 Every optional method fails closed with a clear error when the host Pi
 Browser build lacks it — nothing silently no-ops.
