@@ -82,6 +82,16 @@ export function LangSwitch() {
       >
         العربية
       </button>
+      <button
+        type="button"
+        className="lang-btn"
+        data-lang="fr"
+        lang="fr"
+        aria-pressed={lang === 'fr'}
+        onClick={() => setLang('fr')}
+      >
+        FR
+      </button>
     </div>
   );
 }

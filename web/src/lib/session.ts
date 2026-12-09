@@ -12,6 +12,7 @@
 
 import { api } from './api';
 import type { PublicConfig, SessionUser } from './types';
+import type { PiAuthResult } from './pi';
 import './pi';
 
 export async function loadConfig(): Promise<PublicConfig | null> {
@@ -36,7 +37,7 @@ export async function signInWithPi({
   sandboxToken = 'sandbox.pioneer',
 }: SignInOptions): Promise<SessionUser> {
   const live = cfg?.mode === 'live';
-  let auth: { accessToken: string } | null = null;
+  let auth: PiAuthResult | null = null;
   let authError: unknown = null;
 
   const cg = window.CGPi;
@@ -71,7 +72,11 @@ export async function signInWithPi({
     method: 'POST',
     body: { accessToken: auth.accessToken },
   });
-  return confirmSession(res.user, live);
+  const confirmed = await confirmSession(res.user, live);
+  // The wallet_address scope (when the Pioneer granted it) names the wallet
+  // half of the acknowledgment — carried client-side only, never deposited.
+  const walletAddress = (auth.user as { wallet_address?: string } | undefined)?.wallet_address;
+  return walletAddress ? { ...confirmed, walletAddress } : confirmed;
 }
 
 /** Confirm the browser kept the session cookie before claiming success. */

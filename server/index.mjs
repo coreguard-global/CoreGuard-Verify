@@ -2240,6 +2240,21 @@ route('GET', '/api/store/plans/mine', async (req, res, ctx) => {
    intake records verified interest from merchants, finance partners and
    charities so pilots can be scoped honestly when those conditions exist. */
 
+/** Enabled countries for regulated features (PI_ENABLED_COUNTRIES=EG,NG,...).
+ *  Unset = everywhere allowed (testnet/documentation mode). A set list is a
+ *  hard gate: activation and sanads for other countries are refused with a
+ *  plain-language reason — each country opens only with its own counsel and
+ *  licensed partner (see docs/FINANCING-LAUNCH-GATES.md). */
+function enabledCountries() {
+  const raw = String(process.env.PI_ENABLED_COUNTRIES || '').trim();
+  if (!raw) return null;
+  return new Set(raw.split(',').map((c) => c.trim().toUpperCase()).filter(Boolean));
+}
+function countryAllowed(code) {
+  const enabled = enabledCountries();
+  return !enabled || enabled.has(String(code || '').toUpperCase());
+}
+
 route('POST', '/api/partners/apply', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
@@ -2247,12 +2262,24 @@ route('POST', '/api/partners/apply', async (req, res, ctx) => {
   const type = String(body.type || '').trim().toLowerCase();
   const contactEmail = String(body.contactEmail || '').trim();
   const message = String(body.message || '').trim();
+  const countryCode = String(body.countryCode || '').trim().toUpperCase();
+  const beneficialOwner = String(body.beneficialOwner || '').trim();
+  const sanctionsAttestation = body.sanctionsAttestation === true;
   if (company.length < 2 || company.length > 120) return json(res, 400, { error: 'company name is required' });
   if (!['merchant', 'finance', 'charity', 'creator'].includes(type)) {
     return json(res, 400, { error: 'type must be merchant, finance, charity or creator' });
   }
   if (contactEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactEmail)) {
     return json(res, 400, { error: 'contactEmail looks invalid' });
+  }
+  if (!/^[A-Z]{2}$/.test(countryCode)) {
+    return json(res, 400, { error: 'countryCode (ISO 3166-1 alpha-2) is required — partners are onboarded per country' });
+  }
+  if (!sanctionsAttestation) {
+    return json(res, 400, { error: 'sanctions attestation is required: confirm neither the company nor its owners are sanctioned parties' });
+  }
+  if ((type === 'merchant' || type === 'finance') && beneficialOwner.length < 2) {
+    return json(res, 400, { error: 'beneficialOwner (legal name of the controlling person) is required for merchant/finance partners' });
   }
   if (message.length < 10 || message.length > 1000) {
     return json(res, 400, { error: 'a short message (10-1000 chars) describing the partnership is required' });
@@ -2264,8 +2291,13 @@ route('POST', '/api/partners/apply', async (req, res, ctx) => {
     company: company.slice(0, 120),
     type,
     contactEmail: contactEmail.slice(0, 120),
+    countryCode,
+    beneficialOwner: beneficialOwner.slice(0, 120) || null,
+    sanctionsAttestation: true,
+    sanctionAttestedAt: new Date().toISOString(),
     message: message.slice(0, 1000),
     status: 'received',
+    countryEnabled: countryAllowed(countryCode),
     createdAt: new Date().toISOString(),
   };
   db().partnerApplications.unshift(application);
@@ -2407,6 +2439,13 @@ route('POST', '/api/partners/:id/status', async (req, res, ctx) => {
   }
   const application = (db().partnerApplications || []).find((a) => a.id === ctx.params.id);
   if (!application) return json(res, 404, { error: 'application not found' });
+  if (String((ctx.body || {}).status || '') === 'active' && application.countryCode && !countryAllowed(application.countryCode)) {
+    return json(res, 409, {
+      error: `country ${application.countryCode} is not enabled yet — activation waits for local counsel and a licensed partner there`,
+      code: 'COUNTRY_NOT_ENABLED',
+      countryCode: application.countryCode,
+    });
+  }
   const status = String((ctx.body || {}).status || '');
   if (!['invited', 'active', 'rejected', 'suspended'].includes(status)) {
     return json(res, 400, { error: 'status must be invited, active, rejected or suspended' });
@@ -2475,24 +2514,24 @@ route('GET', '/api/pilot/metrics', async (req, res, ctx) => {
 /** The digital acknowledgment fingerprint: hash of the immutable terms.
  *  Both parties' verified Pi identities acknowledge exactly this hash. */
 function sanadAckHash(s) {
-  return createHash('sha256')
-    .update(
-      JSON.stringify({
-        id: s.id,
-        lender: s.lenderUsername,
-        borrower: s.borrowerUsername,
-        amountPi: s.amountPi,
-        dueDate: s.dueDate,
-        lateFeePercent: s.lateFeePercent || 0,
-        lateFeeAfterDays: s.lateFeeAfterDays ?? 30,
-        securityNote: s.securityNote || '',
-        purpose: s.purpose || 'loan',
-        collateralPi: s.collateralPi || 0,
-        guarantorUsername: s.guarantorUsername || '',
-        installments: (s.installments || []).map((i) => ({ seq: i.seq, amountPi: i.amountPi, dueDate: i.dueDate })),
-      }),
-    )
-    .digest('hex');
+  const input = {
+    id: s.id,
+    lender: s.lenderUsername,
+    borrower: s.borrowerUsername,
+    amountPi: s.amountPi,
+    dueDate: s.dueDate,
+    lateFeePercent: s.lateFeePercent || 0,
+    lateFeeAfterDays: s.lateFeeAfterDays ?? 30,
+    securityNote: s.securityNote || '',
+    purpose: s.purpose || 'loan',
+    collateralPi: s.collateralPi || 0,
+    guarantorUsername: s.guarantorUsername || '',
+    installments: (s.installments || []).map((i) => ({ seq: i.seq, amountPi: i.amountPi, dueDate: i.dueDate })),
+  };
+  // Country entered the fingerprint with v4; legacy sanads issued before the
+  // field existed keep their original hash (key omitted, not emptied).
+  if ('countryCode' in s) input.countryCode = s.countryCode || '';
+  return createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
 
 function sanadView(s) {
@@ -2587,6 +2626,17 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
   const highValue = purpose === 'study' || purpose === 'vehicle';
   const collateralPi = amountPi > 100 || highValue ? Math.round(amountPi * 0.2 * 100) / 100 : 0;
   const guarantorUsername = String(body.guarantorUsername || '').trim();
+  const countryCode = String(body.countryCode || '').trim().toUpperCase();
+  if (countryCode && !/^[A-Z]{2}$/.test(countryCode)) {
+    return json(res, 400, { error: 'countryCode must be ISO 3166-1 alpha-2' });
+  }
+  if (countryCode && !countryAllowed(countryCode)) {
+    return json(res, 400, { error: `sanads are not enabled in ${countryCode} yet — documentation only opens there with local counsel and a licensed partner`, code: 'COUNTRY_NOT_ENABLED' });
+  }
+  const lenderWalletAddress = String(body.lenderWalletAddress || '').trim();
+  if (lenderWalletAddress && !/^G[A-Z2-7]{55}$/.test(lenderWalletAddress)) {
+    return json(res, 400, { error: 'lenderWalletAddress does not look like a Pi wallet address (G…)' });
+  }
   if ((amountPi > 500 || highValue) && !/^[a-zA-Z0-9_]{2,60}$/.test(guarantorUsername)) {
     return json(res, 400, {
       error: highValue ? 'study and vehicle sanads always need a guarantor Pi username' : 'a guarantor Pi username is required above 500 Pi',
@@ -2671,6 +2721,9 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     lenderLegalName: String(body.lenderLegalName || '').trim().slice(0, 120) || null,
     borrowerLegalName: null,
     purpose,
+    countryCode: countryCode || null,
+    lenderWalletAddress: lenderWalletAddress || null,
+    borrowerWalletAddress: null,
     collateralPi,
     collateralInvoiceId: collateralInvoice?.id || null,
     collateralStatus: collateralPi > 0 ? 'pending' : 'none',
@@ -2745,6 +2798,10 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
       usage: borrowerProfile.usage,
     });
   }
+  const borrowerWalletAddress = String((ctx.body || {}).walletAddress || '').trim();
+  if (borrowerWalletAddress && !/^G[A-Z2-7]{55}$/.test(borrowerWalletAddress)) {
+    return json(res, 400, { error: 'walletAddress does not look like a Pi wallet address (G…)' });
+  }
   // The borrower acknowledges exactly these terms — the fingerprint must
   // still match what the lender issued, or the terms changed under them.
   // Checked BEFORE any mutation so a refusal leaves the sanad untouched.
@@ -2756,6 +2813,7 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
   sanad.borrowerUid = ctx.session.uid;
   sanad.acceptedAt = new Date().toISOString();
   sanad.borrowerLegalName = String((ctx.body || {}).legalName || '').trim().slice(0, 120) || null;
+  sanad.borrowerWalletAddress = borrowerWalletAddress || null;
   sanad.acceptedAckHash = acceptedAckHash;
   sanad.ackHash = acceptedAckHash;
   save();
@@ -2838,6 +2896,8 @@ route('GET', '/api/sanads/:id/acknowledgment', async (req, res, ctx) => {
     `Lender / المُقرض: @${sanad.lenderUsername} (${sanad.lenderUid})${sanad.lenderLegalName ? ` — legal name / الاسم القانوني: ${sanad.lenderLegalName}` : ''}`,
     `Borrower / المُدين: @${sanad.borrowerUsername}${sanad.borrowerUid ? ` (${sanad.borrowerUid})` : ''}${sanad.borrowerLegalName ? ` — legal name / الاسم القانوني: ${sanad.borrowerLegalName}` : ''}`,
     `Identity basis / أساس الهوية: verified Pi session (username + app-scoped uid). KYC is Pi's process, not verified by CoreGuard.`,
+    `Wallets / المحافظ: lender ${sanad.lenderWalletAddress || 'not recorded'} · borrower ${sanad.borrowerWalletAddress || 'not recorded'}`,
+    `Country / الدولة: ${sanad.countryCode || 'not recorded — documentation builds per-country with local counsel'}`,
     `Security agreed / الضمان المتفق عليه: ${sanad.securityNote || 'none recorded — acknowledgment alone is evidence, not a guarantee'}`,
     `Purpose / الغرض: ${sanad.purpose || 'loan'}`,
     `Collateral deposit / وديعة الضمان: ${sanad.collateralPi || 0} Pi — status ${sanad.collateralStatus || 'none'}${sanad.collateralReceiptId ? ` (receipt ${sanad.collateralReceiptId})` : ''}`,

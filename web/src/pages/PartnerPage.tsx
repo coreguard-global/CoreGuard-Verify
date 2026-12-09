@@ -42,6 +42,9 @@ export default function PartnerPage() {
   const [type, setType] = useState('merchant');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [countryCode, setCountryCode] = useState('EG');
+  const [beneficialOwner, setBeneficialOwner] = useState('');
+  const [sanctionsOk, setSanctionsOk] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const preset = PLAN_PRESETS.find((p) => p.id === presetId) || PLAN_PRESETS[3];
@@ -71,12 +74,24 @@ export default function PartnerPage() {
 
   const apply = async () => {
     if (!company.trim()) return toast('Write your company or team name', 'error');
+    if (!sanctionsOk) return toast('The sanctions attestation is required', 'error');
+    if ((type === 'merchant' || type === 'finance') && !beneficialOwner.trim()) {
+      return toast('Beneficial owner legal name is required for merchant and finance partners', 'error');
+    }
     if (message.trim().length < 10) return toast('A short message (10+ characters) helps us scope the pilot', 'error');
     setBusy(true);
     try {
       await api('/api/partners/apply', {
         method: 'POST',
-        body: { company: company.trim(), type, contactEmail: email.trim() || undefined, message: message.trim() },
+        body: {
+          company: company.trim(),
+          type,
+          contactEmail: email.trim() || undefined,
+          message: message.trim(),
+          countryCode,
+          beneficialOwner: beneficialOwner.trim() || undefined,
+          sanctionsAttestation: true,
+        },
       });
       toast('Application received — verified partners only, no promises attached', 'ok');
       setCompany('');
@@ -197,6 +212,28 @@ export default function PartnerPage() {
                   <label htmlFor="partner-email">Contact email (optional)</label>
                   <input id="partner-email" type="email" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
+                    <label htmlFor="partner-country">Country (ISO code)</label>
+                    <select id="partner-country" value={countryCode} onChange={(e) => setCountryCode(e.target.value)}>
+                      {['EG', 'NG', 'KE', 'GH', 'IN', 'ID', 'VN', 'PH', 'FR', 'US', 'GB', 'AE', 'SA'].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="partner-owner">Beneficial owner legal name</label>
+                    <input id="partner-owner" type="text" maxLength={120} value={beneficialOwner} onChange={(e) => setBeneficialOwner(e.target.value)} />
+                  </div>
+                </div>
+                <label className="flex mt-14" style={{ gap: 10, alignItems: 'flex-start' }}>
+                  <input type="checkbox" aria-label="Sanctions attestation" checked={sanctionsOk} onChange={(e) => setSanctionsOk(e.target.checked)} />
+                  <span className="small muted">
+                    I attest that neither the company nor its beneficial owners are sanctioned parties in the EU, US, UK or UN lists.
+                  </span>
+                </label>
                 <div className="field mt-14">
                   <label htmlFor="partner-message">What do you want to pilot?</label>
                   <textarea id="partner-message" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />

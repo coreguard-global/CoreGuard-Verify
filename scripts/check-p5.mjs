@@ -136,7 +136,7 @@ section('i18n: the seven pages, not two strings');
 ok('the dictionary is substantial', Object.keys(AR).length >= 120, `${Object.keys(AR).length} strings`);
 ok('every Arabic value is actually Arabic', Object.values(AR).every(hasArabic));
 ok('rich blocks have their own dictionary', Object.keys(AR_HTML).length >= 8, `${Object.keys(AR_HTML).length} blocks`);
-ok('English is the default in the boot code', /stored \|\| 'en'/.test(read('web/src/lib/i18n.ts')) && /lang === 'ar'/.test(read('web/src/lib/i18n.ts')));
+ok('English is the default in the boot code', /stored \|\| 'en'/.test(read('web/src/lib/i18n.ts')) && /lang !== 'en'/.test(read('web/src/lib/i18n.ts')));
 
 const missing = [];
 let proseTotal = 0;

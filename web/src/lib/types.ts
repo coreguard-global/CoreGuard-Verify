@@ -6,6 +6,7 @@ export interface SessionUser {
   liveVerified?: boolean;
   verified?: boolean;
   mode?: string;
+  walletAddress?: string;
 }
 
 export interface PublicConfig {

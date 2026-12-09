@@ -94,16 +94,27 @@ export default function DevelopersPage() {
   const [partnerType, setPartnerType] = useState('merchant');
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerMessage, setPartnerMessage] = useState('');
+  const [partnerCountry, setPartnerCountry] = useState('EG');
+  const [partnerSanctions, setPartnerSanctions] = useState(false);
   const [partnerBusy, setPartnerBusy] = useState(false);
 
   const applyPartner = async () => {
     if (!partnerCompany.trim()) return toast('Write your company or team name', 'error');
+    if (!partnerSanctions) return toast('The sanctions attestation is required', 'error');
     if (partnerMessage.trim().length < 10) return toast('A short message (10+ characters) helps us scope the pilot', 'error');
     setPartnerBusy(true);
     try {
       await api('/api/partners/apply', {
         method: 'POST',
-        body: { company: partnerCompany.trim(), type: partnerType, contactEmail: partnerEmail.trim() || undefined, message: partnerMessage.trim() },
+        body: {
+          company: partnerCompany.trim(),
+          type: partnerType,
+          contactEmail: partnerEmail.trim() || undefined,
+          message: partnerMessage.trim(),
+          countryCode: partnerCountry,
+          beneficialOwner: partnerCompany.trim(),
+          sanctionsAttestation: true,
+        },
       });
       toast('Application received — we reply to verified partners only, no promises attached', 'ok');
       setPartnerCompany('');
@@ -415,6 +426,24 @@ app.post('/api/payments/complete', async (req, res) => {
                 <div className="field mt-14">
                   <label htmlFor="partner-message">What do you want to pilot?</label>
                   <textarea id="partner-message" rows={3} maxLength={1000} value={partnerMessage} onChange={(e) => setPartnerMessage(e.target.value)} />
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="partner-country">Country (ISO code)</label>
+                  <select id="partner-country" value={partnerCountry} onChange={(e) => setPartnerCountry(e.target.value)}>
+                    {['EG', 'NG', 'KE', 'GH', 'IN', 'ID', 'VN', 'PH', 'FR', 'US', 'GB', 'AE', 'SA'].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex mt-14" style={{ gap: 10, alignItems: 'flex-start' }}>
+                  <input type="checkbox" aria-label="Sanctions attestation" checked={partnerSanctions} onChange={(e) => setPartnerSanctions(e.target.checked)} />
+                  <span className="small muted">
+                    I attest that neither the company nor its beneficial owners are sanctioned parties in the EU, US, UK or UN lists.
+                  </span>
+                </label>
+                <div>
                 </div>
                 <button className="btn btn-primary btn-block mt-14" disabled={partnerBusy} onClick={() => void applyPartner()}>
                   {partnerBusy ? 'Sending…' : 'Apply to partner'}
