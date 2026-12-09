@@ -2114,6 +2114,7 @@ function sanadAckHash(s) {
         dueDate: s.dueDate,
         lateFeePercent: s.lateFeePercent || 0,
         lateFeeAfterDays: s.lateFeeAfterDays ?? 30,
+        securityNote: s.securityNote || '',
         installments: (s.installments || []).map((i) => ({ seq: i.seq, amountPi: i.amountPi, dueDate: i.dueDate })),
       }),
     )
@@ -2261,6 +2262,9 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     note,
     lateFeePercent,
     lateFeeAfterDays,
+    securityNote: String(body.securityNote || '').trim().slice(0, 300),
+    lenderLegalName: String(body.lenderLegalName || '').trim().slice(0, 120) || null,
+    borrowerLegalName: null,
     ackHash: null,
     acceptedAckHash: null,
     status: 'pending',
@@ -2313,16 +2317,19 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
       usage: borrowerProfile.usage,
     });
   }
+  // The borrower acknowledges exactly these terms — the fingerprint must
+  // still match what the lender issued, or the terms changed under them.
+  // Checked BEFORE any mutation so a refusal leaves the sanad untouched.
+  const acceptedAckHash = sanadAckHash(sanad);
+  if (sanad.ackHash && 'securityNote' in sanad && acceptedAckHash !== sanad.ackHash) {
+    return json(res, 409, { error: 'sanad terms changed since issue — acknowledgment refused' });
+  }
   sanad.status = 'open';
   sanad.borrowerUid = ctx.session.uid;
   sanad.acceptedAt = new Date().toISOString();
-  // The borrower acknowledges exactly these terms — the fingerprint must
-  // still match what the lender issued, or the terms changed under them.
-  sanad.acceptedAckHash = sanadAckHash(sanad);
-  if (sanad.ackHash && sanad.acceptedAckHash !== sanad.ackHash) {
-    return json(res, 409, { error: 'sanad terms changed since issue — acknowledgment refused' });
-  }
-  sanad.ackHash = sanad.acceptedAckHash;
+  sanad.borrowerLegalName = String((ctx.body || {}).legalName || '').trim().slice(0, 120) || null;
+  sanad.acceptedAckHash = acceptedAckHash;
+  sanad.ackHash = acceptedAckHash;
   save();
   event('sanad.accepted', { sanadId: sanad.id, actor: ctx.session.username });
   json(res, 200, { sanad: sanadView(sanad) });
@@ -2368,8 +2375,11 @@ route('GET', '/api/sanads/:id/acknowledgment', async (req, res, ctx) => {
     'SANAD ACKNOWLEDGMENT — إقرار سَنَد رقمي',
     `Sanad: ${sanad.id}`,
     `Ack hash (SHA-256): ${view.ackHash}`,
-    `Lender / المُقرض: @${sanad.lenderUsername} (${sanad.lenderUid})`,
-    `Borrower / المُدين: @${sanad.borrowerUsername}${sanad.borrowerUid ? ` (${sanad.borrowerUid})` : ''}`,
+    `Lender / المُقرض: @${sanad.lenderUsername} (${sanad.lenderUid})${sanad.lenderLegalName ? ` — legal name / الاسم القانوني: ${sanad.lenderLegalName}` : ''}`,
+    `Borrower / المُدين: @${sanad.borrowerUsername}${sanad.borrowerUid ? ` (${sanad.borrowerUid})` : ''}${sanad.borrowerLegalName ? ` — legal name / الاسم القانوني: ${sanad.borrowerLegalName}` : ''}`,
+    `Identity basis / أساس الهوية: verified Pi session (username + app-scoped uid). KYC is Pi's process, not verified by CoreGuard.`,
+    `Security agreed / الضمان المتفق عليه: ${sanad.securityNote || 'none recorded — acknowledgment alone is evidence, not a guarantee'}`,
+    `Recorded ${sanad.acceptedAt ? `accepted ${sanad.acceptedAt}` : 'awaiting borrower acceptance'} · issued ${sanad.createdAt}`,
     `Amount / المبلغ: ${sanad.amountPi} Pi in ${view.installmentCount} installment(s)`,
     `First due / أول استحقاق: ${sanad.dueDate}`,
     `Late charge / رسم التأخير الموثق: ${sanad.lateFeePercent || 0}% of the unpaid remainder after ${sanad.lateFeeAfterDays ?? 30} grace days (agreed term between the parties)`,

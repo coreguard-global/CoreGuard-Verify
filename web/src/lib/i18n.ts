@@ -563,6 +563,25 @@ export const AR: Record<string, string> = {
   'Contribution per round (Pi)': 'المساهمة في كل جولة (Pi)',
   'Rounds (leave empty = one per member)': 'الجولات (اتركها فارغة = جولة لكل عضو)',
   'Round interval': 'فاصل الجولات',
+
+  /* Partner plan table leaves. */
+  'Short': 'قصير',
+  'Medium': 'متوسط',
+  'Long': 'طويل',
+  'Group savings': 'جمعية تحويش',
+  'Length': 'المدة',
+  'Cost shape': 'شكل التكلفة',
+  '7 / 14 / 30 days': '7 / 14 / 30 يومًا',
+  'Small fixed service fee, shown before signing': 'رسم خدمة ثابت صغير، يظهر قبل التوقيع',
+  '7 days – 2 months': '7 أيام – شهرين',
+  '0% inside the window, or a fixed fee — disclosed upfront': '0% داخل النافذة أو رسم ثابت — مُفصح عنه مقدمًا',
+  '3 / 6 months': '3 / 6 شهور',
+  'Fixed service fee, total cost shown before signing': 'رسم خدمة ثابت، والتكلفة الكلية تظهر قبل التوقيع',
+  '1 / 2 / 3 years': '1 / 2 / 3 سنوات',
+  'Higher fee and more security (collateral / guarantor / reserve)': 'رسم أعلى وأمان أكبر (ضمان / كفيل / احتياطي)',
+  '6 / 12 / 24 / 36 months': '6 / 12 / 24 / 36 شهرًا',
+  'Fixed contribution, payout order fixed in the record': 'مساهمة ثابتة وترتيب صرف مثبت في السجل',
+  'Two models, never mixed: merchant-funded plans (the merchant carries the credit risk; CoreGuard documents, schedules and records) start here. Platform-funded credit only ever runs through a licensed partner with capital and reserves. No default is ever promised to be zero — security means collateral, limits, reminders and enforceable records, stated plainly.': 'نموذجان لا يختلطان: خطط يموّلها التاجر (التاجر يتحمل مخاطر الائتمان؛ وCoreGuard توثّق وتجدول وتسجل) تبدأ هنا. والائتمان المموّل من المنصة لا يعمل إلا عبر شريك مرخّص برأس مال واحتياطيات. لا نَعِد أبدًا بانعدام التعثر — الأمان يعني ضمانات وحدودًا وتذكيرات وسجلات قابلة للإنفاذ، بصورة صريحة.',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as
