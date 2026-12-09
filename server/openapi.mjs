@@ -211,6 +211,32 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 403: err('Store owner only') },
       },
     },
+    '/api/profile/{username}/export': {
+      get: {
+        summary: 'Portable trust export: canonical core + SHA-256 fingerprint for partner verification',
+        parameters: [param('username', 'Pi username')],
+        responses: { 200: json(free), 400: err('Validation failed') },
+      },
+    },
+    '/api/profile/verify-export': {
+      post: {
+        summary: 'Recompute a profile fingerprint and compare (validNow)',
+        requestBody: body({
+          type: 'object',
+          required: ['username', 'fingerprint'],
+          properties: { username: { type: 'string' }, fingerprint: { type: 'string' } },
+        }),
+        responses: { 200: json(free), 400: err('Validation failed') },
+      },
+    },
+    '/api/sanads/{id}/stake-apply': {
+      post: {
+        summary: 'Apply the settled guarantor stake against an overdue sanad (lender or owner)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        responses: { 200: json(free), 403: err('Only lender or owner'), 404: err('Not found'), 409: err('Not overdue or no stake settled') },
+      },
+    },
     '/api/sanads': {
       post: {
         summary: 'Create a documented promise (sanad) for a named Pioneer borrower',

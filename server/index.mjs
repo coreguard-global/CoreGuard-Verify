@@ -892,6 +892,11 @@ async function completePayment({ intent, invoice, paymentId, session }) {
           inst.paidAt = paidAt;
           inst.receiptId = receipt.receiptId;
           touched = true;
+          // Early-settlement rebate: paying before the due date earns a
+          // credit against future platform fees (recorded, never cash out).
+          if (Date.parse(paidAt) < Date.parse(inst.dueDate)) {
+            accrueRebateCredit(intent.username, Math.round(inst.amountPi * 0.1 * 100) / 100, 'early-repay', `early:${receipt.receiptId}`);
+          }
         }
       }
       if (!sanad.installments?.length && sanad.repayInvoiceId === invoice.id) touched = true;
@@ -903,6 +908,17 @@ async function completePayment({ intent, invoice, paymentId, session }) {
         sanad.repaidAt = paidAt;
         sanad.repaidReceiptId = receipt.receiptId;
         event('sanad.repaid', { sanadId: sanad.id, receiptId: receipt.receiptId, actor: intent.username });
+        // Guarantor reward: a staked guarantor whose borrower repaid on time
+        // earns a fee credit — guaranteeing pays, it is not only risk.
+        const v = sanadView(sanad);
+        if (sanad.guarantorUsername && sanad.guarantorStakeStatus === 'paid' && v.onTime) {
+          accrueRebateCredit(
+            sanad.guarantorUsername,
+            Math.round(Number(sanad.guarantorStakePi || 0) * 0.05 * 100) / 100,
+            'guarantor-reward',
+            `guarantor-reward:${sanad.id}`,
+          );
+        }
       } else if (touched) {
         event('sanad.installment_paid', { sanadId: sanad.id, receiptId: receipt.receiptId, actor: intent.username });
       }
@@ -920,6 +936,9 @@ async function completePayment({ intent, invoice, paymentId, session }) {
           inst.paidAt = paidAt;
           inst.receiptId = receipt.receiptId;
           planTouched = true;
+          if (inst.dueDate && Date.parse(paidAt) < Date.parse(inst.dueDate)) {
+            accrueRebateCredit(intent.username, Math.round(inst.amountPi * 0.1 * 100) / 100, 'early-plan', `early:${receipt.receiptId}`);
+          }
         }
       }
       if (plan.installments.every((i) => i.status === 'paid')) {
@@ -930,6 +949,15 @@ async function completePayment({ intent, invoice, paymentId, session }) {
         event('plan.installment_paid', { planId: plan.id, receiptId: receipt.receiptId, actor: intent.username });
       }
       if (planTouched) save();
+    }
+    // Guarantor stake settlement arms the guarantor role.
+    if (invoice.kind === 'guarantor-stake') {
+      const secured = (db().sanads || []).find((s) => s.guarantorStakeInvoiceId === invoice.id);
+      if (secured && secured.guarantorStakeStatus === 'pending') {
+        secured.guarantorStakeStatus = 'paid';
+        save();
+        event('sanad.stake_paid', { sanadId: secured.id, receiptId: receipt.receiptId, actor: intent.username });
+      }
     }
     // Collateral deposit settlement unlocks acceptance of its sanad.
     if (invoice.kind === 'sanad-collateral') {
@@ -1923,6 +1951,26 @@ const SANAD_ISSUE_FEE_PI = () => {
   return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : 0.1;
 };
 
+/** Early-settlement and guarantor-reward credits: recorded Pi amounts that
+ *  offset future platform fees at settlement time. Never cash out. */
+function accrueRebateCredit(username, amountPi, source, dedupeKey) {
+  if (!(amountPi > 0) || !username) return null;
+  db().rebateCredits ??= [];
+  if (db().rebateCredits.some((c) => c.dedupeKey === dedupeKey)) return null;
+  const credit = {
+    id: newId('rebate'),
+    username,
+    amountPi: Math.round(amountPi * 100) / 100,
+    appliedPi: 0,
+    source,
+    dedupeKey,
+    usedByFeeInvoiceId: null,
+    createdAt: new Date().toISOString(),
+  };
+  db().rebateCredits.unshift(credit);
+  return credit;
+}
+
 function accruePlatformFee({ kind, invoiceId = null, receiptId = null, dedupeKey, fromUsername, grossPi, flatPi = null }) {
   db().platformFees ??= [];
   const key = dedupeKey || (receiptId ? `receipt:${receiptId}` : null);
@@ -1974,6 +2022,9 @@ route('GET', '/api/platform/revenue', async (req, res, ctx) => {
     byKind[k].settledPi = Math.round(byKind[k].settledPi * 100) / 100;
   }
   json(res, 200, {
+    rebateCreditsOutstandingPi: Math.round(
+      (db().rebateCredits || []).reduce((sum, c) => sum + (c.amountPi - (c.appliedPi || 0)), 0) * 100,
+    ) / 100,
     feePercent: PLATFORM_FEE_PERCENT(),
     sanadIssueFeePi: SANAD_ISSUE_FEE_PI(),
     reservePercent: Number.isFinite(Number(process.env.PI_PLATFORM_RESERVE_PERCENT ?? 10)) ? Number(process.env.PI_PLATFORM_RESERVE_PERCENT ?? 10) : 10,
@@ -1994,9 +2045,47 @@ route('POST', '/api/platform/settle', async (req, res, ctx) => {
   if (!username) return json(res, 400, { error: 'username whose fees to settle is required' });
   const due = (db().platformFees || []).filter((f) => sameUsername(f.fromUsername, username) && f.status === 'accrued');
   if (!due.length) return json(res, 409, { error: 'no accrued platform fees for this Pioneer' });
-  const totalPi = Math.round(due.reduce((sum, f) => sum + f.feePi, 0) * 100) / 100;
+  const grossPi = Math.round(due.reduce((sum, f) => sum + f.feePi, 0) * 100) / 100;
+  // Rebate credits (early settlement, guarantor rewards) offset the invoice.
+  const credits = (db().rebateCredits || []).filter(
+    (c) => sameUsername(c.username, username) && c.appliedPi < c.amountPi,
+  );
+  let discountPi = 0;
+  for (const c of credits) discountPi = Math.round((discountPi + (c.amountPi - (c.appliedPi || 0))) * 100) / 100;
+  const totalPi = Math.max(0, Math.round((grossPi - discountPi) * 100) / 100);
+  if (totalPi <= 0) {
+    let remaining = discountPi;
+    for (const c of credits) {
+      const take = Math.min(c.amountPi - (c.appliedPi || 0), remaining);
+      c.appliedPi = Math.round(((c.appliedPi || 0) + take) * 100) / 100;
+      if (c.appliedPi >= c.amountPi) c.usedByFeeInvoiceId = 'rebate-settlement';
+      remaining = Math.round((remaining - take) * 100) / 100;
+      if (remaining <= 0) break;
+    }
+    for (const f of due) {
+      f.status = 'settled';
+      f.settledVia = 'rebate-credit';
+    }
+    save();
+    event('platform.fees_settled_by_credit', { username, grossPi, discountPi, actor: ctx.session.username });
+    return json(res, 200, { settledViaCredit: true, totalPi: 0, grossPi, discountPi, count: due.length });
+  }
+  // Consume rebate credits against this invoice up to the discount.
+  {
+    let remaining = discountPi;
+    const invoiceId = newId('inv');
+    for (const c of credits) {
+      const take = Math.min(c.amountPi - (c.appliedPi || 0), remaining);
+      if (take <= 0) continue;
+      c.appliedPi = Math.round(((c.appliedPi || 0) + take) * 100) / 100;
+      if (c.appliedPi >= c.amountPi) c.usedByFeeInvoiceId = invoiceId;
+      remaining = Math.round((remaining - take) * 100) / 100;
+      if (remaining <= 0) break;
+    }
+    var settlementInvoiceId = invoiceId;
+  }
   const invoice = {
-    id: newId('inv'),
+    id: settlementInvoiceId,
     label: `CoreGuard platform fees — ${username}`,
     memo: `Settlement of ${due.length} accrued service fee(s)`.slice(0, 120),
     amountPi: totalPi,
@@ -2184,6 +2273,10 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
   const item = (db().storeItems || []).find((i) => i.id === ctx.params.id && i.active !== false);
   if (!item) return json(res, 404, { error: 'item not found' });
   if (item.uid === ctx.session.uid) return json(res, 400, { error: 'you cannot buy your own item in installments' });
+  // Credit freeze generalizes: an overdue accepted promise blocks new plans.
+  if (computeProfile(ctx.session.username).sanads.overdueNow > 0) {
+    return json(res, 403, { error: 'installment plans are frozen while an accepted promise is overdue', code: 'CREDIT_FROZEN' });
+  }
   if (!pilotGateForSeller(item.username)) {
     return json(res, 403, { error: 'installment plans are in closed pilot — this seller is not enrolled yet', code: 'PILOT_NOT_ENROLLED' });
   }
@@ -2531,6 +2624,7 @@ function sanadAckHash(s) {
   // Country entered the fingerprint with v4; legacy sanads issued before the
   // field existed keep their original hash (key omitted, not emptied).
   if ('countryCode' in s) input.countryCode = s.countryCode || '';
+  if ('guarantorStakePi' in s) input.guarantorStakePi = s.guarantorStakePi || 0;
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
 
@@ -2666,6 +2760,7 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     });
   }
   const tenant = defaultTenant();
+  const guarantorStakePi = guarantorUsername ? Math.round(amountPi * 0.1 * 100) / 100 : 0;
   const sanadId = newId('sanad');
   const parts = splitAmount(amountPi, installmentCount);
   const installments = parts.map((part, i) => {
@@ -2706,6 +2801,21 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
       }
     : null;
   if (collateralInvoice) db().invoices.unshift(collateralInvoice);
+  const guarantorStakeInvoice = guarantorStakePi > 0
+    ? {
+        id: newId('inv'),
+        label: `Guarantor stake — ${guarantorUsername}`,
+        memo: `Guarantor stake (10%) for sanad ${sanadId}`.slice(0, 120),
+        amountPi: guarantorStakePi,
+        kind: 'guarantor-stake',
+        active: true,
+        tenantId: tenant.id,
+        createdBy: ctx.session.uid,
+        sanadId,
+        createdAt: new Date().toISOString(),
+      }
+    : null;
+  if (guarantorStakeInvoice) db().invoices.unshift(guarantorStakeInvoice);
   const sanad = {
     id: sanadId,
     lenderUid: ctx.session.uid,
@@ -2729,6 +2839,10 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     collateralStatus: collateralPi > 0 ? 'pending' : 'none',
     collateralReceiptId: null,
     guarantorUsername: guarantorUsername || null,
+    guarantorStakePi,
+    guarantorStakeInvoiceId: guarantorStakeInvoice?.id || null,
+    guarantorStakeStatus: guarantorStakePi > 0 ? 'pending' : 'none',
+    stakeAppliedPi: 0,
     guarantorUid: null,
     guarantorLegalName: null,
     guarantorAcceptedAt: null,
@@ -2844,6 +2958,14 @@ route('POST', '/api/sanads/:id/guarantor-accept', async (req, res, ctx) => {
   if (!sanad.guarantorUsername || !sameUsername(sanad.guarantorUsername, ctx.session.username)) {
     return json(res, 403, { error: 'only the named guarantor can accept this role' });
   }
+  if (Number(sanad.guarantorStakePi || 0) > 0 && sanad.guarantorStakeStatus !== 'paid') {
+    return json(res, 409, {
+      error: 'the guarantor stake must settle before the guarantor role is recorded',
+      code: 'STAKE_REQUIRED',
+      stakePi: sanad.guarantorStakePi,
+      stakePath: `/app.html?invoice=${sanad.guarantorStakeInvoiceId}`,
+    });
+  }
   if (sanad.guarantorUid) return json(res, 409, { error: 'guarantor already recorded' });
   sanad.guarantorUid = ctx.session.uid;
   sanad.guarantorLegalName = String((ctx.body || {}).legalName || '').trim().slice(0, 120) || null;
@@ -2851,6 +2973,29 @@ route('POST', '/api/sanads/:id/guarantor-accept', async (req, res, ctx) => {
   save();
   event('sanad.guarantor_accepted', { sanadId: sanad.id, actor: ctx.session.username });
   json(res, 200, { sanad: sanadView(sanad) });
+});
+
+/** Apply the guarantor stake against an overdue sanad (lender or owner).
+ *  Records the claim against the stake — it does not fake a payment. */
+route('POST', '/api/sanads/:id/stake-apply', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  const isLender = sanad.lenderUid === ctx.session.uid;
+  if (!isLender && !tenantOwner(ctx.session, defaultTenant())) {
+    return json(res, 403, { error: 'only the lender (or the store owner) can apply the stake' });
+  }
+  if (sanad.status !== 'open') return json(res, 409, { error: `sanad is ${sanad.status}, not open` });
+  if (sanad.guarantorStakeStatus !== 'paid') return json(res, 409, { error: 'no settled guarantor stake to apply' });
+  const view = sanadView(sanad);
+  if (view.computedStatus !== 'overdue') return json(res, 409, { error: 'stake applies only once an installment is overdue' });
+  const appliedPi = Math.round(Math.min(sanad.guarantorStakePi || 0, view.unpaidPi) * 100) / 100;
+  sanad.guarantorStakeStatus = 'applied';
+  sanad.stakeAppliedPi = appliedPi;
+  sanad.stakeAppliedAt = new Date().toISOString();
+  save();
+  event('sanad.stake_applied', { sanadId: sanad.id, appliedPi, actor: ctx.session.username });
+  json(res, 200, { sanad: sanadView(sanad), appliedPi });
 });
 
 route('POST', '/api/sanads/:id/remind', async (req, res, ctx) => {
@@ -2951,13 +3096,33 @@ function computeProfile(username) {
     if (v.computedStatus === 'overdue') overdueNow += 1;
   }
   const repaid = asBorrower.filter((s) => s.status === 'repaid').length;
+  // Diversity-weighted trust: counterparties from accepted sanads (both
+  // sides), store buyers on this pioneer's items, and plan counterparts.
+  // Wash cycles with a single partner barely move the needle — breadth of
+  // distinct settled relationships is what raises the level.
+  const counterparties = new Set();
+  for (const s of asBorrower) counterparties.add(String(s.lenderUsername || '').toLowerCase());
+  for (const s of asLender) if (s.borrowerUid) counterparties.add(String(s.borrowerUsername || '').toLowerCase());
+  for (const r of allReceipts()) {
+    if (r.verdict === VERDICT.ALLOW && myInvoiceIds.has(r.subject?.invoiceId) && r.subject?.username) {
+      counterparties.add(String(r.subject.username).toLowerCase());
+    }
+  }
+  for (const p of db().plans || []) {
+    if (sameUsername(p.sellerUsername, username)) counterparties.add(String(p.buyerUsername || '').toLowerCase());
+    if (sameUsername(p.buyerUsername, username)) counterparties.add(String(p.sellerUsername || '').toLowerCase());
+  }
+  counterparties.delete(String(username || '').toLowerCase());
+  counterparties.delete('');
+  const diversityBonus = Math.min(3, Math.max(0, counterparties.size - 1));
+  const effectiveSettled = settledPayments.size + diversityBonus;
   // Immediate freeze: any currently-overdue accepted promise drops the
   // pioneer back to the entry level until it settles. Reputation is earned
   // by settled receipts and lost by missed ones — automatically.
   const level =
     overdueNow > 0
       ? 'new'
-      : settledPayments.size >= 5 && repaidOnTime >= 1
+      : effectiveSettled >= 8 && counterparties.size >= 3 && repaidOnTime >= 1
         ? 'trusted'
         : settledPayments.size >= 1 || repaid >= 1
           ? 'settled'
@@ -2984,6 +3149,12 @@ function computeProfile(username) {
       activeAsBorrower: openAsBorrower.length,
       exposurePi: Math.round(openAsBorrower.reduce((sum, s) => sum + Number(s.amountPi || 0), 0) * 100) / 100,
     },
+    diversity: { counterparties: counterparties.size, effectiveSettled },
+    rebateBalancePi: Math.round(
+      (db().rebateCredits || [])
+        .filter((c) => sameUsername(c.username, username))
+        .reduce((sum, c) => sum + (c.amountPi - (c.appliedPi || 0)), 0) * 100,
+    ) / 100,
     // Documentary commitments (not a wallet): open promise totals on each
     // side. CoreGuard holds no balances for anyone — these sums are read
     // from the sanads themselves.
@@ -3000,6 +3171,59 @@ route('GET', '/api/profile/:username', async (req, res, ctx) => {
   const username = String(ctx.params.username || '').trim();
   if (!username) return json(res, 400, { error: 'username required' });
   json(res, 200, computeProfile(username));
+});
+
+/** Canonical fingerprint of the portable trust core — same encoding rules
+ *  as PIAR/1 canonical JSON (sorted keys, integers, money as strings), so
+ *  the SDK helper reproduces it byte-for-byte anywhere. */
+function canonicalCoreJson(core) {
+  const enc = (v) =>
+    v === null
+      ? 'null'
+      : Array.isArray(v)
+        ? '[' + v.map(enc).join(',') + ']'
+        : typeof v === 'object'
+          ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + enc(v[k])).join(',') + '}'
+          : JSON.stringify(v);
+  return enc(core);
+}
+function profileCoreOf(p) {
+  return {
+    username: p.username,
+    level: p.level,
+    settledPayments: p.settledPayments,
+    settledVolumePi: p.settledVolumePi.toFixed(2),
+    storeSales: p.storeSales,
+    repaidOnTime: p.sanads.repaidOnTime,
+    overdueNow: p.sanads.overdueNow,
+    counterparties: p.diversity.counterparties,
+  };
+}
+function profileFingerprint(username) {
+  return createHash('sha256').update(canonicalCoreJson(profileCoreOf(computeProfile(username)))).digest('hex');
+}
+
+route('GET', '/api/profile/:username/export', async (req, res, ctx) => {
+  const username = String(ctx.params.username || '').trim();
+  if (!username) return json(res, 400, { error: 'username required' });
+  const profile = computeProfile(username);
+  json(res, 200, {
+    core: profileCoreOf(profile),
+    fingerprint: profileFingerprint(username),
+    issuedAt: new Date().toISOString(),
+    basis: 'settled receipts only — same core any partner can recompute',
+  });
+});
+
+route('POST', '/api/profile/verify-export', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  const username = String(body.username || '').trim();
+  const fingerprint = String(body.fingerprint || '').trim();
+  if (!username || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+    return json(res, 400, { error: 'username and a 64-char hex fingerprint are required' });
+  }
+  const current = profileFingerprint(username);
+  json(res, 200, { validNow: current === fingerprint, fingerprint, currentFingerprint: current });
 });
 
 /* ------------------------------------------------------------- charity box

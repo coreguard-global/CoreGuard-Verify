@@ -167,3 +167,33 @@ export function evaluateWalletSignPolicy({ intent, policy } = {}) {
   }
   return finish();
 }
+
+/**
+ * Verify a portable CoreGuard trust export (Receipt-Backed Security).
+ *
+ * The export core is the exact object returned by
+ * GET /api/profile/:username/export — canonical PIAR/1 JSON (integers,
+ * money as decimal strings) hashed with SHA-256. Recomputing it anywhere
+ * proves the statement matches the settled-receipt record at issuance;
+ * pair with a fresh fetch to confirm nothing changed since.
+ *
+ * FAILS CLOSED: malformed input is { valid: false }, never a throw-as-pass.
+ *
+ * @param {object} args
+ * @param {object} args.core the export core object
+ * @param {string} args.fingerprint hex SHA-256 presented by the pioneer
+ * @returns {{valid: boolean, fingerprint: string}}
+ */
+export function verifyTrustExport(args = {}) {
+  try {
+    const core = args.core;
+    const fingerprint = String(args.fingerprint || "").toLowerCase();
+    if (!core || typeof core !== "object" || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+      return { valid: false, fingerprint };
+    }
+    const computed = sha256Hex(canonicalJson(core));
+    return { valid: computed === fingerprint, fingerprint: computed };
+  } catch {
+    return { valid: false, fingerprint: "" };
+  }
+}

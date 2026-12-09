@@ -41,6 +41,9 @@ interface Sanad {
   collateralStatus?: string;
   guarantorUsername?: string | null;
   guarantorUid?: string | null;
+  guarantorStakePi?: number;
+  guarantorStakeInvoiceId?: string | null;
+  guarantorStakeStatus?: string;
 }
 
 interface OwnProfile {
@@ -697,6 +700,19 @@ export default function SanadPage() {
                                 <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.collateralInvoiceId)}`}>
                                   Pay collateral deposit {fmtPi(s.collateralPi || 0)}
                                 </a>
+                              )}
+                              {s.guarantorStakeStatus === 'pending' && s.guarantorStakeInvoiceId && s.guarantorUsername?.toLowerCase() === me.toLowerCase() && (
+                                <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.guarantorStakeInvoiceId)}`}>
+                                  Pay guarantor stake {fmtPi(s.guarantorStakePi || 0)}
+                                </a>
+                              )}
+                              {iAmLender && s.status === 'open' && s.guarantorStakeStatus === 'paid' && (
+                                <button
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => void act(`/api/sanads/${s.id}/stake-apply`, 'Guarantor stake claim recorded')}
+                                >
+                                  Apply guarantor stake
+                                </button>
                               )}
                               {s.guarantorUsername && s.guarantorUsername.toLowerCase() === me.toLowerCase() && !s.guarantorUid && (
                                 <>
