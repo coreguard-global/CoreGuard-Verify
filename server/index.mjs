@@ -1538,6 +1538,9 @@ const publicConfig = () => ({
   mode: pi.mode,
   network: pi.network,
   wallet: db().wallet,
+  // Pi OAuth client_id is public by design (no secret) — enables the
+  // Pi.signIn() flow in Pi Browser and ordinary browsers alike.
+  oauthClientId: process.env.PI_OAUTH_CLIENT_ID || null,
   sdkVersions: { client: '2.0', platform: 'v2' },
   capabilities: {
     piAuth: pi.mode === 'live' ? 'LIVE' : 'SANDBOX',

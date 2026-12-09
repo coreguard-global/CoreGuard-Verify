@@ -924,6 +924,55 @@ const main = async () => {
     }
   }
 
+  section('Complete Pi SDK surface');
+  {
+    const piTs = readFileSync(join(ROOT, 'web/src/lib/pi.ts'), 'utf8');
+    const flowInit = piTs.indexOf('function initForMode');
+    const flowAuth = piTs.indexOf('async function authenticate');
+    const flowPay = piTs.indexOf('function createPayment');
+    ok('browser flow order is init → authenticate → createPayment', flowInit > -1 && flowAuth > flowInit && flowPay > flowAuth);
+    for (const method of [
+      'signInOAuth', 'showAd', 'isAdReady', 'requestAd', 'nativeFeatures', 'openShareDialog',
+      'shareFile', 'openUrlInSystemBrowser', 'scanQrCode', 'requestPermission', 'copyText',
+      'checkUserHasPiBrowser', 'checkUserHasMiningApp', 'showDownloadPiBrowserModal',
+      'getSafeAreaInsets', 'openConversation', 'wallet', 'smartContract',
+    ]) {
+      if (!piTs.includes(method)) throw new Error(`pi.ts is missing wrapper: ${method}`);
+    }
+    ok('browser wrapper covers the full Pi SDK surface (18 methods)', true);
+
+    const sbx = createPiTransport({ PI_PLATFORM_BASE: 'http://127.0.0.1:9' });
+    const live = createPiTransport({ PI_API_KEY: 'test', PI_PLATFORM_BASE: 'http://127.0.0.1:9' });
+    const methods = ['verifyUser', 'approve', 'complete', 'cancel', 'getIncompletePayments', 'createA2UPayment', 'getPayment', 'getUserWallets', 'rewardedAdStatus', 'sendInAppNotifications'];
+    ok(
+      'both transports expose the complete Platform API surface',
+      methods.every((m) => typeof sbx[m] === 'function' && typeof live[m] === 'function'),
+    );
+    const wallets = await sbx.getUserWallets('sandbox.pioneer');
+    ok('sandbox user wallets return the official shape', Array.isArray(wallets?.wallets) && /^G[A-Z2-7]{55}$/.test(wallets.wallets[0]?.public_key || ''));
+    const ad = await sbx.rewardedAdStatus('ad_test_1');
+    ok('sandbox rewarded-ad status answers granted for the local lane', ad?.mediator_ack_status === 'granted' && ad?.identifier === 'ad_test_1');
+    const notif = await sbx.sendInAppNotifications([{ title: 'Hi', body: 'Test', user_uid: 'u1', subroute: '/sanad.html' }]);
+    ok('sandbox notifications validate and deliver locally', notif?.success === true && notif?.delivered_notifications?.length === 1);
+    let tooMany = null;
+    try {
+      await sbx.sendInAppNotifications(Array.from({ length: 257 }, () => ({ title: 't', body: 'b', user_uid: 'u', subroute: '/x' })));
+    } catch (err) {
+      tooMany = err;
+    }
+    ok('notification batches over 256 are refused before any call', tooMany?.status === 400);
+    const piMjs = readFileSync(join(ROOT, 'server/pi.mjs'), 'utf8');
+    ok(
+      'live transport uses official paths (ads status, notify, uid A2U, envelope unwrap)',
+      piMjs.includes('/ads_network/status/') &&
+        piMjs.includes('/in_app_notifications/notify') &&
+        piMjs.includes('uid: toUid') &&
+        piMjs.includes('incomplete_server_payments'),
+    );
+    const cfg = await req('/api/config');
+    ok('public config exposes sdk versions (oauth client id when configured)', cfg.json?.sdkVersions?.platform === 'v2' && 'oauthClientId' in (cfg.json || {}));
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section
