@@ -129,6 +129,25 @@ export const OPENAPI_SPEC = {
         responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required') },
       },
     },
+    '/api/platform/revenue': {
+      get: {
+        summary: 'Accrued platform service fees (store owner only)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Store owner only') },
+      },
+    },
+    '/api/platform/settle': {
+      post: {
+        summary: 'Invoice a Pioneer’s accrued platform fees for settlement in Pi',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['username'],
+          properties: { username: { type: 'string' } },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Store owner only'), 409: err('Nothing accrued') },
+      },
+    },
     '/api/sanads': {
       post: {
         summary: 'Create a documented promise (sanad) for a named Pioneer borrower',

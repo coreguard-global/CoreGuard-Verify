@@ -959,6 +959,34 @@ async function completePayment({ intent, invoice, paymentId, session }) {
       }
       if (circleTouched) save();
     }
+    // Platform service fees accrue on settlement (never on charity — donations stay fee-free).
+    if (invoice.kind === 'storefront') {
+      const item = (db().storeItems || []).find((i) => i.invoiceId === invoice.id);
+      if (item) {
+        accruePlatformFee({ kind: 'store-commission', invoiceId: invoice.id, receiptId: receipt.receiptId, fromUsername: item.username, grossPi: invoice.amountPi });
+        save();
+      }
+    } else if (invoice.kind === 'plan-installment') {
+      const plan = (db().plans || []).find((p) => (p.installments || []).some((i) => i.invoiceId === invoice.id));
+      if (plan) {
+        accruePlatformFee({ kind: 'plan-commission', invoiceId: invoice.id, receiptId: receipt.receiptId, fromUsername: plan.sellerUsername, grossPi: invoice.amountPi });
+        save();
+      }
+    } else if (invoice.kind === 'platform-fee') {
+      let feeTouched = false;
+      for (const feeId of invoice.platformFeeIds || []) {
+        const fee = (db().platformFees || []).find((f) => f.id === feeId);
+        if (fee && fee.status !== 'settled') {
+          fee.status = 'settled';
+          fee.settledReceiptId = receipt.receiptId;
+          feeTouched = true;
+        }
+      }
+      if (feeTouched) {
+        save();
+        event('platform.fees_settled', { invoiceId: invoice.id, receiptId: receipt.receiptId, actor: intent.username });
+      }
+    }
   }
   // Notify subscribed endpoints after the evidence is stored, never before.
   emitSafely(intent.tenantId || DEFAULT_TENANT_ID, receipt.verdict === VERDICT.ALLOW ? 'payment.settled' : 'payment.blocked', {
@@ -1850,6 +1878,115 @@ route('POST', '/api/invoices', async (req, res, ctx) => {
   json(res, 201, { invoice });
 });
 
+/* --------------------------------------------------------- platform service fees
+   CoreGuard earns service fees in Pi — never interest on loans it does not
+   make. Store and plan sales accrue a commission on settlement; sanad
+   issuance accrues a small flat fee on acceptance. Accruals are ledger
+   entries; they become cash only when the debtor pays the settlement
+   invoice the operator issues from them (see /api/platform/settle).
+   Charity donations are deliberately fee-free. */
+
+const PLATFORM_FEE_PERCENT = () => {
+  const v = Number(process.env.PI_PLATFORM_FEE_PERCENT ?? 5);
+  return Number.isFinite(v) ? Math.min(20, Math.max(0, v)) : 5;
+};
+const SANAD_ISSUE_FEE_PI = () => {
+  const v = Number(process.env.PI_SANAD_ISSUE_FEE_PI ?? 0.1);
+  return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : 0.1;
+};
+
+function accruePlatformFee({ kind, invoiceId = null, receiptId = null, dedupeKey, fromUsername, grossPi, flatPi = null }) {
+  db().platformFees ??= [];
+  const key = dedupeKey || (receiptId ? `receipt:${receiptId}` : null);
+  if (!key || db().platformFees.some((f) => f.dedupeKey === key)) return null;
+  const percent = PLATFORM_FEE_PERCENT();
+  const feePi = flatPi !== null ? Math.round(flatPi * 100) / 100 : Math.round(Number(grossPi || 0) * (percent / 100) * 100) / 100;
+  if (!(feePi > 0)) return null;
+  const fee = {
+    id: newId('fee'),
+    kind,
+    dedupeKey: key,
+    invoiceId,
+    receiptId,
+    fromUsername: fromUsername || 'unknown',
+    grossPi: Math.round(Number(grossPi || 0) * 100) / 100,
+    feePi,
+    feePercent: flatPi !== null ? 0 : percent,
+    status: 'accrued',
+    feeInvoiceId: null,
+    settledReceiptId: null,
+    createdAt: new Date().toISOString(),
+  };
+  db().platformFees.unshift(fee);
+  return fee;
+}
+
+route('GET', '/api/platform/revenue', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!tenantOwner(ctx.session, defaultTenant())) {
+    return json(res, 403, { error: 'platform revenue is visible to the store owner only', code: 'PLATFORM_REVENUE_FORBIDDEN' });
+  }
+  const fees = db().platformFees || [];
+  const byKind = {};
+  let accruedPi = 0;
+  let settledPi = 0;
+  for (const f of fees) {
+    byKind[f.kind] ??= { accruedPi: 0, settledPi: 0, count: 0 };
+    byKind[f.kind].count += 1;
+    if (f.status === 'settled') {
+      byKind[f.kind].settledPi += f.feePi;
+      settledPi += f.feePi;
+    } else {
+      byKind[f.kind].accruedPi += f.feePi;
+      accruedPi += f.feePi;
+    }
+  }
+  for (const k of Object.keys(byKind)) {
+    byKind[k].accruedPi = Math.round(byKind[k].accruedPi * 100) / 100;
+    byKind[k].settledPi = Math.round(byKind[k].settledPi * 100) / 100;
+  }
+  json(res, 200, {
+    feePercent: PLATFORM_FEE_PERCENT(),
+    sanadIssueFeePi: SANAD_ISSUE_FEE_PI(),
+    accruedPi: Math.round(accruedPi * 100) / 100,
+    settledPi: Math.round(settledPi * 100) / 100,
+    byKind,
+    fees: fees.slice(0, 50),
+  });
+});
+
+route('POST', '/api/platform/settle', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  if (!tenantOwner(ctx.session, defaultTenant())) {
+    return json(res, 403, { error: 'only the store owner can settle platform fees', code: 'PLATFORM_REVENUE_FORBIDDEN' });
+  }
+  const username = String((ctx.body || {}).username || '').trim();
+  if (!username) return json(res, 400, { error: 'username whose fees to settle is required' });
+  const due = (db().platformFees || []).filter((f) => sameUsername(f.fromUsername, username) && f.status === 'accrued');
+  if (!due.length) return json(res, 409, { error: 'no accrued platform fees for this Pioneer' });
+  const totalPi = Math.round(due.reduce((sum, f) => sum + f.feePi, 0) * 100) / 100;
+  const invoice = {
+    id: newId('inv'),
+    label: `CoreGuard platform fees — ${username}`,
+    memo: `Settlement of ${due.length} accrued service fee(s)`.slice(0, 120),
+    amountPi: totalPi,
+    kind: 'platform-fee',
+    active: true,
+    tenantId: defaultTenant().id,
+    createdBy: ctx.session.uid,
+    platformFeeIds: due.map((f) => f.id),
+    createdAt: new Date().toISOString(),
+  };
+  db().invoices.unshift(invoice);
+  for (const f of due) {
+    f.status = 'invoiced';
+    f.feeInvoiceId = invoice.id;
+  }
+  save();
+  event('platform.settlement_invoiced', { username, totalPi, count: due.length, actor: ctx.session.username });
+  json(res, 201, { invoiceId: invoice.id, totalPi, count: due.length, payPath: `/app.html?invoice=${invoice.id}` });
+});
+
 /* ------------------------------------------------------------ consumer store
    A pioneer lists a digital item (a note, a file link, a code) for a price.
    Buying it is an ordinary invoice payment through the same fail-closed
@@ -2332,6 +2469,10 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
   sanad.ackHash = acceptedAckHash;
   save();
   event('sanad.accepted', { sanadId: sanad.id, actor: ctx.session.username });
+  // Issuance service fee accrues on acceptance (documented, invoiced on settle).
+  if (accruePlatformFee({ kind: 'sanad-issuance', dedupeKey: `sanad:${sanad.id}`, fromUsername: sanad.lenderUsername, grossPi: sanad.amountPi, flatPi: SANAD_ISSUE_FEE_PI() })) {
+    save();
+  }
   json(res, 200, { sanad: sanadView(sanad) });
 });
 
