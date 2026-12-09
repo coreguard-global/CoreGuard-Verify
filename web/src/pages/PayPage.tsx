@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
 import { ChecksTable, ReceiptBlock, Stamp } from '../components/bits';
-import { api, fmtPi, shortId, toast, ApiError } from '../lib/api';
+import { api, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import type { Intent, Invoice, PublicConfig, Receipt, SessionUser, VerdictResult } from '../lib/types';
 
@@ -39,6 +39,7 @@ export default function PayPage() {
   const [signingIn, setSigningIn] = useState(false);
   const [paying, setPaying] = useState(false);
   const [replaying, setReplaying] = useState(false);
+  const [unlocked, setUnlocked] = useState<{ title: string; kind: string; secret: string } | null>(null);
 
   const intentRef = useRef<Intent | null>(null);
   const paymentIdRef = useRef<string | null>(null);
@@ -58,7 +59,28 @@ export default function PayPage() {
     // the Pioneer into a duplicate-payment BLOCK.
     const open = all.filter((i) => !i.settled);
     setInvoices(open);
-    setSelectedId(open[0]?.id || null);
+    // A shared buy link (?invoice=) preselects that item — e.g. a storefront
+    // listing shared by a fellow Pioneer.
+    const preset = new URLSearchParams(location.search).get('invoice');
+    setSelectedId(open.find((i) => i.id === preset)?.id || open[0]?.id || null);
+  }, []);
+
+  /** Storefront unlock: a settled receipt for a store item opens its content. */
+  const unlockAfterPayment = useCallback(async (receiptId: string | undefined) => {
+    if (!receiptId) return;
+    try {
+      const res = await api<{ isStoreItem?: boolean; title?: string; kind?: string; secret?: string }>(
+        '/api/store/unlock',
+        { method: 'POST', body: { receiptId } },
+      );
+      if (res.isStoreItem && res.secret) {
+        setUnlocked({ title: res.title || 'Unlocked content', kind: res.kind || 'text', secret: res.secret });
+      }
+    } catch (err) {
+      // 404 = ordinary invoice, not a store item: nothing to unlock, stay quiet.
+      if (err instanceof ApiError && err.status === 404) return;
+      toast(err instanceof Error ? err.message : 'Unlock failed', 'error');
+    }
   }, []);
 
   const applyUser = useCallback(
@@ -76,7 +98,10 @@ export default function PayPage() {
       try {
         const res = await api<VerdictResult>('/api/payments/resume', { method: 'POST', body: { paymentId } });
         paymentIdRef.current = paymentId;
-        if (res.receipt) setReceipt(res.receipt);
+        if (res.receipt) {
+          setReceipt(res.receipt);
+          if (res.verdict === 'ALLOW') void unlockAfterPayment(res.receipt.receiptId);
+        }
         setVerdict(res);
         setVerdictError(null);
         setFlowState(String(res.verdict || 'unknown').toLowerCase());
@@ -101,6 +126,18 @@ export default function PayPage() {
     },
     [resume],
   );
+
+  const shareProof = useCallback(() => {
+    if (!receipt) return;
+    const url = `${location.origin}/verify.html?id=${encodeURIComponent(receipt.receiptId)}`;
+    const text = `My CoreGuard payment proof — verify it yourself: ${url}`;
+    const nav = navigator as Navigator & { share?: (data: { title: string; text: string; url: string }) => Promise<void> };
+    if (nav.share) {
+      void nav.share({ title: 'CoreGuard payment proof', text, url }).catch(() => copyText(url));
+    } else {
+      copyText(url);
+    }
+  }, [receipt]);
 
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
@@ -181,6 +218,7 @@ export default function PayPage() {
       setVerdictError(null);
       setFlowState(res.verdict.toLowerCase());
       setShowReplay(true);
+      if (res.verdict === 'ALLOW') void unlockAfterPayment(res.receipt?.receiptId);
       // Retire the paid invoice so it is gone from the checkout right away.
       if (res.verdict === 'ALLOW') {
         const paidInvoiceId = intentRef.current?.invoiceId;
@@ -573,6 +611,39 @@ export default function PayPage() {
                         </a>
                         <span className="tiny dim mono">{receipt.steps?.length || 0} steps sealed</span>
                       </div>
+                      <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
+                        <button className="btn btn-primary btn-sm" onClick={shareProof}>
+                          Share payment proof
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => copyText(`${location.origin}/verify.html?id=${encodeURIComponent(receipt.receiptId)}`)}
+                        >
+                          Copy verifier link
+                        </button>
+                      </div>
+                      {unlocked && (
+                        <div className="card card-tight mt-14" style={{ borderColor: 'rgba(255,138,0,.45)' }}>
+                          <div className="flex-between">
+                            <strong>Unlocked content</strong>
+                            <span className="pill pill-orange">{unlocked.title}</span>
+                          </div>
+                          {unlocked.kind === 'link' ? (
+                            <p className="small mt-8" style={{ overflowWrap: 'anywhere' }}>
+                              <a href={unlocked.secret} target="_blank" rel="noreferrer noopener">
+                                {unlocked.secret}
+                              </a>
+                            </p>
+                          ) : (
+                            <pre className="code mt-8" style={{ whiteSpace: 'pre-wrap' }}>
+                              {unlocked.secret}
+                            </pre>
+                          )}
+                          <button className="btn btn-ghost btn-sm mt-8" onClick={() => copyText(unlocked.secret)}>
+                            Copy content
+                          </button>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <p className="small muted">No receipt yet.</p>

@@ -45,6 +45,7 @@ export function ModeChip({ prefix }: { prefix?: boolean }) {
 const NAV_LINKS: Array<{ href: string; label: string }> = [
   { href: '/', label: 'Home' },
   { href: '/app.html', label: 'Pay & Verify' },
+  { href: '/store.html', label: 'Store' },
   { href: '/merchant.html', label: 'Merchants' },
   { href: '/attack.html', label: 'Attack Lab' },
   { href: '/verify.html', label: 'Verify' },
@@ -143,6 +144,7 @@ export function FooterFull() {
           <div>
             <h4>Product</h4>
             <a href="/app.html">Pay &amp; Verify</a>
+            <a href="/store.html">Pioneer store</a>
             <a href="/merchant.html">Merchant hub</a>
             <a href="/attack.html">Attack lab</a>
             <a href="/verify.html">Receipt verifier</a>

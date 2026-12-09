@@ -92,6 +92,58 @@ export const OPENAPI_SPEC = {
         responses: { 201: json(free), 401: err('Session required'), 403: err('Not the store owner') },
       },
     },
+    '/api/store/items': {
+      get: { summary: 'Public pioneer storefront (content stays locked until paid)', responses: { 200: json(free) } },
+      post: {
+        summary: 'Publish a digital item for sale (any signed-in Pioneer)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['title', 'amountPi', 'secret'],
+          properties: {
+            title: { type: 'string' },
+            description: { type: 'string' },
+            amountPi: { type: 'number' },
+            kind: { type: 'string', enum: ['text', 'link'] },
+            secret: { type: 'string' },
+          },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
+    '/api/store/items/{id}': {
+      get: {
+        summary: 'One store item (public metadata, never the secret)',
+        parameters: [param('id', 'Item id')],
+        responses: { 200: json(free), 404: err('Not found') },
+      },
+    },
+    '/api/store/mine': {
+      get: {
+        summary: 'Your items and sales (signed-in seller view)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/store/by-invoice/{invoiceId}': {
+      get: {
+        summary: 'Is this invoice a storefront item?',
+        parameters: [param('invoiceId', 'Invoice id')],
+        responses: { 200: json(free), 404: err('Not a store item') },
+      },
+    },
+    '/api/store/unlock': {
+      post: {
+        summary: 'Unlock purchased content with your settled receipt (buyer only)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['receiptId'],
+          properties: { receiptId: { type: 'string' } },
+        }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Receipt belongs to another Pioneer or is not settled'), 404: err('Receipt not found') },
+      },
+    },
     '/api/invoices/{id}': {
       delete: {
         summary: 'Retire an invoice (history kept)',

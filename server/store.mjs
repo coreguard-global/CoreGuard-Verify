@@ -138,6 +138,10 @@ export function normalizeState(input) {
     if (!intent.tenantId) intent.tenantId = tenantOfInvoice.get(intent.invoiceId) || fallback.id;
   }
   if (!Array.isArray(input.attestations)) input.attestations = [];
+  // Consumer storefront: pioneers sell unlockable digital content. Items are
+  // ordinary invoices plus a secret that only a settled receipt can release.
+  if (!Array.isArray(input.storeItems)) input.storeItems = [];
+  if (!input.storeUnlocks || typeof input.storeUnlocks !== 'object') input.storeUnlocks = {};
   for (const payment of input.payments || []) {
     if (!payment.tenantId) payment.tenantId = tenantOfInvoice.get(payment.invoiceId) || fallback.id;
   }

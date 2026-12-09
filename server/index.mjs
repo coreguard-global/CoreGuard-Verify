@@ -1764,6 +1764,130 @@ route('POST', '/api/invoices', async (req, res, ctx) => {
   json(res, 201, { invoice });
 });
 
+/* ------------------------------------------------------------ consumer store
+   A pioneer lists a digital item (a note, a file link, a code) for a price.
+   Buying it is an ordinary invoice payment through the same fail-closed
+   flow; the sealed ALLOW receipt addressed to the buyer is the only key
+   that releases the content. The seller sees sales, never the buyer's secret
+   unlocks of other people's items. Testnet prototype: secrets are stored
+   server-side with the ledger — a production deployment must encrypt them
+   at rest and settle payouts to sellers explicitly. */
+
+function publicStoreItem(item) {
+  const { secret, ...rest } = item;
+  return rest;
+}
+
+function storeSales(invoiceId) {
+  // One sale per settled payment: authorization and execution receipts both
+  // name the invoice, so count distinct payment ids, not receipt records.
+  const paymentIds = new Set();
+  let volumePi = 0;
+  for (const r of allReceipts()) {
+    if (r.verdict !== VERDICT.ALLOW || r.subject?.invoiceId !== invoiceId) continue;
+    const pid = r.subject?.paymentId || r.receiptId;
+    if (paymentIds.has(pid)) continue;
+    paymentIds.add(pid);
+    volumePi += Number(r.subject?.amountPi || 0);
+  }
+  return { sales: paymentIds.size, volumePi: Math.round(volumePi * 100) / 100 };
+}
+
+route('POST', '/api/store/items', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const title = String(body.title || '').trim();
+  const amount = Number(body.amountPi);
+  const kind = String(body.kind || 'text').trim().toLowerCase();
+  const secret = String(body.secret || '').trim();
+  if (!title || !Number.isFinite(amount) || amount <= 0 || amount > 10000) {
+    return json(res, 400, { error: 'title and a positive amountPi (<= 10000) are required' });
+  }
+  if (!['text', 'link'].includes(kind)) return json(res, 400, { error: "kind must be 'text' or 'link'" });
+  if (!secret || secret.length > 4000) return json(res, 400, { error: 'secret (unlockable content) is required, max 4000 chars' });
+  if (kind === 'link' && !/^https?:\/\//i.test(secret)) {
+    return json(res, 400, { error: 'link items need an http(s) URL as their secret' });
+  }
+  const tenant = defaultTenant();
+  const invoice = {
+    id: newId('inv'),
+    label: title.slice(0, 120),
+    memo: String(body.description || title).slice(0, 120),
+    amountPi: Math.round(amount * 100) / 100,
+    kind: 'storefront',
+    active: true,
+    tenantId: tenant.id,
+    createdBy: ctx.session.uid,
+    createdAt: new Date().toISOString(),
+  };
+  const item = {
+    id: newId('store'),
+    invoiceId: invoice.id,
+    uid: ctx.session.uid,
+    username: ctx.session.username,
+    title: title.slice(0, 120),
+    description: String(body.description || '').slice(0, 300),
+    amountPi: invoice.amountPi,
+    kind,
+    secret,
+    active: true,
+    createdAt: new Date().toISOString(),
+  };
+  db().invoices.unshift(invoice);
+  db().storeItems.unshift(item);
+  save();
+  event('store.item_created', { itemId: item.id, invoiceId: invoice.id, amountPi: invoice.amountPi, actor: ctx.session.username });
+  json(res, 201, { item: publicStoreItem(item), invoiceId: invoice.id, buyPath: `/app.html?invoice=${invoice.id}` });
+});
+
+route('GET', '/api/store/items', async (req, res) => {
+  const items = (db().storeItems || [])
+    .filter((i) => i.active !== false)
+    .map((i) => ({ ...publicStoreItem(i), ...storeSales(i.invoiceId) }));
+  json(res, 200, { items });
+});
+
+route('GET', '/api/store/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const items = (db().storeItems || [])
+    .filter((i) => i.uid === ctx.session.uid)
+    .map((i) => ({ ...i, ...storeSales(i.invoiceId) }));
+  json(res, 200, { items });
+});
+
+route('GET', '/api/store/by-invoice/:invoiceId', async (req, res, ctx) => {
+  const item = (db().storeItems || []).find((i) => i.invoiceId === ctx.params.invoiceId && i.active !== false);
+  if (!item) return json(res, 404, { isStoreItem: false });
+  json(res, 200, { isStoreItem: true, item: { ...publicStoreItem(item), ...storeSales(item.invoiceId) } });
+});
+
+route('GET', '/api/store/items/:id', async (req, res, ctx) => {
+  const item = (db().storeItems || []).find((i) => i.id === ctx.params.id && i.active !== false);
+  if (!item) return json(res, 404, { error: 'item not found' });
+  json(res, 200, { item: { ...publicStoreItem(item), ...storeSales(item.invoiceId) } });
+});
+
+route('POST', '/api/store/unlock', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const receipt = body.receiptId ? findReceiptById(String(body.receiptId)) : null;
+  if (!receipt) return json(res, 404, { error: 'receipt not found' });
+  // The receipt itself is the key: it must be a settled ALLOW receipt whose
+  // buyer is this session. A BLOCK/UNKNOWN receipt unlocks nothing, ever.
+  if (receipt.verdict !== VERDICT.ALLOW) return json(res, 403, { error: 'only a settled (ALLOW) receipt unlocks content' });
+  if (receipt.subject?.uid !== ctx.session.uid) return json(res, 403, { error: 'this receipt belongs to another Pioneer' });
+  const item = (db().storeItems || []).find((i) => i.invoiceId === receipt.subject?.invoiceId && i.active !== false);
+  if (!item) return json(res, 404, { isStoreItem: false, error: 'this receipt is not for a store item' });
+  const prior = db().storeUnlocks[receipt.receiptId];
+  if (prior && prior.uid !== ctx.session.uid) return json(res, 403, { error: 'this receipt was already used by another Pioneer' });
+  if (!prior) {
+    db().storeUnlocks[receipt.receiptId] = { uid: ctx.session.uid, itemId: item.id, at: new Date().toISOString() };
+    save();
+    event('store.unlocked', { itemId: item.id, receiptId: receipt.receiptId, actor: ctx.session.username });
+  }
+  json(res, 200, { isStoreItem: true, title: item.title, kind: item.kind, secret: item.secret });
+});
+
 route('DELETE', '/api/invoices/:id', async (req, res, ctx) => {
   // Retiring a price changes what the store charges, so it belongs to the owner
   // just as much as publishing one does.

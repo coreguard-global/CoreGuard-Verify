@@ -1,0 +1,309 @@
+/* Consumer storefront: any Pioneer sells unlockable digital content.
+   Buyers pay through the ordinary invoice flow; the sealed receipt
+   unlocks the content on the pay page. */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PageChrome, ModeChip } from '../components/Layout';
+import { api, copyText, fmtPi, toast } from '../lib/api';
+import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
+import type { PublicConfig, SessionUser } from '../lib/types';
+
+interface StoreItem {
+  id: string;
+  invoiceId: string;
+  username: string;
+  title: string;
+  description?: string;
+  amountPi: number;
+  kind: 'text' | 'link';
+  secret?: string;
+  sales?: number;
+  volumePi?: number;
+}
+
+const buyUrl = (invoiceId: string) => `${location.origin}/app.html?invoice=${encodeURIComponent(invoiceId)}`;
+
+export default function StorePage() {
+  const [cfg, setCfg] = useState<PublicConfig | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [items, setItems] = useState<StoreItem[] | null>(null);
+  const [mine, setMine] = useState<StoreItem[] | null>(null);
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [kind, setKind] = useState<'text' | 'link'>('text');
+  const [secret, setSecret] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const cfgRef = useRef<PublicConfig | null>(null);
+
+  const loadItems = useCallback(async () => {
+    try {
+      const { items: rows } = await api<{ items: StoreItem[] }>('/api/store/items');
+      setItems(rows);
+    } catch {
+      setItems([]);
+    }
+  }, []);
+
+  const loadMine = useCallback(async () => {
+    try {
+      const { items: rows } = await api<{ items: StoreItem[] }>('/api/store/mine');
+      setMine(rows);
+    } catch {
+      setMine(null);
+    }
+  }, []);
+
+  const signIn = useCallback(async (): Promise<SessionUser | null> => {
+    setSigningIn(true);
+    try {
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'] });
+      setUser(u);
+      toast(`Signed in as ${u.username}`, 'ok');
+      return u;
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error');
+      return null;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const loaded = await loadConfig();
+      if (!alive) return;
+      cfgRef.current = loaded;
+      setCfg(loaded);
+      initPiForMode(loaded);
+      await loadItems();
+      try {
+        const me = await api<{ user: SessionUser | null }>('/api/me');
+        if (!alive) return;
+        if (me.user) setUser(me.user);
+        else if (piBridgeLikely()) await signIn();
+      } catch {
+        /* signed-out state stands */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [loadItems, signIn]);
+
+  useEffect(() => {
+    if (user) void loadMine();
+  }, [user, loadMine]);
+
+  const publish = useCallback(async () => {
+    if (!user) {
+      toast('Sign in with Pi first — your name goes on the item', 'error');
+      return;
+    }
+    const amountPi = Number(amount);
+    if (!title.trim() || !Number.isFinite(amountPi) || amountPi <= 0) {
+      toast('Give your item a title and a positive price', 'error');
+      return;
+    }
+    if (!secret.trim()) {
+      toast('Add the content buyers will unlock after paying', 'error');
+      return;
+    }
+    setPublishing(true);
+    try {
+      const res = await api<{ invoiceId: string }>('/api/store/items', {
+        method: 'POST',
+        body: { title: title.trim(), description: description.trim(), amountPi, kind, secret: secret.trim() },
+      });
+      toast('Item published — share your buy link', 'ok');
+      setTitle('');
+      setAmount('');
+      setDescription('');
+      setSecret('');
+      copyText(buyUrl(res.invoiceId));
+      await Promise.all([loadItems(), loadMine()]);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Publish failed', 'error');
+    } finally {
+      setPublishing(false);
+    }
+  }, [user, title, amount, description, kind, secret, loadItems, loadMine]);
+
+  return (
+    <PageChrome>
+      <main id="main" className="page">
+        <div className="wrap">
+          <div className="page-hd">
+            <span className="eyebrow">
+              <span className="dot" />
+              Pioneer store · <ModeChip prefix />
+            </span>
+            <h1>Your digital store in a minute</h1>
+            <p>
+              Sell a note, a file link, or a secret code to other Pioneers. They pay with Pi, the content unlocks
+              only for the buyer who paid — and both of you keep a sealed receipt as proof.
+            </p>
+          </div>
+
+          <div className="grid grid-3 mb-14">
+            <div className="card card-tight">
+              <h3 style={{ fontSize: 15 }}>1 · Add your item</h3>
+              <p className="small muted mt-8">A title, a price in Pi, and the content behind the paywall.</p>
+            </div>
+            <div className="card card-tight">
+              <h3 style={{ fontSize: 15 }}>2 · Share your link</h3>
+              <p className="small muted mt-8">Post it anywhere — chat, profile, community. The buyer pays in Pi Browser.</p>
+            </div>
+            <div className="card card-tight">
+              <h3 style={{ fontSize: 15 }}>3 · Get paid with proof</h3>
+              <p className="small muted mt-8">Payment settles first; the content unlocks after. No screenshots, no &ldquo;I sent it&rdquo;.</p>
+            </div>
+          </div>
+
+          <div className="split">
+            <div className="stack">
+              <section className="card">
+                <div className="card-hd">
+                  <h3>Sell something</h3>
+                  {!user && (
+                    <button className="btn btn-ghost btn-sm" disabled={signingIn} onClick={() => void signIn()}>
+                      {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-2">
+                  <div className="field">
+                    <label htmlFor="store-title">Title</label>
+                    <input
+                      id="store-title"
+                      type="text"
+                      maxLength={120}
+                      placeholder="My Pi notes — full guide"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="store-amount">Price (Pi)</label>
+                    <input
+                      id="store-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="2"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="store-description">Description (optional)</label>
+                  <input
+                    id="store-description"
+                    type="text"
+                    maxLength={300}
+                    placeholder="What the buyer gets, in one line"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="store-kind">What are you selling?</label>
+                  <select id="store-kind" value={kind} onChange={(e) => setKind(e.target.value as 'text' | 'link')}>
+                    <option value="text">Text / code / note — revealed after payment</option>
+                    <option value="link">File link — revealed after payment</option>
+                  </select>
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="store-secret">Unlockable content — shown only after payment</label>
+                  <textarea
+                    id="store-secret"
+                    rows={4}
+                    placeholder={kind === 'link' ? 'https://…your file link' : 'The secret text, code, or note…'}
+                    value={secret}
+                    onChange={(e) => setSecret(e.target.value)}
+                  />
+                </div>
+                <p className="tiny dim mt-8">
+                  Only a settled payment receipt unlocks this — and only the Pioneer who paid. Testnet prototype:
+                  keep real secrets encrypted at rest in production.
+                </p>
+                <button className="btn btn-primary mt-14" disabled={publishing} onClick={() => void publish()}>
+                  {publishing ? 'Publishing…' : 'Publish item'}
+                </button>
+              </section>
+
+              {user && mine && (
+                <section className="card">
+                  <div className="card-hd">
+                    <h3>Your items &amp; sales</h3>
+                    <span className="tiny dim mono">signed in as {user.username}</span>
+                  </div>
+                  {mine.length ? (
+                    <div className="stack-sm">
+                      {mine.map((i) => (
+                        <div key={i.id} className="flex-between flex-wrap" style={{ gap: 10 }}>
+                          <span>
+                            <strong>{i.title}</strong>{' '}
+                            <span className="tiny dim">
+                              {fmtPi(i.amountPi)} · {i.sales ?? 0} sales · {fmtPi(i.volumePi ?? 0)} earned
+                            </span>
+                          </span>
+                          <button className="btn btn-ghost btn-sm" onClick={() => copyText(buyUrl(i.invoiceId))}>
+                            Copy buy link
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="small muted">No items yet — publish the first one above.</p>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <aside className="sidebar stack">
+              <div className="card">
+                <div className="card-hd">
+                  <h3>From Pioneers</h3>
+                  <span className="tiny dim mono">live storefront</span>
+                </div>
+                <div className="stack-sm" id="store-list">
+                  {!items ? (
+                    <p className="small muted">loading…</p>
+                  ) : !items.length ? (
+                    <p className="small muted">Be the first to sell here — publish an item on the left.</p>
+                  ) : (
+                    items.map((i) => (
+                      <div key={i.id} className="card card-tight">
+                        <div className="flex-between flex-wrap" style={{ gap: 8 }}>
+                          <strong>{i.title}</strong>
+                          <span className="pill pill-orange">{fmtPi(i.amountPi)}</span>
+                        </div>
+                        {i.description && <p className="small muted mt-8">{i.description}</p>}
+                        <p className="tiny dim mt-8">
+                          by {i.username} · {i.sales ?? 0} sold
+                        </p>
+                        <a className="btn btn-primary btn-block mt-14" href={`/app.html?invoice=${encodeURIComponent(i.invoiceId)}`}>
+                          Buy with Pi
+                        </a>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+              <div className="note">
+                <strong>How the unlock works.</strong> The buyer pays first. Pi settles on-chain, our server seals
+                a receipt, and only then is your content revealed — to that buyer&rsquo;s account alone. Replaying
+                the receipt to someone else unlocks nothing.
+              </div>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </PageChrome>
+  );
+}

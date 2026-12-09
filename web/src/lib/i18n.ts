@@ -434,6 +434,25 @@ export const AR: Record<string, string> = {
   'pinet url': 'رابط pinet',
   'Before paying: unlock your Pi wallet with biometrics if you can, then pay right away — the signing screen that follows belongs to Pi itself, its approval window expires within minutes, and a 24-word passphrase asked for there never reaches this app.':
     'قبل الدفع: افتح محفظة Pi بالبصمة إن أمكن ثم ادفع فورًا — شاشة التوقيع التالية تخص Pi نفسه، ونافذة موافقته تنتهي بعد دقائق، وعبارة الـ24 كلمة التي يطلبها هناك لا تصل إلينا أبدًا.',
+
+  /* Storefront leaves. */
+  'Store': 'المتجر',
+  'Pioneer store': 'متجر البايونيرز',
+  'Share payment proof': 'شارك إثبات الدفع',
+  'Copy verifier link': 'انسخ رابط المدقق',
+  'Unlocked content': 'المحتوى المفتوح',
+  'Copy content': 'انسخ المحتوى',
+  'Your digital store in a minute': 'متجرك الرقمي في دقيقة',
+  'Sell something': 'بيع حاجة',
+  'Publish item': 'انشر العنصر',
+  'Your items & sales': 'عناصري ومبيعاتي',
+  'Copy buy link': 'انسخ رابط الشراء',
+  'Buy with Pi': 'اشترِ بـPi',
+  'From Pioneers': 'من البايونيرز',
+  'No items yet — publish the first one above.': 'لسه مفيش عناصر — انشر أول واحد فوق.',
+  'Be the first to sell here — publish an item on the left.': 'كن أول من يبيع هنا — انشر عنصرًا على الشمال.',
+  'Sign in with Pi first — your name goes on the item': 'سجّل دخول بـPi الأول — اسمك سيظهر على العنصر.',
+  'Item published — share your buy link': 'تم نشر العنصر — شارك رابط الشراء.',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as
