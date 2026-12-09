@@ -657,6 +657,13 @@ export const AR: Record<string, string> = {
   'Charity': 'الصدقة',
   'Circles': 'الجمعيات',
   'Partners': 'الشركاء',
+  'IN-APP NOTIFICATION (OWNER)': 'إشعار داخل التطبيق (للمالك)',
+  'Recipient user_uid': 'معرّف المستلم (user_uid)',
+  'app-scoped uid': 'معرّف التطبيق للمستخدم',
+  'Open route (starts with /)': 'المسار الذي سيُفتح (يبدأ بـ/)',
+  'Send notification': 'أرسل الإشعار',
+  'Watch a rewarded ad': 'شاهد إعلانًا بمكافأة',
+  'Showing ad…': 'جارٍ عرض الإعلان…',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

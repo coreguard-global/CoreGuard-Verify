@@ -61,6 +61,8 @@ interface PiSdk {
   showDownloadPiBrowserModal?: () => Promise<void>;
   getSafeAreaInsets?: () => Promise<{ top: number; right: number; bottom: number; left: number }>;
   openConversation?: (conversationId: string) => Promise<void>;
+  getPiHostAppInfo?: () => Promise<unknown>;
+  getPiHostAppName?: () => Promise<string>;
   Wallet?: unknown;
   SmartContract?: unknown;
   [key: string]: unknown;
@@ -98,7 +100,10 @@ export interface CGPiApi {
   getSafeAreaInsets: () => Promise<{ top: number; right: number; bottom: number; left: number }>;
   openConversation: (conversationId: string) => Promise<void>;
   wallet: () => unknown;
+  walletGetAddresses: () => Promise<Array<{ publicKey: string }>>;
   smartContract: () => unknown;
+  getHostAppInfo: () => Promise<unknown>;
+  getHostAppName: () => Promise<string>;
   sdkLoaded: () => boolean;
   sandboxFlag: () => boolean | null;
   sdkUrl: string;
@@ -346,6 +351,30 @@ async function openConversation(conversationId: string): Promise<void> {
   )(conversationId);
 }
 
+async function getHostAppInfo(): Promise<unknown> {
+  const Pi = requireSdk('getPiHostAppInfo');
+  return requireMethod<() => Promise<unknown>>(
+    Pi as unknown as Record<string, unknown>,
+    'getPiHostAppInfo',
+    'Pi.getPiHostAppInfo',
+  )();
+}
+
+async function getHostAppName(): Promise<string> {
+  const Pi = requireSdk('getPiHostAppName');
+  return requireMethod<() => Promise<string>>(Pi as unknown as Record<string, unknown>, 'getPiHostAppName', 'Pi.getPiHostAppName')();
+}
+
+/** The signed-in user's wallet addresses (needs the wallet_address scope). */
+async function walletGetAddresses(): Promise<Array<{ publicKey: string }>> {
+  const w = wallet() as { getUserWalletAddresses?: () => Promise<{ wallets: Array<{ publicKey: string }> }> };
+  if (typeof w?.getUserWalletAddresses !== 'function') {
+    throw new Error('Pi.Wallet.getUserWalletAddresses is not supported in this Pi Browser build');
+  }
+  const res = await w.getUserWalletAddresses();
+  return Array.isArray(res?.wallets) ? res.wallets : [];
+}
+
 /** Lazy Pi.Wallet service accessor (created by the SDK after init/auth). */
 function wallet(): unknown {
   const Pi = requireSdk('Wallet');
@@ -385,7 +414,10 @@ const CGPi: CGPiApi = {
   getSafeAreaInsets,
   openConversation,
   wallet,
+  walletGetAddresses,
   smartContract,
+  getHostAppInfo,
+  getHostAppName,
   sdkLoaded: () => !!sdk(),
   sandboxFlag: () => sandbox,
   sdkUrl: PI_SDK_URL,

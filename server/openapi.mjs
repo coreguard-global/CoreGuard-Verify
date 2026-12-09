@@ -237,6 +237,44 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 403: err('Only lender or owner'), 404: err('Not found'), 409: err('Not overdue or no stake settled') },
       },
     },
+    '/api/ads/verify': {
+      post: {
+        summary: 'Verify a rewarded ad with Pi mediator status (never trust the client)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['adId'],
+          properties: { adId: { type: 'string' } },
+        }),
+        responses: { 200: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
+    '/api/notifications': {
+      post: {
+        summary: 'Send in-app Pi notifications (store owner only, max 256)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['notifications'],
+          properties: {
+            notifications: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['title', 'body', 'user_uid', 'subroute'],
+                properties: {
+                  title: { type: 'string' },
+                  body: { type: 'string' },
+                  user_uid: { type: 'string' },
+                  subroute: { type: 'string' },
+                },
+              },
+            },
+          },
+        }),
+        responses: { 200: json(free), 400: err('Validation failed'), 401: err('Session required'), 403: err('Store owner only'), 422: err('Missing fields') },
+      },
+    },
     '/api/sanads': {
       post: {
         summary: 'Create a documented promise (sanad) for a named Pioneer borrower',

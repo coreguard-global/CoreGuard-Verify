@@ -63,6 +63,10 @@ export default function MerchantPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [revenue, setRevenue] = useState<PlatformRevenue | null>(null);
   const [settleUsername, setSettleUsername] = useState('');
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifBody, setNotifBody] = useState('');
+  const [notifUid, setNotifUid] = useState('');
+  const [notifSubroute, setNotifSubroute] = useState('/sanad.html');
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -220,6 +224,21 @@ export default function MerchantPage() {
     const t = window.setInterval(() => void loadSummary(), 15000);
     return () => window.clearInterval(t);
   }, [owner, loadSummary]);
+
+  const sendNotification = useCallback(async () => {
+    if (!notifTitle.trim() || !notifBody.trim() || !notifUid.trim()) {
+      return toast('Title, body and recipient uid are required', 'error');
+    }
+    try {
+      await api('/api/notifications', {
+        method: 'POST',
+        body: { notifications: [{ title: notifTitle.trim(), body: notifBody.trim(), user_uid: notifUid.trim(), subroute: notifSubroute.trim() || '/sanad.html' }] },
+      });
+      toast('Notification sent through Pi', 'ok');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Notification failed', 'error');
+    }
+  }, [notifTitle, notifBody, notifUid, notifSubroute]);
 
   const settleFees = useCallback(async () => {
     const username = settleUsername.trim();
@@ -584,6 +603,30 @@ export default function MerchantPage() {
                     />
                     <button className="btn btn-ghost btn-sm" onClick={() => void settleFees()}>
                       Create settlement invoice
+                    </button>
+                  </div>
+                  <div className="card card-tight mt-14">
+                    <p className="tiny dim mono">IN-APP NOTIFICATION (OWNER)</p>
+                    <div className="grid grid-2 mt-8">
+                      <div className="field">
+                        <label htmlFor="notif-title">Title</label>
+                        <input id="notif-title" type="text" maxLength={120} value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="notif-uid">Recipient user_uid</label>
+                        <input id="notif-uid" type="text" placeholder="app-scoped uid" value={notifUid} onChange={(e) => setNotifUid(e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="field mt-8">
+                      <label htmlFor="notif-body">Body</label>
+                      <input id="notif-body" type="text" maxLength={300} value={notifBody} onChange={(e) => setNotifBody(e.target.value)} />
+                    </div>
+                    <div className="field mt-8">
+                      <label htmlFor="notif-subroute">Open route (starts with /)</label>
+                      <input id="notif-subroute" type="text" placeholder="/sanad.html" value={notifSubroute} onChange={(e) => setNotifSubroute(e.target.value)} />
+                    </div>
+                    <button className="btn btn-ghost btn-sm mt-8" onClick={() => void sendNotification()}>
+                      Send notification
                     </button>
                   </div>
                 </div>

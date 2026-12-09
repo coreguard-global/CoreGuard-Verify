@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome } from '../components/Layout';
-import { api, shortId } from '../lib/api';
+import { api, shortId, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import type { Intent, PublicConfig, Receipt, SessionUser } from '../lib/types';
 
@@ -45,7 +45,38 @@ export default function DemoPage() {
   const [runNote, setRunNote] = useState<React.ReactNode>('');
   const [running, setRunning] = useState(false);
 
+  const [adBusy, setAdBusy] = useState(false);
+  const [adNote, setAdNote] = useState('');
   const cfgRef = useRef<PublicConfig | null>(null);
+
+  const watchAd = useCallback(async () => {
+    setAdBusy(true);
+    setAdNote('');
+    try {
+      const cg = window.CGPi;
+      if (!cg?.sdkLoaded?.()) throw new Error('Pi SDK is not loaded here — open this page in Pi Browser');
+      const shown = await cg.showAd('rewarded');
+      if (shown.result !== 'AD_REWARDED' || !shown.adId) {
+        setAdNote(`Ad ended without a reward (${shown.result}). Nothing is granted client-side — ever.`);
+        return;
+      }
+      const verified = await api<{ granted: boolean; mediatorAckStatus: string | null }>('/api/ads/verify', {
+        method: 'POST',
+        body: { adId: shown.adId },
+      });
+      setAdNote(
+        verified.granted
+          ? 'Mediator granted the reward — verified server-side with Pi, not taken from the page.'
+          : `Pi mediator has not granted this ad yet (${verified.mediatorAckStatus || 'pending'}).`,
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Ad flow failed';
+      setAdNote(message);
+      toast(message, 'error');
+    } finally {
+      setAdBusy(false);
+    }
+  }, []);
   const userRef = useRef<SessionUser | null>(null);
   const autoTried = useRef(false);
 
@@ -358,6 +389,12 @@ const replay = replayPiVerification({ receipt, issuerPublicKeys, nowSeconds });
                   Zero dependencies, browser + Node. See <code>sdk/README.md</code> in the repo and{' '}
                   <code>docs/HACKATHON.md</code> for the evidence map behind every claim on this page.
                 </p>
+                <div className="flex mt-14" style={{ gap: 10, alignItems: 'center' }}>
+                  <button className="btn btn-ghost btn-sm" disabled={adBusy} onClick={() => void watchAd()}>
+                    {adBusy ? 'Showing ad…' : 'Watch a rewarded ad'}
+                  </button>
+                  <span className="tiny dim">{adNote || 'Reward is granted only after Pi mediator confirms server-side.'}</span>
+                </div>
               </section>
             </div>
           </div>
