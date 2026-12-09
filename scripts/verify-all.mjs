@@ -483,6 +483,39 @@ const main = async () => {
     const plansMine = await req('/api/store/plans/mine', { cookie: lender.cookie });
     ok('the seller sees the buyer plan progress', (plansMine.json?.plans || []).some((p) => p.paidCount === 1 && p.installmentCount === 3));
 
+    // Large plans carry a 20% buyer bond, and paying an installment before
+    // its due date earns the buyer a rebate credit against future fees.
+    const bigItem = await req('/api/store/items', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { title: 'Big course', amountPi: 120, kind: 'text', secret: 'BIG-SECRET' },
+    });
+    const bigPub = (await req('/api/store/items')).json.items.find((i) => i.title === 'Big course');
+    const bigPlan = await req(`/api/store/items/${bigPub.id}/buy-plan`, {
+      method: 'POST',
+      cookie: payer.cookie,
+      body: { installments: 3, intervalDays: 30 },
+    });
+    ok(
+      'plans above 100 Pi carry a 20% deposit bond',
+      bigPlan.status === 201 && bigPlan.json?.plan?.depositPi === 24 && bigPlan.json?.plan?.depositStatus === 'pending' && bigPlan.json?.plan?.installments?.[0]?.dueDate,
+      JSON.stringify(bigPlan.json?.plan?.depositPi),
+    );
+    const depIntent = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: bigPlan.json.plan.depositInvoiceId } })).json;
+    const depPid = 'sbx_dep_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: payer.cookie, body: { intentId: depIntent.intent.id, paymentId: depPid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: payer.cookie, body: { intentId: depIntent.intent.id, paymentId: depPid } });
+    const firstIntent = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: bigPlan.json.plan.installments[0].invoiceId } })).json;
+    const firstPid = 'sbx_bigfirst_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: payer.cookie, body: { intentId: firstIntent.intent.id, paymentId: firstPid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: payer.cookie, body: { intentId: firstIntent.intent.id, paymentId: firstPid } });
+    const payerProfile = await req(`/api/profile/${encodeURIComponent(payer.user.username)}`);
+    ok(
+      'deposit settles and early installment earns a rebate credit',
+      payerProfile.json?.rebateBalancePi >= 4,
+      `rebateBalancePi=${payerProfile.json?.rebateBalancePi}`,
+    );
+
     const applied = await req('/api/partners/apply', {
       method: 'POST',
       cookie: lender.cookie,
@@ -1088,11 +1121,11 @@ const main = async () => {
   section('Language packs + KYB tiers');
   {
     const i18n = await import('../web/src/lib/i18n.ts');
-    ok('six locales are wired (en/ar/fr/es/pt/id)', ['en', 'ar', 'fr', 'es', 'pt', 'id'].every((l) => i18n.SUPPORTED.includes(l)));
+    ok('seven locales are wired (en/ar/fr/es/pt/id/hi)', ['en', 'ar', 'fr', 'es', 'pt', 'id', 'hi'].every((l) => i18n.SUPPORTED.includes(l)));
     ok(
       'each new pack translates the chrome strings',
-      Object.keys(i18n.ES).length >= 60 && Object.keys(i18n.PT).length >= 60 && Object.keys(i18n.ID).length >= 60,
-      `es:${Object.keys(i18n.ES).length} pt:${Object.keys(i18n.PT).length} id:${Object.keys(i18n.ID).length}`,
+      Object.keys(i18n.ES).length >= 60 && Object.keys(i18n.PT).length >= 60 && Object.keys(i18n.ID).length >= 60 && Object.keys(i18n.HI).length >= 60,
+      `es:${Object.keys(i18n.ES).length} pt:${Object.keys(i18n.PT).length} id:${Object.keys(i18n.ID).length} hi:${Object.keys(i18n.HI).length}`,
     );
     ok('packs fall back safely (missing keys stay English by design)', i18n.t('definitely-not-a-key-xyz') === 'definitely-not-a-key-xyz');
 

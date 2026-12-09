@@ -126,6 +126,16 @@ export function LangSwitch() {
       >
         ID
       </button>
+      <button
+        type="button"
+        className="lang-btn"
+        data-lang="hi"
+        lang="hi"
+        aria-pressed={lang === 'hi'}
+        onClick={() => setLang('hi')}
+      >
+        HI
+      </button>
     </div>
   );
 }
