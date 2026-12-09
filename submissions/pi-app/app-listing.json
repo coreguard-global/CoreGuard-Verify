@@ -12,7 +12,7 @@
   "termsPath": null,
   "repository": "https://github.com/coreguard-global/CoreGuard-Verify",
   "license": "MIT",
-  "icon": "/assets/mark.svg",
+  "icon": "/assets/brand/icon-512.png",
   "screenshots": [],
   "contact": {
     "email": null,
@@ -30,6 +30,6 @@
     "Serve PI_VALIDATION_KEY at /validation-key.txt and complete domain validation",
     "Register a PiNet subdomain and list the app in the Ecosystem",
     "Add a terms URL or have the privacy policy reviewed",
-    "Capture screenshots inside Pi Browser and replace the icon with a 512x512 PNG"
+    "Capture screenshots inside Pi Browser (the 512x512 brand icon is already declared)"
   ]
 }
