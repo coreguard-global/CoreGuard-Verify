@@ -6,6 +6,15 @@ import { api, fmtPi, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import type { SessionUser } from '../lib/types';
 
+interface SanadInstallment {
+  seq: number;
+  amountPi: number;
+  dueDate: string;
+  invoiceId: string;
+  status: string;
+  paidAt?: string | null;
+}
+
 interface Sanad {
   id: string;
   lenderUsername: string;
@@ -17,6 +26,15 @@ interface Sanad {
   computedStatus?: string;
   onTime?: boolean;
   repayInvoiceId?: string;
+  installments?: SanadInstallment[];
+  paidCount?: number;
+  installmentCount?: number;
+}
+
+interface OwnProfile {
+  level: string;
+  limits: { active: number; exposurePi: number };
+  usage: { activeAsLender: number; activeAsBorrower: number; exposurePi: number };
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -42,6 +60,9 @@ export default function SanadPage() {
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
+  const [installmentCount, setInstallmentCount] = useState(1);
+  const [intervalDays, setIntervalDays] = useState(30);
+  const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
   const [creating, setCreating] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const cfgRef = useRef<Awaited<ReturnType<typeof loadConfig>>>(null);
@@ -95,6 +116,19 @@ export default function SanadPage() {
     if (user) void loadMine();
   }, [user, loadMine]);
 
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    void api<OwnProfile>(`/api/profile/${encodeURIComponent(user.username)}`)
+      .then((p) => {
+        if (alive) setOwnProfile(p);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user]);
+
   const create = useCallback(async () => {
     if (!user) {
       toast('Sign in with Pi first', 'error');
@@ -108,13 +142,21 @@ export default function SanadPage() {
     try {
       await api('/api/sanads', {
         method: 'POST',
-        body: { borrowerUsername: borrower.trim(), amountPi, dueDate: new Date(dueDate).toISOString(), note: note.trim() },
+        body: {
+          borrowerUsername: borrower.trim(),
+          amountPi,
+          dueDate: new Date(dueDate).toISOString(),
+          note: note.trim(),
+          installments: installmentCount,
+          intervalDays,
+        },
       });
       toast('Sanad created — share it and wait for their acceptance', 'ok');
       setBorrower('');
       setAmount('');
       setDueDate('');
       setNote('');
+      setInstallmentCount(1);
       await loadMine();
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not create the sanad', 'error');
@@ -222,10 +264,46 @@ export default function SanadPage() {
                     />
                   </div>
                 </div>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
+                    <label htmlFor="sanad-installments">Repay in installments</label>
+                    <select
+                      id="sanad-installments"
+                      value={installmentCount}
+                      onChange={(e) => setInstallmentCount(Number(e.target.value))}
+                    >
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n === 1 ? 'One payment' : `${n} installments`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-interval">Between installments</label>
+                    <select
+                      id="sanad-interval"
+                      value={intervalDays}
+                      disabled={installmentCount === 1}
+                      onChange={(e) => setIntervalDays(Number(e.target.value))}
+                    >
+                      <option value={7}>Weekly</option>
+                      <option value={14}>Every two weeks</option>
+                      <option value={30}>Monthly</option>
+                    </select>
+                  </div>
+                </div>
                 <p className="tiny dim mt-8">
-                  The lending itself happens between you — the sanad documents it. Repayment runs through the
-                  checkout page and its receipt closes this instantly.
+                  The lending itself happens between you — the sanad documents it. Each installment settles
+                  through the checkout page; the last settled receipt closes the sanad.
                 </p>
+                {ownProfile && (
+                  <p className="tiny dim mt-8">
+                    Your documentation limit ({ownProfile.level}): {ownProfile.limits.active} active sanads ·{' '}
+                    {ownProfile.limits.exposurePi} Pi exposure. You currently use {ownProfile.usage.activeAsLender}{' '}
+                    as lender and {ownProfile.usage.activeAsBorrower} as borrower ({ownProfile.usage.exposurePi} Pi open).
+                  </p>
+                )}
                 <button className="btn btn-primary mt-14" disabled={creating} onClick={() => void create()}>
                   {creating ? 'Creating…' : 'Create sanad'}
                 </button>
@@ -260,13 +338,40 @@ export default function SanadPage() {
                               {s.note ? ` · ${s.note}` : ''}
                               {status === 'repaid' ? (s.onTime ? ' · repaid on time' : ' · repaid late') : ''}
                             </p>
+                            {(s.installments?.length || 0) > 1 && (
+                              <p className="tiny dim mt-8">
+                                Installment {s.paidCount ?? 0} of {s.installmentCount ?? 1} paid
+                              </p>
+                            )}
+                            {s.installments?.map((inst) => {
+                              const instOverdue = inst.status !== 'paid' && Date.parse(inst.dueDate) < Date.now();
+                              return (
+                                <div key={inst.seq} className="flex-between flex-wrap mt-8" style={{ gap: 8 }}>
+                                  <span className="tiny dim">
+                                    #{inst.seq} · {fmtPi(inst.amountPi)} · due {new Date(inst.dueDate).toLocaleDateString()}
+                                  </span>
+                                  {inst.status === 'paid' ? (
+                                    <span className="pill pill-allow">paid</span>
+                                  ) : iAmBorrower && s.status === 'open' ? (
+                                    <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(inst.invoiceId)}`}>
+                                      Pay installment {inst.seq}
+                                      {instOverdue ? ' (overdue)' : ''}
+                                    </a>
+                                  ) : (
+                                    <span className={`pill ${instOverdue ? 'pill-block' : 'pill-neutral'}`}>
+                                      {instOverdue ? 'overdue' : 'waiting'}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
                             <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
                               {iAmBorrower && s.status === 'pending' && (
                                 <button className="btn btn-primary btn-sm" onClick={() => void act(`/api/sanads/${s.id}/accept`, 'Sanad accepted — it is now open')}>
                                   Accept sanad
                                 </button>
                               )}
-                              {iAmBorrower && s.status === 'open' && s.repayInvoiceId && (
+                              {iAmBorrower && s.status === 'open' && !s.installments?.length && s.repayInvoiceId && (
                                 <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.repayInvoiceId)}`}>
                                   Repay {fmtPi(s.amountPi)}
                                 </a>
@@ -276,7 +381,7 @@ export default function SanadPage() {
                                   Cancel
                                 </button>
                               )}
-                              {s.status === 'repaid' && s.repayInvoiceId && (
+                              {s.status === 'repaid' && (
                                 <span className="tiny dim">Closed by settled repayment receipt</span>
                               )}
                             </div>

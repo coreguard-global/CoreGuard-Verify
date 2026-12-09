@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
 import { loadConfig } from '../lib/session';
+import { api, toast } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
 
 const CAP_LABELS: Record<string, string> = {
@@ -89,6 +90,31 @@ function capabilityColor(v: string): string {
 export default function DevelopersPage() {
   const ctxCfg = useConfig();
   const [cfg, setCfg] = useState<PublicConfig | null>(ctxCfg);
+  const [partnerCompany, setPartnerCompany] = useState('');
+  const [partnerType, setPartnerType] = useState('merchant');
+  const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerMessage, setPartnerMessage] = useState('');
+  const [partnerBusy, setPartnerBusy] = useState(false);
+
+  const applyPartner = async () => {
+    if (!partnerCompany.trim()) return toast('Write your company or team name', 'error');
+    if (partnerMessage.trim().length < 10) return toast('A short message (10+ characters) helps us scope the pilot', 'error');
+    setPartnerBusy(true);
+    try {
+      await api('/api/partners/apply', {
+        method: 'POST',
+        body: { company: partnerCompany.trim(), type: partnerType, contactEmail: partnerEmail.trim() || undefined, message: partnerMessage.trim() },
+      });
+      toast('Application received — we reply to verified partners only, no promises attached', 'ok');
+      setPartnerCompany('');
+      setPartnerEmail('');
+      setPartnerMessage('');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Application failed — sign in with Pi first', 'error');
+    } finally {
+      setPartnerBusy(false);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -306,6 +332,43 @@ app.post('/api/payments/complete', async (req, res) => {
                     <span className="dim">reading status…</span>
                   )}
                 </div>
+              </div>
+
+              <div className="card">
+                <div className="card-hd">
+                  <h3>Partner with Sanad</h3>
+                  <span className="pill pill-orange">pilot</span>
+                </div>
+                <p className="small muted">
+                  Merchants inside and outside Pi, licensed finance partners, charities and creators: document
+                  installment sales with Sanad receipts while the financing itself stays with licensed partners.
+                  Regulated credit is never offered directly by CoreGuard.
+                </p>
+                <div className="field mt-14">
+                  <label htmlFor="partner-company">Company / team</label>
+                  <input id="partner-company" type="text" maxLength={120} value={partnerCompany} onChange={(e) => setPartnerCompany(e.target.value)} />
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="partner-type">Partner type</label>
+                  <select id="partner-type" value={partnerType} onChange={(e) => setPartnerType(e.target.value)}>
+                    <option value="merchant">Merchant / mall / service</option>
+                    <option value="finance">Licensed finance partner</option>
+                    <option value="charity">Charity / foundation</option>
+                    <option value="creator">Creator / educator</option>
+                  </select>
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="partner-email">Contact email (optional)</label>
+                  <input id="partner-email" type="email" maxLength={120} value={partnerEmail} onChange={(e) => setPartnerEmail(e.target.value)} />
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="partner-message">What do you want to pilot?</label>
+                  <textarea id="partner-message" rows={3} maxLength={1000} value={partnerMessage} onChange={(e) => setPartnerMessage(e.target.value)} />
+                </div>
+                <button className="btn btn-primary btn-block mt-14" disabled={partnerBusy} onClick={() => void applyPartner()}>
+                  {partnerBusy ? 'Sending…' : 'Apply to partner'}
+                </button>
+                <p className="tiny dim mt-8">Applications are recorded under your verified Pi identity. No partnership, funding or guarantee is promised by applying.</p>
               </div>
 
               <div className="card">

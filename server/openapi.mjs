@@ -92,6 +92,43 @@ export const OPENAPI_SPEC = {
         responses: { 201: json(free), 401: err('Session required'), 403: err('Not the store owner') },
       },
     },
+    '/api/store/items/{id}/buy-plan': {
+      post: {
+        summary: 'Buy a store item across 2-12 installments (seller carries the credit risk)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Item id')],
+        requestBody: body({
+          type: 'object',
+          required: ['installments'],
+          properties: { installments: { type: 'integer', minimum: 2, maximum: 12 } },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 404: err('Not found') },
+      },
+    },
+    '/api/store/plans/mine': {
+      get: {
+        summary: 'Your installment plans as buyer or seller',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/partners/apply': {
+      post: {
+        summary: 'Apply to partner (merchant, licensed finance, charity, creator)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['company', 'type', 'message'],
+          properties: {
+            company: { type: 'string' },
+            type: { type: 'string', enum: ['merchant', 'finance', 'charity', 'creator'] },
+            contactEmail: { type: 'string' },
+            message: { type: 'string' },
+          },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
     '/api/sanads': {
       post: {
         summary: 'Create a documented promise (sanad) for a named Pioneer borrower',

@@ -382,6 +382,110 @@ const main = async () => {
     );
   }
 
+  section('Sanad installments, limits, store plans, partners');
+  {
+    const lender = await signIn('inst_lender');
+    const payer = await signIn('inst_payer');
+    const created = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: {
+        borrowerUsername: payer.user.username,
+        amountPi: 12,
+        dueDate: new Date(Date.now() + 7 * 86400000).toISOString(),
+        installments: 3,
+        intervalDays: 7,
+        note: 'course fees',
+      },
+    });
+    const sanad = created.json?.sanad;
+    ok(
+      'a sanad can split into installments with exact rounding',
+      created.status === 201 &&
+        sanad?.installments?.length === 3 &&
+        sanad.installments.reduce((sum, i) => sum + i.amountPi, 0) === 12 &&
+        sanad.paidCount === 0,
+      JSON.stringify(sanad?.installments),
+    );
+    await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: payer.cookie });
+    const first = sanad.installments[0];
+    const { intent } = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: first.invoiceId } })).json;
+    const pid = 'sbx_inst_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: payer.cookie, body: { intentId: intent.id, paymentId: pid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: payer.cookie, body: { intentId: intent.id, paymentId: pid } });
+    const mid = await req('/api/sanads/mine', { cookie: payer.cookie });
+    const halfway = (mid.json?.sanads || []).find((s) => s.id === sanad.id);
+    ok('one settled installment does not close the sanad', halfway?.status === 'open' && halfway?.paidCount === 1 && halfway?.installmentCount === 3);
+    for (const inst of sanad.installments.slice(1)) {
+      const r = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: inst.invoiceId } })).json;
+      const p2 = 'sbx_inst_' + Date.now() + inst.seq;
+      await req('/api/payments/authorize', { method: 'POST', cookie: payer.cookie, body: { intentId: r.intent.id, paymentId: p2 } });
+      await req('/api/payments/complete', { method: 'POST', cookie: payer.cookie, body: { intentId: r.intent.id, paymentId: p2 } });
+    }
+    const doneMine = await req('/api/sanads/mine', { cookie: payer.cookie });
+    const closed = (doneMine.json?.sanads || []).find((s) => s.id === sanad.id);
+    ok('the last settled installment closes the sanad', closed?.status === 'repaid' && closed?.paidCount === 3 && closed?.onTime === true);
+
+    // Limits: a brand-new borrower (level new) may hold at most 3 accepted
+    // sanads and 50 Pi of open exposure; both caps must refuse, with codes.
+    const newbie = await signIn('limit_newbie');
+    const many = [];
+    for (let i = 0; i < 3; i += 1) {
+      const c = await req('/api/sanads', {
+        method: 'POST',
+        cookie: lender.cookie,
+        body: { borrowerUsername: newbie.user.username, amountPi: 10, dueDate: new Date(Date.now() + 30 * 86400000).toISOString() },
+      });
+      many.push(c.json.sanad);
+      await req(`/api/sanads/${c.json.sanad.id}/accept`, { method: 'POST', cookie: newbie.cookie });
+    }
+    const lender2 = await signIn('limit_lender2');
+    const fourth = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender2.cookie,
+      body: { borrowerUsername: newbie.user.username, amountPi: 40, dueDate: new Date(Date.now() + 30 * 86400000).toISOString() },
+    });
+    const fourthAccept = await req(`/api/sanads/${fourth.json.sanad.id}/accept`, { method: 'POST', cookie: newbie.cookie });
+    ok(
+      'borrower exposure/count limits refuse beyond the level cap',
+      fourthAccept.status === 403 && fourthAccept.json?.code === 'LIMIT_EXCEEDED',
+      `status ${fourthAccept.status} ${fourthAccept.json?.code || ''}`,
+    );
+    const profile = await req(`/api/profile/${encodeURIComponent(newbie.user.username)}`);
+    ok('profile publishes the borrower limits and usage', profile.json?.limits?.active === 3 && profile.json?.usage?.exposurePi === 30 && profile.json?.usage?.activeAsBorrower === 3);
+
+    // Store installment plan: first settled installment unlocks, seller sees it.
+    const planItem = await req('/api/store/items', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { title: 'Plan course', amountPi: 9, kind: 'text', secret: 'PLAN-SECRET-1' },
+    });
+    const plan = await req(`/api/store/items/${((await req('/api/store/items')).json.items.find((i) => i.title === 'Plan course') || {}).id}/buy-plan`, {
+      method: 'POST',
+      cookie: payer.cookie,
+      body: { installments: 3 },
+    });
+    ok('a buyer can start an installment plan on a store item', plan.status === 201 && plan.json?.plan?.installments?.length === 3, `status ${plan.status}`);
+    const firstInst = plan.json.plan.installments[0];
+    const pi = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: firstInst.invoiceId } })).json;
+    const ppid = 'sbx_plan_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: payer.cookie, body: { intentId: pi.intent.id, paymentId: ppid } });
+    const pdone = await req('/api/payments/complete', { method: 'POST', cookie: payer.cookie, body: { intentId: pi.intent.id, paymentId: ppid } });
+    const unlocked = await req('/api/store/unlock', { method: 'POST', cookie: payer.cookie, body: { receiptId: pdone.json?.receipt?.receiptId } });
+    ok('the first settled installment unlocks the digital content', unlocked.status === 200 && unlocked.json?.secret === 'PLAN-SECRET-1');
+    const plansMine = await req('/api/store/plans/mine', { cookie: lender.cookie });
+    ok('the seller sees the buyer plan progress', (plansMine.json?.plans || []).some((p) => p.paidCount === 1 && p.installmentCount === 3));
+
+    const applied = await req('/api/partners/apply', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { company: 'Test Mall', type: 'merchant', contactEmail: 'mall@example.com', message: 'We want to pilot installment sales for pioneers.' },
+    });
+    ok('a verified pioneer can apply to partner (recorded, no promises)', applied.status === 201 && applied.json?.application?.status === 'received');
+    const badApply = await req('/api/partners/apply', { method: 'POST', cookie: lender.cookie, body: { company: 'X', type: 'bank', message: 'short' } });
+    ok('invalid partner applications are refused', badApply.status === 400);
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section

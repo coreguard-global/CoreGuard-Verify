@@ -874,16 +874,62 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     verdict: receipt.verdict,
   });
   storeReceipt(receipt, { kind: 'execution', status });
-  // Sanad repayment: a settled payment against a sanad's repayment invoice
-  // closes the promise. The receipt is the proof; nothing else marks it paid.
+  // Sanad repayment: a settled payment against an installment invoice marks
+  // that installment paid; paying the last one closes the promise. The
+  // receipt is the proof; nothing else marks anything paid.
   if (status === 'PAID' && receipt.verdict === VERDICT.ALLOW) {
-    const sanad = (db().sanads || []).find((s) => s.repayInvoiceId === invoice.id && s.status === 'open');
+    const paidAt = new Date().toISOString();
+    const sanad = (db().sanads || []).find(
+      (s) =>
+        s.status === 'open' &&
+        ((s.installments || []).some((i) => i.invoiceId === invoice.id) || s.repayInvoiceId === invoice.id),
+    );
     if (sanad) {
-      sanad.status = 'repaid';
-      sanad.repaidAt = new Date().toISOString();
-      sanad.repaidReceiptId = receipt.receiptId;
-      save();
-      event('sanad.repaid', { sanadId: sanad.id, receiptId: receipt.receiptId, actor: intent.username });
+      let touched = false;
+      for (const inst of sanad.installments || []) {
+        if (inst.invoiceId === invoice.id && inst.status !== 'paid') {
+          inst.status = 'paid';
+          inst.paidAt = paidAt;
+          inst.receiptId = receipt.receiptId;
+          touched = true;
+        }
+      }
+      if (!sanad.installments?.length && sanad.repayInvoiceId === invoice.id) touched = true;
+      const allPaid = (sanad.installments || []).length
+        ? sanad.installments.every((i) => i.status === 'paid')
+        : touched;
+      if (allPaid) {
+        sanad.status = 'repaid';
+        sanad.repaidAt = paidAt;
+        sanad.repaidReceiptId = receipt.receiptId;
+        event('sanad.repaid', { sanadId: sanad.id, receiptId: receipt.receiptId, actor: intent.username });
+      } else if (touched) {
+        event('sanad.installment_paid', { sanadId: sanad.id, receiptId: receipt.receiptId, actor: intent.username });
+      }
+      if (touched) save();
+    }
+    // Store installment plans: the same settled receipt marks its installment.
+    const plan = (db().plans || []).find(
+      (p) => p.status === 'active' && (p.installments || []).some((i) => i.invoiceId === invoice.id),
+    );
+    if (plan) {
+      let planTouched = false;
+      for (const inst of plan.installments) {
+        if (inst.invoiceId === invoice.id && inst.status !== 'paid') {
+          inst.status = 'paid';
+          inst.paidAt = paidAt;
+          inst.receiptId = receipt.receiptId;
+          planTouched = true;
+        }
+      }
+      if (plan.installments.every((i) => i.status === 'paid')) {
+        plan.status = 'complete';
+        plan.completedAt = paidAt;
+        event('plan.completed', { planId: plan.id, receiptId: receipt.receiptId, actor: intent.username });
+      } else if (planTouched) {
+        event('plan.installment_paid', { planId: plan.id, receiptId: receipt.receiptId, actor: intent.username });
+      }
+      if (planTouched) save();
     }
   }
   // Notify subscribed endpoints after the evidence is stored, never before.
@@ -1888,7 +1934,18 @@ route('POST', '/api/store/unlock', async (req, res, ctx) => {
   // buyer is this session. A BLOCK/UNKNOWN receipt unlocks nothing, ever.
   if (receipt.verdict !== VERDICT.ALLOW) return json(res, 403, { error: 'only a settled (ALLOW) receipt unlocks content' });
   if (receipt.subject?.uid !== ctx.session.uid) return json(res, 403, { error: 'this receipt belongs to another Pioneer' });
-  const item = (db().storeItems || []).find((i) => i.invoiceId === receipt.subject?.invoiceId && i.active !== false);
+  let item = (db().storeItems || []).find((i) => i.invoiceId === receipt.subject?.invoiceId && i.active !== false);
+  if (!item) {
+    // Installment plans: a settled installment receipt for the buyer's own
+    // plan also unlocks (digital goods arrive with the first installment;
+    // later installments settle the remaining debt, recorded either way).
+    const plan = (db().plans || []).find(
+      (p) =>
+        p.buyerUid === ctx.session.uid &&
+        (p.installments || []).some((i) => i.invoiceId === receipt.subject?.invoiceId),
+    );
+    if (plan) item = (db().storeItems || []).find((i) => i.id === plan.itemId && i.active !== false);
+  }
   if (!item) return json(res, 404, { isStoreItem: false, error: 'this receipt is not for a store item' });
   const prior = db().storeUnlocks[receipt.receiptId];
   if (prior && prior.uid !== ctx.session.uid) return json(res, 403, { error: 'this receipt was already used by another Pioneer' });
@@ -1900,6 +1957,115 @@ route('POST', '/api/store/unlock', async (req, res, ctx) => {
   json(res, 200, { isStoreItem: true, title: item.title, kind: item.kind, secret: item.secret });
 });
 
+/* ------------------------------------------- store installment plans (Phase 1)
+   A buyer purchases a store item across 2..12 installments. Each installment
+   is its own payable invoice; settled receipts mark installments paid, the
+   first settled installment unlocks the content (see /unlock), and the plan
+   completes when the last one settles. The seller carries the credit risk in
+   this phase — CoreGuard documents and records, it does not fund purchases. */
+
+function planView(p) {
+  const item = (db().storeItems || []).find((i) => i.id === p.itemId);
+  return {
+    ...p,
+    itemTitle: item?.title || 'item',
+    paidCount: (p.installments || []).filter((i) => i.status === 'paid').length,
+    installmentCount: (p.installments || []).length,
+  };
+}
+
+route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const item = (db().storeItems || []).find((i) => i.id === ctx.params.id && i.active !== false);
+  if (!item) return json(res, 404, { error: 'item not found' });
+  if (item.uid === ctx.session.uid) return json(res, 400, { error: 'you cannot buy your own item in installments' });
+  const rawCount = Number((ctx.body || {}).installments ?? 0);
+  const count = Number.isFinite(rawCount) ? Math.round(rawCount) : 0;
+  if (count < 2 || count > 12) return json(res, 400, { error: 'installments must be between 2 and 12' });
+  const tenant = defaultTenant();
+  const parts = splitAmount(Number(item.amountPi), count);
+  const installments = parts.map((part, idx) => {
+    const invoice = {
+      id: newId('inv'),
+      label: `${item.title.slice(0, 80)} — installment ${idx + 1}/${count}`,
+      memo: `Installment ${idx + 1}/${count} for ${item.title}`.slice(0, 120),
+      amountPi: part,
+      kind: 'plan-installment',
+      active: true,
+      tenantId: tenant.id,
+      createdBy: ctx.session.uid,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(invoice);
+    return { seq: idx + 1, amountPi: part, invoiceId: invoice.id, status: 'pending', paidAt: null, receiptId: null };
+  });
+  const plan = {
+    id: newId('plan'),
+    itemId: item.id,
+    sellerUid: item.uid,
+    sellerUsername: item.username,
+    buyerUid: ctx.session.uid,
+    buyerUsername: ctx.session.username,
+    totalPi: Number(item.amountPi),
+    installments,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    completedAt: null,
+  };
+  db().plans.unshift(plan);
+  save();
+  event('plan.created', { planId: plan.id, itemId: item.id, count, actor: ctx.session.username });
+  json(res, 201, { plan: planView(plan), firstPayPath: `/app.html?invoice=${installments[0].invoiceId}` });
+});
+
+route('GET', '/api/store/plans/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const plans = (db().plans || [])
+    .filter((p) => p.buyerUid === ctx.session.uid || p.sellerUid === ctx.session.uid)
+    .map(planView);
+  json(res, 200, { plans });
+});
+
+/* ------------------------------------------------------- partner intake (Phase 2 readiness)
+   Regulated financing (study, vehicle, merchant credit) is never offered
+   directly: it requires licensed partners, capital and reserves. This
+   intake records verified interest from merchants, finance partners and
+   charities so pilots can be scoped honestly when those conditions exist. */
+
+route('POST', '/api/partners/apply', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const company = String(body.company || '').trim();
+  const type = String(body.type || '').trim().toLowerCase();
+  const contactEmail = String(body.contactEmail || '').trim();
+  const message = String(body.message || '').trim();
+  if (company.length < 2 || company.length > 120) return json(res, 400, { error: 'company name is required' });
+  if (!['merchant', 'finance', 'charity', 'creator'].includes(type)) {
+    return json(res, 400, { error: 'type must be merchant, finance, charity or creator' });
+  }
+  if (contactEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactEmail)) {
+    return json(res, 400, { error: 'contactEmail looks invalid' });
+  }
+  if (message.length < 10 || message.length > 1000) {
+    return json(res, 400, { error: 'a short message (10-1000 chars) describing the partnership is required' });
+  }
+  const application = {
+    id: newId('partner'),
+    uid: ctx.session.uid,
+    username: ctx.session.username,
+    company: company.slice(0, 120),
+    type,
+    contactEmail: contactEmail.slice(0, 120),
+    message: message.slice(0, 1000),
+    status: 'received',
+    createdAt: new Date().toISOString(),
+  };
+  db().partnerApplications.unshift(application);
+  save();
+  event('partner.applied', { applicationId: application.id, type, actor: ctx.session.username });
+  json(res, 201, { application: { id: application.id, status: application.status } });
+});
+
 /* ------------------------------------------------------------ sanad promises
    A documented promise between two Pioneers: a lender records an amount and
    a due date for a named borrower; the borrower acknowledges with their
@@ -1908,10 +2074,40 @@ route('POST', '/api/store/unlock', async (req, res, ctx) => {
    not custody — lending itself happens outside the app. */
 
 function sanadView(s) {
-  const overdue = s.status === 'open' && s.dueDate && Date.parse(s.dueDate) < Date.now();
+  const installments = s.installments || [];
+  const now = Date.now();
+  const overdue =
+    s.status === 'open' &&
+    (installments.length
+      ? installments.some((i) => i.status !== 'paid' && Date.parse(i.dueDate) < now)
+      : s.dueDate && Date.parse(s.dueDate) < now);
   const onTime =
-    s.status === 'repaid' && s.repaidAt && (!s.dueDate || Date.parse(s.repaidAt) <= Date.parse(s.dueDate) + 86400000);
-  return { ...s, computedStatus: s.status === 'repaid' ? 'repaid' : overdue ? 'overdue' : s.status, onTime: Boolean(onTime) };
+    s.status === 'repaid' &&
+    (installments.length
+      ? installments.every((i) => i.paidAt && Date.parse(i.paidAt) <= Date.parse(i.dueDate) + 86400000)
+      : s.repaidAt && (!s.dueDate || Date.parse(s.repaidAt) <= Date.parse(s.dueDate) + 86400000));
+  const paidCount = installments.filter((i) => i.status === 'paid').length;
+  return {
+    ...s,
+    computedStatus: s.status === 'repaid' ? 'repaid' : overdue ? 'overdue' : s.status,
+    onTime: Boolean(onTime),
+    paidCount: installments.length ? paidCount : s.status === 'repaid' ? 1 : 0,
+    installmentCount: installments.length || 1,
+  };
+}
+
+/** Deterministic documentation limits by trust level — exposure caps, not credit. */
+const SANAD_LIMITS = {
+  new: { active: 3, exposurePi: 50 },
+  settled: { active: 10, exposurePi: 500 },
+  trusted: { active: 25, exposurePi: 5000 },
+};
+
+function splitAmount(total, count) {
+  const per = Math.round((total / count) * 100) / 100;
+  const parts = Array.from({ length: count }, () => per);
+  parts[count - 1] = Math.round((total - per * (count - 1)) * 100) / 100;
+  return parts;
 }
 
 const sameUsername = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
@@ -1933,19 +2129,58 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     return json(res, 400, { error: 'a positive amountPi (<= 10000) is required' });
   }
   if (!Number.isFinite(dueMs)) return json(res, 400, { error: 'a valid dueDate is required' });
+  const rawCount = Number(body.installments ?? 1);
+  const installmentCount = Number.isFinite(rawCount) ? Math.min(12, Math.max(1, Math.round(rawCount))) : 1;
+  const rawInterval = Number(body.intervalDays ?? 30);
+  const intervalDays = [7, 14, 30].includes(rawInterval) ? rawInterval : 30;
+  // Lender documentation limit: active issued sanads are capped by the
+  // lender's own trust level (computed from settled evidence only).
+  const lenderProfile = computeProfile(ctx.session.username);
+  const lenderActive = (db().sanads || []).filter(
+    (s) => s.lenderUid === ctx.session.uid && (s.status === 'pending' || s.status === 'open'),
+  ).length;
+  if (lenderActive >= lenderProfile.limits.active) {
+    return json(res, 409, {
+      error: `active sanad limit reached (${lenderProfile.level} level: ${lenderProfile.limits.active}) — settle existing promises to raise it`,
+      code: 'LIMIT_EXCEEDED',
+      limit: lenderProfile.limits,
+      usage: lenderProfile.usage,
+    });
+  }
+  if (Math.round(amount * 100) / 100 > lenderProfile.limits.exposurePi) {
+    return json(res, 409, {
+      error: `amount exceeds your documentation limit (${lenderProfile.limits.exposurePi} Pi at ${lenderProfile.level} level)`,
+      code: 'LIMIT_EXCEEDED',
+      limit: lenderProfile.limits,
+      usage: lenderProfile.usage,
+    });
+  }
   const tenant = defaultTenant();
   const amountPi = Math.round(amount * 100) / 100;
-  const invoice = {
-    id: newId('inv'),
-    label: `Sanad repayment — ${borrowerUsername}`,
-    memo: note.slice(0, 120) || `Sanad repayment by ${borrowerUsername}`,
-    amountPi,
-    kind: 'sanad-repay',
-    active: true,
-    tenantId: tenant.id,
-    createdBy: ctx.session.uid,
-    createdAt: new Date().toISOString(),
-  };
+  const parts = splitAmount(amountPi, installmentCount);
+  const installments = parts.map((part, i) => {
+    const invoice = {
+      id: newId('inv'),
+      label: installmentCount > 1 ? `Sanad repayment ${i + 1}/${installmentCount} — ${borrowerUsername}` : `Sanad repayment — ${borrowerUsername}`,
+      memo: note.slice(0, 120) || `Sanad repayment by ${borrowerUsername}`,
+      amountPi: part,
+      kind: 'sanad-repay',
+      active: true,
+      tenantId: tenant.id,
+      createdBy: ctx.session.uid,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(invoice);
+    return {
+      seq: i + 1,
+      amountPi: part,
+      dueDate: new Date(dueMs + i * intervalDays * 86400000).toISOString(),
+      invoiceId: invoice.id,
+      status: 'pending',
+      paidAt: null,
+      receiptId: null,
+    };
+  });
   const sanad = {
     id: newId('sanad'),
     lenderUid: ctx.session.uid,
@@ -1953,20 +2188,20 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     borrowerUsername,
     borrowerUid: null,
     amountPi,
-    dueDate: new Date(dueMs).toISOString(),
+    dueDate: installments[0].dueDate,
     note,
     status: 'pending',
-    repayInvoiceId: invoice.id,
+    repayInvoiceId: installments[0].invoiceId,
+    installments,
     acceptedAt: null,
     repaidAt: null,
     repaidReceiptId: null,
     createdAt: new Date().toISOString(),
   };
-  db().invoices.unshift(invoice);
   db().sanads.unshift(sanad);
   save();
-  event('sanad.created', { sanadId: sanad.id, amountPi, actor: ctx.session.username });
-  json(res, 201, { sanad: sanadView(sanad), repayPath: `/app.html?invoice=${invoice.id}` });
+  event('sanad.created', { sanadId: sanad.id, amountPi, installmentCount, actor: ctx.session.username });
+  json(res, 201, { sanad: sanadView(sanad), repayPath: `/app.html?invoice=${installments[0].invoiceId}` });
 });
 
 route('GET', '/api/sanads/mine', async (req, res, ctx) => {
@@ -1991,6 +2226,19 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
     return json(res, 403, { error: 'only the named borrower can accept this sanad' });
   }
   if (sanad.status !== 'pending') return json(res, 409, { error: `sanad is ${sanad.status}, not pending` });
+  // Borrower exposure limit: accepting must fit the documented cap for
+  // their trust level (active accepted sanads and total open exposure).
+  const borrowerProfile = computeProfile(ctx.session.username);
+  const openAsBorrower = (db().sanads || []).filter((s) => s.borrowerUid === ctx.session.uid && s.status === 'open');
+  const exposurePi = Math.round((openAsBorrower.reduce((sum, s) => sum + Number(s.amountPi || 0), 0) + sanad.amountPi) * 100) / 100;
+  if (openAsBorrower.length + 1 > borrowerProfile.limits.active || exposurePi > borrowerProfile.limits.exposurePi) {
+    return json(res, 403, {
+      error: `accepting this sanad exceeds your documentation limit (${borrowerProfile.level} level)`,
+      code: 'LIMIT_EXCEEDED',
+      limit: borrowerProfile.limits,
+      usage: borrowerProfile.usage,
+    });
+  }
   sanad.status = 'open';
   sanad.borrowerUid = ctx.session.uid;
   sanad.acceptedAt = new Date().toISOString();
@@ -2028,9 +2276,7 @@ route('GET', '/api/sanads/:id', async (req, res, ctx) => {
    execution receipts (distinct payments), store sales, and sanads. Nothing
    here can be self-declared — no receipt, no count. */
 
-route('GET', '/api/profile/:username', async (req, res, ctx) => {
-  const username = String(ctx.params.username || '').trim();
-  if (!username) return json(res, 400, { error: 'username required' });
+function computeProfile(username) {
   const settledPayments = new Map();
   for (const r of allReceipts()) {
     if (r.verdict !== VERDICT.ALLOW) continue;
@@ -2066,7 +2312,9 @@ route('GET', '/api/profile/:username', async (req, res, ctx) => {
       : settledPayments.size >= 1 || repaid >= 1
         ? 'settled'
         : 'new';
-  json(res, 200, {
+  const openAsBorrower = asBorrower.filter((s) => s.status === 'open');
+  const activeAsLender = asLender.filter((s) => s.status === 'pending' || s.status === 'open').length;
+  return {
     username,
     level,
     settledPayments: settledPayments.size,
@@ -2080,7 +2328,19 @@ route('GET', '/api/profile/:username', async (req, res, ctx) => {
       repaidOnTime,
       overdueNow,
     },
-  });
+    limits: SANAD_LIMITS[level],
+    usage: {
+      activeAsLender,
+      activeAsBorrower: openAsBorrower.length,
+      exposurePi: Math.round(openAsBorrower.reduce((sum, s) => sum + Number(s.amountPi || 0), 0) * 100) / 100,
+    },
+  };
+}
+
+route('GET', '/api/profile/:username', async (req, res, ctx) => {
+  const username = String(ctx.params.username || '').trim();
+  if (!username) return json(res, 400, { error: 'username required' });
+  json(res, 200, computeProfile(username));
 });
 
 /* ------------------------------------------------------------- charity box
