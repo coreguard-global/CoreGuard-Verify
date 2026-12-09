@@ -30,6 +30,9 @@ interface Plan {
   status: string;
   paidCount: number;
   installmentCount: number;
+  holdbackPi?: number;
+  sellerDueNowPi?: number;
+  holdbackReleased?: boolean;
   installments: Array<{ seq: number; amountPi: number; invoiceId: string; status: string }>;
 }
 
@@ -321,6 +324,7 @@ export default function StorePage() {
                             <span className="tiny dim">
                               {p.buyerUsername === user.username ? `from ${p.sellerUsername}` : `to ${p.buyerUsername}`} ·{' '}
                               {p.paidCount}/{p.installmentCount} paid · {fmtPi(p.totalPi)}
+                              {p.holdbackPi ? ` · 15% holdback ${fmtPi(p.holdbackPi)} released on completion` : ''}
                             </span>
                           </span>
                           {p.status === 'active' && next && p.buyerUsername === user.username ? (

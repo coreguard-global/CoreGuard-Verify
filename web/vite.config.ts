@@ -17,7 +17,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
  */
 const pages = [
   'index', 'app', 'merchant', 'attack', 'verify', 'demo',
-  'developers', 'docs', 'privacy', 'terms', 'brand', 'store', 'sanad', 'profile', 'charity', 'circle',
+  'developers', 'docs', 'privacy', 'terms', 'brand', 'store', 'sanad', 'profile', 'charity', 'circle', 'partner',
 ];
 
 export default defineConfig({

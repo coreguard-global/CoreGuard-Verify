@@ -35,6 +35,12 @@ interface Sanad {
   lateFeePi?: number;
   effectiveTotalPi?: number;
   ackHash?: string;
+  purpose?: string;
+  collateralPi?: number;
+  collateralInvoiceId?: string | null;
+  collateralStatus?: string;
+  guarantorUsername?: string | null;
+  guarantorUid?: string | null;
 }
 
 interface OwnProfile {
@@ -72,6 +78,10 @@ export default function SanadPage() {
   const [lateFeeAfterDays, setLateFeeAfterDays] = useState(30);
   const [lenderLegalName, setLenderLegalName] = useState('');
   const [securityNote, setSecurityNote] = useState('');
+  const [purpose, setPurpose] = useState('loan');
+  const [guarantorUsername, setGuarantorUsername] = useState('');
+  const [governingLaw, setGoverningLaw] = useState('');
+  const [guarantorLegalName, setGuarantorLegalName] = useState('');
   const [acceptLegalName, setAcceptLegalName] = useState('');
   const [ackText, setAckText] = useState<string | null>(null);
   const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
@@ -165,6 +175,9 @@ export default function SanadPage() {
           lateFeeAfterDays,
           lenderLegalName: lenderLegalName.trim() || undefined,
           securityNote: securityNote.trim() || undefined,
+          purpose,
+          guarantorUsername: guarantorUsername.trim() || undefined,
+          governingLaw: governingLaw.trim() || undefined,
         },
       });
       toast('Sanad created — share it and wait for their acceptance', 'ok');
@@ -360,6 +373,44 @@ export default function SanadPage() {
                 </div>
                 <div className="grid grid-2 mt-14">
                   <div className="field">
+                    <label htmlFor="sanad-purpose">Purpose</label>
+                    <select id="sanad-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+                      <option value="loan">Personal loan between Pioneers</option>
+                      <option value="purchase">Purchase from a merchant</option>
+                      <option value="study">Study fees</option>
+                      <option value="vehicle">Vehicle</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-guarantor">Guarantor Pi username (required above 500 Pi, and for study / vehicle)</label>
+                    <input
+                      id="sanad-guarantor"
+                      type="text"
+                      placeholder="guarantor_username"
+                      value={guarantorUsername}
+                      onChange={(e) => setGuarantorUsername(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="field mt-14">
+                  <label htmlFor="sanad-law">Governing law for the arbitration clause (optional)</label>
+                  <input
+                    id="sanad-law"
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g. Laws of Egypt"
+                    value={governingLaw}
+                    onChange={(e) => setGoverningLaw(e.target.value)}
+                  />
+                </div>
+                {(Number(amount) > 100 || purpose === 'study' || purpose === 'vehicle') && (
+                  <p className="tiny mt-8" style={{ color: 'var(--unknown)' }}>
+                    Receipt-Backed Security: this size or purpose needs a 20% collateral deposit in Pi settled
+                    before acceptance — the deposit is what stands behind the promise.
+                  </p>
+                )}
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
                     <label htmlFor="sanad-legal-name">Your legal name (optional, for the acknowledgment)</label>
                     <input
                       id="sanad-legal-name"
@@ -487,6 +538,39 @@ export default function SanadPage() {
                               );
                             })}
                             <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
+                              {s.collateralStatus === 'pending' && iAmBorrower && s.collateralInvoiceId && (
+                                <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.collateralInvoiceId)}`}>
+                                  Pay collateral deposit {fmtPi(s.collateralPi || 0)}
+                                </a>
+                              )}
+                              {s.guarantorUsername && s.guarantorUsername.toLowerCase() === me.toLowerCase() && !s.guarantorUid && (
+                                <>
+                                  <input
+                                    type="text"
+                                    aria-label="Guarantor legal name"
+                                    placeholder="Guarantor legal name"
+                                    maxLength={120}
+                                    style={{ maxWidth: 200 }}
+                                    value={guarantorLegalName}
+                                    onChange={(e) => setGuarantorLegalName(e.target.value)}
+                                  />
+                                  <button
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() =>
+                                      void act(`/api/sanads/${s.id}/guarantor-accept`, 'Guarantor recorded on the acknowledgment', {
+                                        legalName: guarantorLegalName.trim() || undefined,
+                                      })
+                                    }
+                                  >
+                                    Accept as guarantor
+                                  </button>
+                                </>
+                              )}
+                              {iAmLender && s.status === 'open' && (
+                                <button className="btn btn-ghost btn-sm" onClick={() => void act(`/api/sanads/${s.id}/remind`, 'Reminder recorded on the sanad')}>
+                                  Record reminder
+                                </button>
+                              )}
                               {iAmBorrower && s.status === 'pending' && (
                                 <>
                                   <input

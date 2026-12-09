@@ -931,6 +931,16 @@ async function completePayment({ intent, invoice, paymentId, session }) {
       }
       if (planTouched) save();
     }
+    // Collateral deposit settlement unlocks acceptance of its sanad.
+    if (invoice.kind === 'sanad-collateral') {
+      const secured = (db().sanads || []).find((s) => s.collateralInvoiceId === invoice.id);
+      if (secured && secured.collateralStatus !== 'paid') {
+        secured.collateralStatus = 'paid';
+        secured.collateralReceiptId = receipt.receiptId;
+        save();
+        event('sanad.collateral_paid', { sanadId: secured.id, receiptId: receipt.receiptId, actor: intent.username });
+      }
+    }
     // Savings circle: a settled contribution marks its slot; a fully paid
     // round completes for its designated recipient.
     const circle = (db().circles || []).find((c) =>
@@ -2129,13 +2139,23 @@ route('POST', '/api/store/unlock', async (req, res, ctx) => {
    completes when the last one settles. The seller carries the credit risk in
    this phase — CoreGuard documents and records, it does not fund purchases. */
 
+/** Merchant holdback: 15% of the plan total is released only after the
+ *  final installment settles — the seller is paid in full only when the
+ *  plan completes, which keeps sellers selective about whom they finance. */
+const PLAN_HOLDBACK_PERCENT = 15;
+
 function planView(p) {
   const item = (db().storeItems || []).find((i) => i.id === p.itemId);
+  const holdbackPi = Math.round(Number(p.totalPi || 0) * (PLAN_HOLDBACK_PERCENT / 100) * 100) / 100;
   return {
     ...p,
     itemTitle: item?.title || 'item',
     paidCount: (p.installments || []).filter((i) => i.status === 'paid').length,
     installmentCount: (p.installments || []).length,
+    holdbackPercent: PLAN_HOLDBACK_PERCENT,
+    holdbackPi,
+    sellerDueNowPi: Math.round((Number(p.totalPi || 0) - holdbackPi) * 100) / 100,
+    holdbackReleased: p.status === 'complete',
   };
 }
 
@@ -2252,6 +2272,9 @@ function sanadAckHash(s) {
         lateFeePercent: s.lateFeePercent || 0,
         lateFeeAfterDays: s.lateFeeAfterDays ?? 30,
         securityNote: s.securityNote || '',
+        purpose: s.purpose || 'loan',
+        collateralPi: s.collateralPi || 0,
+        guarantorUsername: s.guarantorUsername || '',
         installments: (s.installments || []).map((i) => ({ seq: i.seq, amountPi: i.amountPi, dueDate: i.dueDate })),
       }),
     )
@@ -2340,6 +2363,22 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
   const LATE_WINDOWS = [7, 30, 60, 90, 180, 365, 730, 1095];
   const rawLateDays = Number(body.lateFeeAfterDays ?? 30);
   const lateFeeAfterDays = LATE_WINDOWS.includes(rawLateDays) ? rawLateDays : 30;
+  const amountPi = Math.round(amount * 100) / 100;
+  // Receipt-Backed Security terms: purpose drives the security requirements.
+  // Study/vehicle always need a guarantor + 20% collateral deposit; any
+  // amount above 100 Pi needs the deposit; above 500 Pi needs a guarantor.
+  const purpose = ['loan', 'study', 'vehicle', 'purchase'].includes(String(body.purpose || 'loan'))
+    ? String(body.purpose || 'loan')
+    : 'loan';
+  const highValue = purpose === 'study' || purpose === 'vehicle';
+  const collateralPi = amountPi > 100 || highValue ? Math.round(amountPi * 0.2 * 100) / 100 : 0;
+  const guarantorUsername = String(body.guarantorUsername || '').trim();
+  if ((amountPi > 500 || highValue) && !/^[a-zA-Z0-9_]{2,60}$/.test(guarantorUsername)) {
+    return json(res, 400, {
+      error: highValue ? 'study and vehicle sanads always need a guarantor Pi username' : 'a guarantor Pi username is required above 500 Pi',
+      code: 'GUARANTOR_REQUIRED',
+    });
+  }
   // Lender documentation limit: active issued sanads are capped by the
   // lender's own trust level (computed from settled evidence only).
   const lenderProfile = computeProfile(ctx.session.username);
@@ -2363,7 +2402,7 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     });
   }
   const tenant = defaultTenant();
-  const amountPi = Math.round(amount * 100) / 100;
+  const sanadId = newId('sanad');
   const parts = splitAmount(amountPi, installmentCount);
   const installments = parts.map((part, i) => {
     const invoice = {
@@ -2388,8 +2427,23 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
       receiptId: null,
     };
   });
+  const collateralInvoice = collateralPi > 0
+    ? {
+        id: newId('inv'),
+        label: `Sanad collateral — ${borrowerUsername}`,
+        memo: `Collateral deposit (20%) for sanad ${sanadId}`.slice(0, 120),
+        amountPi: collateralPi,
+        kind: 'sanad-collateral',
+        active: true,
+        tenantId: tenant.id,
+        createdBy: ctx.session.uid,
+        sanadId,
+        createdAt: new Date().toISOString(),
+      }
+    : null;
+  if (collateralInvoice) db().invoices.unshift(collateralInvoice);
   const sanad = {
-    id: newId('sanad'),
+    id: sanadId,
     lenderUid: ctx.session.uid,
     lenderUsername: ctx.session.username,
     borrowerUsername,
@@ -2402,6 +2456,18 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     securityNote: String(body.securityNote || '').trim().slice(0, 300),
     lenderLegalName: String(body.lenderLegalName || '').trim().slice(0, 120) || null,
     borrowerLegalName: null,
+    purpose,
+    collateralPi,
+    collateralInvoiceId: collateralInvoice?.id || null,
+    collateralStatus: collateralPi > 0 ? 'pending' : 'none',
+    collateralReceiptId: null,
+    guarantorUsername: guarantorUsername || null,
+    guarantorUid: null,
+    guarantorLegalName: null,
+    guarantorAcceptedAt: null,
+    governingLaw: String(body.governingLaw || '').trim().slice(0, 120),
+    arbitrationClause: 'Disputes under this sanad go first to good-faith negotiation between the parties, then to arbitration under the governing law recorded here.',
+    reminders: [],
     ackHash: null,
     acceptedAckHash: null,
     status: 'pending',
@@ -2441,6 +2507,17 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
     return json(res, 403, { error: 'only the named borrower can accept this sanad' });
   }
   if (sanad.status !== 'pending') return json(res, 409, { error: `sanad is ${sanad.status}, not pending` });
+  // Collateral must settle before the promise opens: the deposit is what
+  // stands behind the obligation if the borrower disappears.
+  if (Number(sanad.collateralPi || 0) > 0 && sanad.collateralStatus !== 'paid') {
+    return json(res, 409, {
+      error: 'the collateral deposit must settle before this sanad can be accepted',
+      code: 'COLLATERAL_REQUIRED',
+      collateralPi: sanad.collateralPi,
+      collateralInvoiceId: sanad.collateralInvoiceId,
+      collateralPath: `/app.html?invoice=${sanad.collateralInvoiceId}`,
+    });
+  }
   // Borrower exposure limit: accepting must fit the documented cap for
   // their trust level (active accepted sanads and total open exposure).
   const borrowerProfile = computeProfile(ctx.session.username);
@@ -2488,6 +2565,34 @@ route('POST', '/api/sanads/:id/cancel', async (req, res, ctx) => {
   json(res, 200, { sanad: sanadView(sanad) });
 });
 
+route('POST', '/api/sanads/:id/guarantor-accept', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  if (!sanad.guarantorUsername || !sameUsername(sanad.guarantorUsername, ctx.session.username)) {
+    return json(res, 403, { error: 'only the named guarantor can accept this role' });
+  }
+  if (sanad.guarantorUid) return json(res, 409, { error: 'guarantor already recorded' });
+  sanad.guarantorUid = ctx.session.uid;
+  sanad.guarantorLegalName = String((ctx.body || {}).legalName || '').trim().slice(0, 120) || null;
+  sanad.guarantorAcceptedAt = new Date().toISOString();
+  save();
+  event('sanad.guarantor_accepted', { sanadId: sanad.id, actor: ctx.session.username });
+  json(res, 200, { sanad: sanadView(sanad) });
+});
+
+route('POST', '/api/sanads/:id/remind', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  if (sanad.lenderUid !== ctx.session.uid) return json(res, 403, { error: 'only the lender sends recorded reminders' });
+  if (sanad.status !== 'open') return json(res, 409, { error: `sanad is ${sanad.status}, not open` });
+  sanad.reminders = [...(sanad.reminders || []), new Date().toISOString()];
+  save();
+  event('sanad.reminder_sent', { sanadId: sanad.id, count: sanad.reminders.length, actor: ctx.session.username });
+  json(res, 200, { sanad: sanadView(sanad), reminderCount: sanad.reminders.length });
+});
+
 route('GET', '/api/sanads/:id', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
@@ -2520,6 +2625,12 @@ route('GET', '/api/sanads/:id/acknowledgment', async (req, res, ctx) => {
     `Borrower / المُدين: @${sanad.borrowerUsername}${sanad.borrowerUid ? ` (${sanad.borrowerUid})` : ''}${sanad.borrowerLegalName ? ` — legal name / الاسم القانوني: ${sanad.borrowerLegalName}` : ''}`,
     `Identity basis / أساس الهوية: verified Pi session (username + app-scoped uid). KYC is Pi's process, not verified by CoreGuard.`,
     `Security agreed / الضمان المتفق عليه: ${sanad.securityNote || 'none recorded — acknowledgment alone is evidence, not a guarantee'}`,
+    `Purpose / الغرض: ${sanad.purpose || 'loan'}`,
+    `Collateral deposit / وديعة الضمان: ${sanad.collateralPi || 0} Pi — status ${sanad.collateralStatus || 'none'}${sanad.collateralReceiptId ? ` (receipt ${sanad.collateralReceiptId})` : ''}`,
+    `Guarantor / الكفيل: ${sanad.guarantorUsername ? `@${sanad.guarantorUsername}${sanad.guarantorLegalName ? ` — legal name / الاسم القانوني: ${sanad.guarantorLegalName}` : ''} — ${sanad.guarantorAcceptedAt ? `accepted ${sanad.guarantorAcceptedAt}` : 'acceptance pending'}` : 'none recorded'}`,
+    `Governing law / القانون الحاكم: ${sanad.governingLaw || 'not recorded'}`,
+    `Arbitration / التحكيم: ${sanad.arbitrationClause || ''}`,
+    `Platform issuance service fee / رسم إصدار الخدمة: ${SANAD_ISSUE_FEE_PI()} Pi (invoiced separately on acceptance; never interest on the loan)`,
     `Recorded ${sanad.acceptedAt ? `accepted ${sanad.acceptedAt}` : 'awaiting borrower acceptance'} · issued ${sanad.createdAt}`,
     `Amount / المبلغ: ${sanad.amountPi} Pi in ${view.installmentCount} installment(s)`,
     `First due / أول استحقاق: ${sanad.dueDate}`,
@@ -2566,12 +2677,17 @@ function computeProfile(username) {
     if (v.computedStatus === 'overdue') overdueNow += 1;
   }
   const repaid = asBorrower.filter((s) => s.status === 'repaid').length;
+  // Immediate freeze: any currently-overdue accepted promise drops the
+  // pioneer back to the entry level until it settles. Reputation is earned
+  // by settled receipts and lost by missed ones — automatically.
   const level =
-    settledPayments.size >= 5 && repaidOnTime >= 1 && overdueNow === 0
-      ? 'trusted'
-      : settledPayments.size >= 1 || repaid >= 1
-        ? 'settled'
-        : 'new';
+    overdueNow > 0
+      ? 'new'
+      : settledPayments.size >= 5 && repaidOnTime >= 1
+        ? 'trusted'
+        : settledPayments.size >= 1 || repaid >= 1
+          ? 'settled'
+          : 'new';
   const openAsBorrower = asBorrower.filter((s) => s.status === 'open');
   const activeAsLender = asLender.filter((s) => s.status === 'pending' || s.status === 'open').length;
   return {
@@ -2720,14 +2836,31 @@ route('POST', '/api/charity/campaigns/:id/donate', async (req, res, ctx) => {
 function circleView(c) {
   const rounds = (c.rounds || []).map((r) => ({
     ...r,
-    paidCount: (r.contributions || []).filter((x) => x.status === 'paid').length,
+    paidCount: (r.contributions || []).filter((x) => x.status === 'paid' || x.status === 'covered').length,
     contributionCount: (r.contributions || []).length,
   }));
+  // Guarantee fund: settled guarantee deposits minus amounts already used to
+  // cover a missed contribution. The fund exists so one miss does not break
+  // the round for everyone else — repeat misses still freeze the member.
+  const guaranteeInvoiceIds = new Set((c.guaranteeDeposits || []).map((g) => g.invoiceId));
+  const fundPaid = new Set();
+  let fundSettledPi = 0;
+  for (const r of allReceipts()) {
+    if (r.verdict !== VERDICT.ALLOW || !guaranteeInvoiceIds.has(r.subject?.invoiceId)) continue;
+    const pid = r.subject?.paymentId || r.receiptId;
+    if (fundPaid.has(pid)) continue;
+    fundPaid.add(pid);
+    fundSettledPi += Number(r.subject?.amountPi || 0);
+  }
+  const guaranteeUsedPi = Math.round(Number(c.guaranteeUsedPi || 0) * 100) / 100;
   return {
     ...c,
     rounds,
     completedRounds: rounds.filter((r) => r.status === 'complete').length,
     roundCount: rounds.length,
+    guaranteeFundPi: Math.round(fundSettledPi * 100) / 100,
+    guaranteeUsedPi,
+    guaranteeAvailablePi: Math.max(0, Math.round((fundSettledPi - guaranteeUsedPi) * 100) / 100),
   };
 }
 
@@ -2757,6 +2890,24 @@ route('POST', '/api/circles', async (req, res, ctx) => {
     contributionPi: Math.round(contribution * 100) / 100,
     intervalDays,
     members,
+    guaranteeUsedPi: 0,
+    guaranteeDeposits: members.map((username) => {
+      const invoice = {
+        id: newId('inv'),
+        label: `${title.slice(0, 70)} — guarantee deposit`,
+        memo: `Circle guarantee deposit for ${username}`.slice(0, 120),
+        // One full share per member: the fund can always cover one missed
+        // contribution, which is the entire point of holding it.
+        amountPi: Math.round(contribution * 100) / 100,
+        kind: 'circle-guarantee',
+        active: true,
+        tenantId: defaultTenant().id,
+        createdBy: ctx.session.uid,
+        createdAt: new Date().toISOString(),
+      };
+      db().invoices.unshift(invoice);
+      return { username, invoiceId: invoice.id, amountPi: invoice.amountPi };
+    }),
     rounds: Array.from({ length: roundsCount }, (_, i) => ({
       seq: i + 1,
       recipientUsername: members[i % members.length],
@@ -2806,6 +2957,34 @@ route('POST', '/api/circles/:id/rounds/:seq/open', async (req, res, ctx) => {
   round.status = 'open';
   save();
   event('circle.round_opened', { circleId: circle.id, seq: round.seq, actor: ctx.session.username });
+  json(res, 200, { circle: circleView(circle) });
+});
+
+route('POST', '/api/circles/:id/rounds/:seq/cover', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const circle = (db().circles || []).find((c) => c.id === ctx.params.id);
+  if (!circle) return json(res, 404, { error: 'circle not found' });
+  if (circle.organizerUid !== ctx.session.uid) return json(res, 403, { error: 'only the organizer covers a missed contribution' });
+  const round = (circle.rounds || []).find((r) => r.seq === Number(ctx.params.seq));
+  if (!round) return json(res, 404, { error: 'round not found' });
+  if (round.status !== 'open') return json(res, 409, { error: `round is ${round.status}, not open` });
+  const view = circleView(circle);
+  if (view.guaranteeAvailablePi < circle.contributionPi) {
+    return json(res, 409, { error: 'guarantee fund does not cover a full contribution yet', code: 'FUND_INSUFFICIENT', guaranteeAvailablePi: view.guaranteeAvailablePi });
+  }
+  const missed = (round.contributions || []).find((x) => x.status !== 'paid');
+  if (!missed) return json(res, 409, { error: 'no missed contribution to cover' });
+  missed.status = 'covered';
+  missed.coveredAt = new Date().toISOString();
+  circle.guaranteeUsedPi = Math.round((Number(circle.guaranteeUsedPi || 0) + circle.contributionPi) * 100) / 100;
+  if ((round.contributions || []).every((x) => x.status === 'paid' || x.status === 'covered')) {
+    round.status = 'complete';
+    round.completedAt = new Date().toISOString();
+    event('circle.round_complete', { circleId: circle.id, seq: round.seq, recipient: round.recipientUsername, covered: missed.username, actor: ctx.session.username });
+    if ((circle.rounds || []).every((r) => r.status === 'complete')) circle.status = 'complete';
+  }
+  save();
+  event('circle.contribution_covered', { circleId: circle.id, seq: round.seq, coveredUsername: missed.username, actor: ctx.session.username });
   json(res, 200, { circle: circleView(circle) });
 });
 
