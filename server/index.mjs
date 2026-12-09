@@ -924,6 +924,16 @@ async function completePayment({ intent, invoice, paymentId, session }) {
       }
       if (touched) save();
     }
+    // Plan deposit settlement marks the buyer bond paid.
+    if (invoice.kind === 'plan-deposit') {
+      const bonded = (db().plans || []).find((p) => p.depositInvoiceId === invoice.id);
+      if (bonded && bonded.depositStatus === 'pending') {
+        bonded.depositStatus = 'paid';
+        bonded.depositReceiptId = receipt.receiptId;
+        save();
+        event('plan.deposit_paid', { planId: bonded.id, receiptId: receipt.receiptId, actor: intent.username });
+      }
+    }
     // Store installment plans: the same settled receipt marks its installment.
     const plan = (db().plans || []).find(
       (p) => p.status === 'active' && (p.installments || []).some((i) => i.invoiceId === invoice.id),
@@ -2284,6 +2294,8 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
   const count = Number.isFinite(rawCount) ? Math.round(rawCount) : 0;
   if (count < 2 || count > 12) return json(res, 400, { error: 'installments must be between 2 and 12' });
   const tenant = defaultTenant();
+  const rawInterval = Number((ctx.body || {}).intervalDays ?? 30);
+  const intervalDays = [7, 30].includes(rawInterval) ? rawInterval : 30;
   const parts = splitAmount(Number(item.amountPi), count);
   const installments = parts.map((part, idx) => {
     const invoice = {
@@ -2298,8 +2310,34 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
       createdAt: new Date().toISOString(),
     };
     db().invoices.unshift(invoice);
-    return { seq: idx + 1, amountPi: part, invoiceId: invoice.id, status: 'pending', paidAt: null, receiptId: null };
+    return {
+      seq: idx + 1,
+      amountPi: part,
+      dueDate: new Date(Date.now() + (idx + 1) * intervalDays * 86400000).toISOString(),
+      invoiceId: invoice.id,
+      status: 'pending',
+      paidAt: null,
+      receiptId: null,
+    };
   });
+  // Large plans carry a buyer bond too: 20% deposit invoice above 100 Pi,
+  // recorded on the plan; typically settled alongside the first installment.
+  const depositPi = Number(item.amountPi) > 100 ? Math.round(Number(item.amountPi) * 0.2 * 100) / 100 : 0;
+  let depositInvoice = null;
+  if (depositPi > 0) {
+    depositInvoice = {
+      id: newId('inv'),
+      label: `${item.title.slice(0, 80)} — plan deposit (20%)`,
+      memo: `Deposit for installment plan — ${item.title}`.slice(0, 120),
+      amountPi: depositPi,
+      kind: 'plan-deposit',
+      active: true,
+      tenantId: tenant.id,
+      createdBy: ctx.session.uid,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(depositInvoice);
+  }
   const plan = {
     id: newId('plan'),
     itemId: item.id,
@@ -2309,6 +2347,9 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
     buyerUsername: ctx.session.username,
     totalPi: Number(item.amountPi),
     installments,
+    depositPi,
+    depositInvoiceId: depositInvoice?.id || null,
+    depositStatus: depositPi > 0 ? 'pending' : 'none',
     status: 'active',
     createdAt: new Date().toISOString(),
     completedAt: null,

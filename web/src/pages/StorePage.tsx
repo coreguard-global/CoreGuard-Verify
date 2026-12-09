@@ -33,6 +33,9 @@ interface Plan {
   holdbackPi?: number;
   sellerDueNowPi?: number;
   holdbackReleased?: boolean;
+  depositPi?: number;
+  depositInvoiceId?: string | null;
+  depositStatus?: string;
   installments: Array<{ seq: number; amountPi: number; invoiceId: string; status: string }>;
 }
 
@@ -327,7 +330,11 @@ export default function StorePage() {
                               {p.holdbackPi ? ` · 15% holdback ${fmtPi(p.holdbackPi)} released on completion` : ''}
                             </span>
                           </span>
-                          {p.status === 'active' && next && p.buyerUsername === user.username ? (
+                          {p.depositStatus === 'pending' && p.depositInvoiceId && p.buyerUsername === user.username ? (
+                            <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(p.depositInvoiceId)}`}>
+                              Pay deposit {fmtPi(p.depositPi || 0)}
+                            </a>
+                          ) : p.status === 'active' && next && p.buyerUsername === user.username ? (
                             <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(next.invoiceId)}`}>
                               Pay installment {next.seq} · {fmtPi(next.amountPi)}
                             </a>
