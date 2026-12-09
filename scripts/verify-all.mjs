@@ -486,7 +486,15 @@ const main = async () => {
     const applied = await req('/api/partners/apply', {
       method: 'POST',
       cookie: lender.cookie,
-      body: { company: 'Test Mall', type: 'merchant', contactEmail: 'mall@example.com', message: 'We want to pilot installment sales for pioneers.' },
+      body: {
+        company: 'Test Mall',
+        type: 'merchant',
+        contactEmail: 'mall@example.com',
+        message: 'We want to pilot installment sales for pioneers.',
+        countryCode: 'EG',
+        beneficialOwner: 'Mall Owner',
+        sanctionsAttestation: true,
+      },
     });
     ok('a verified pioneer can apply to partner (recorded, no promises)', applied.status === 201 && applied.json?.application?.status === 'received');
     const badApply = await req('/api/partners/apply', { method: 'POST', cookie: lender.cookie, body: { company: 'X', type: 'bank', message: 'short' } });
@@ -623,10 +631,19 @@ const main = async () => {
     await req('/api/payments/authorize', { method: 'POST', cookie: lender.cookie, body: { intentId: seedIntent.id, paymentId: seedPid } });
     await req('/api/payments/complete', { method: 'POST', cookie: lender.cookie, body: { intentId: seedIntent.id, paymentId: seedPid } });
 
+    const lenderWallet = 'G' + 'A'.repeat(55);
+    const borrowerWallet = 'G' + 'B'.repeat(55);
     const big = await req('/api/sanads', {
       method: 'POST',
       cookie: lender.cookie,
-      body: { borrowerUsername: borrower.user.username, amountPi: 120, dueDate: new Date(Date.now() + 30 * 86400000).toISOString(), guarantorUsername: guarantor.user.username },
+      body: {
+        borrowerUsername: borrower.user.username,
+        amountPi: 120,
+        dueDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+        guarantorUsername: guarantor.user.username,
+        countryCode: 'EG',
+        lenderWalletAddress: lenderWallet,
+      },
     });
     ok('above 100 Pi a 20% collateral bond is required and invoiced', big.status === 201 && big.json?.sanad?.collateralPi === 24 && !!big.json?.sanad?.collateralInvoiceId);
     const blocked = await req(`/api/sanads/${big.json.sanad.id}/accept`, { method: 'POST', cookie: borrower.cookie });
@@ -641,12 +658,21 @@ const main = async () => {
       body: { legalName: 'Guarantor Person' },
     });
     ok('the named guarantor co-acknowledges with their Pi session', gAccepted.status === 200 && gAccepted.json?.sanad?.guarantorLegalName === 'Guarantor Person');
-    const accepted = await req(`/api/sanads/${big.json.sanad.id}/accept`, { method: 'POST', cookie: borrower.cookie, body: { legalName: 'Borrower Person' } });
+    const accepted = await req(`/api/sanads/${big.json.sanad.id}/accept`, {
+      method: 'POST',
+      cookie: borrower.cookie,
+      body: { legalName: 'Borrower Person', walletAddress: borrowerWallet },
+    });
     ok('acceptance opens once the collateral has settled', accepted.status === 200 && accepted.json?.sanad?.collateralStatus === 'paid');
     const ack = await req(`/api/sanads/${big.json.sanad.id}/acknowledgment`, { cookie: borrower.cookie });
     ok(
-      'the acknowledgment carries collateral, guarantor and arbitration terms',
-      ack.json?.text?.includes('Collateral deposit') && ack.json?.text?.includes('Guarantor Person') && ack.json?.text?.includes('Arbitration'),
+      'the acknowledgment carries collateral, guarantor, wallets, country and arbitration terms',
+      ack.json?.text?.includes('Collateral deposit') &&
+        ack.json?.text?.includes('Guarantor Person') &&
+        ack.json?.text?.includes('Arbitration') &&
+        ack.json?.text?.includes(lenderWallet) &&
+        ack.json?.text?.includes(borrowerWallet) &&
+        ack.json?.text?.includes('Country / الدولة: EG'),
     );
 
     const noGuarantor = await req('/api/sanads', {
@@ -748,7 +774,7 @@ const main = async () => {
     // Closed pilot on a spawned server: buy-plan refuses non-enrolled sellers.
     const pilotDir = mkdtempSync(join(tmpdir(), 'cg-pilot-'));
     const pilotPort = safePort(3210);
-    const pilotChild = startServer(pilotPort, { PI_DATA_DIR: pilotDir, PI_PILOT_MODE: '1' });
+    const pilotChild = startServer(pilotPort, { PI_DATA_DIR: pilotDir, PI_PILOT_MODE: '1', PI_ENABLED_COUNTRIES: 'EG' });
     const pilotBase = `http://127.0.0.1:${pilotPort}`;
     try {
       ok('the pilot-mode store starts', await waitForServer(pilotBase), pilotChild.tail());
@@ -769,11 +795,38 @@ const main = async () => {
         body: { installments: 3 },
       });
       ok('pilot mode refuses plans from non-enrolled sellers', blockedPlan.status === 403 && blockedPlan.json?.code === 'PILOT_NOT_ENROLLED');
+      const appliedNG = await req('/api/partners/apply', {
+        method: 'POST',
+        cookie: pSeller.cookie,
+        base: pilotBase,
+        body: {
+          company: 'Pilot NG Co',
+          type: 'merchant',
+          countryCode: 'NG',
+          beneficialOwner: 'NG Owner',
+          sanctionsAttestation: true,
+          message: 'We want to pilot installment sales from Nigeria.',
+        },
+      });
+      const blockedCountry = await req(`/api/partners/${appliedNG.json.application.id}/status`, {
+        method: 'POST',
+        cookie: pOwner.cookie,
+        base: pilotBase,
+        body: { status: 'active' },
+      });
+      ok('activation is refused for countries not enabled yet', blockedCountry.status === 409 && blockedCountry.json?.code === 'COUNTRY_NOT_ENABLED');
       const applied = await req('/api/partners/apply', {
         method: 'POST',
         cookie: pSeller.cookie,
         base: pilotBase,
-        body: { company: 'Pilot Seller Co', type: 'merchant', message: 'We want to pilot installment sales.' },
+        body: {
+          company: 'Pilot Seller Co',
+          type: 'merchant',
+          countryCode: 'EG',
+          beneficialOwner: 'Pilot Owner',
+          sanctionsAttestation: true,
+          message: 'We want to pilot installment sales.',
+        },
       });
       const activated = await req(`/api/partners/${applied.json.application.id}/status`, {
         method: 'POST',
@@ -781,7 +834,7 @@ const main = async () => {
         base: pilotBase,
         body: { status: 'active' },
       });
-      ok('the owner activates a partner application', activated.status === 200 && activated.json?.application?.status === 'active');
+      ok('the owner activates a partner application in an enabled country', activated.status === 200 && activated.json?.application?.status === 'active');
       const allowedPlan = await req(`/api/store/items/${pItem.json.item.id}/buy-plan`, {
         method: 'POST',
         cookie: pBuyer.cookie,

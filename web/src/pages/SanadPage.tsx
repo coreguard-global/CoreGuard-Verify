@@ -92,6 +92,8 @@ export default function SanadPage() {
   const [guarantorUsername, setGuarantorUsername] = useState('');
   const [governingLaw, setGoverningLaw] = useState('');
   const [guarantorLegalName, setGuarantorLegalName] = useState('');
+  const [countryCode, setCountryCode] = useState('');
+  const [lenderWallet, setLenderWallet] = useState('');
   const [facPurpose, setFacPurpose] = useState('study');
   const [facAmount, setFacAmount] = useState('');
   const [facTranches, setFacTranches] = useState(4);
@@ -116,7 +118,7 @@ export default function SanadPage() {
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
     try {
-      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'] });
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'wallet_address'] });
       setUser(u);
       toast(`Signed in as ${u.username}`, 'ok');
       return u;
@@ -222,6 +224,8 @@ export default function SanadPage() {
           purpose,
           guarantorUsername: guarantorUsername.trim() || undefined,
           governingLaw: governingLaw.trim() || undefined,
+          countryCode: countryCode || undefined,
+          lenderWalletAddress: lenderWallet.trim() || undefined,
         },
       });
       toast('Sanad created — share it and wait for their acceptance', 'ok');
@@ -433,6 +437,30 @@ export default function SanadPage() {
                       placeholder="guarantor_username"
                       value={guarantorUsername}
                       onChange={(e) => setGuarantorUsername(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
+                    <label htmlFor="sanad-country">Country (ISO code)</label>
+                    <select id="sanad-country" value={countryCode} onChange={(e) => setCountryCode(e.target.value)}>
+                      <option value="">Not recorded</option>
+                      {['EG', 'NG', 'KE', 'GH', 'IN', 'ID', 'VN', 'PH', 'FR', 'US', 'GB', 'AE', 'SA'].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-lender-wallet">Your Pi wallet address (optional, G…)</label>
+                    <input
+                      id="sanad-lender-wallet"
+                      type="text"
+                      maxLength={56}
+                      placeholder="G…"
+                      value={lenderWallet}
+                      onChange={(e) => setLenderWallet(e.target.value)}
                     />
                   </div>
                 </div>
@@ -714,6 +742,7 @@ export default function SanadPage() {
                                     onClick={() =>
                                       void act(`/api/sanads/${s.id}/accept`, 'Sanad accepted — it is now open', {
                                         legalName: acceptLegalName.trim() || undefined,
+                                        walletAddress: user?.walletAddress || undefined,
                                       })
                                     }
                                   >
