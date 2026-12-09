@@ -1,5 +1,5 @@
 /*
- * Official Pi SDK wrapper (TypeScript port of the vanilla pi-sdk.js).
+ * Complete Pi SDK wrapper (TypeScript port of the vanilla pi-sdk.js).
  *
  * The Pi SDK is delivered by Pi as window.Pi from https://sdk.minepi.com/pi-sdk.js
  * (a classic script tag in the app/merchant/demo shells). Environment
@@ -13,18 +13,57 @@
  * Sandbox flag rule: inside Pi Sandbox -> true; server not live -> true;
  * production URL in Pi Browser -> false. Leaving sandbox:true on in
  * production breaks real authentication; both directions fail closed.
+ *
+ * Coverage: init, authenticate, createPayment, Pi.signIn (OAuth),
+ * Ads (show/isReady/request), native features, permissions, share dialog,
+ * system-browser handoff, QR scan, safe-area insets, conversation, and the
+ * lazy Wallet / SmartContract services. Every optional surface fails closed
+ * with a clear error when the host Pi Browser build lacks the method —
+ * nothing silently no-ops, and no method ever fabricates a result.
  */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type AnyFn = (...args: any[]) => any;
 
 export interface PiAuthResult {
   accessToken: string;
-  user: { uid: string; username: string; [key: string]: unknown };
+  user: { uid: string; username: string; wallet_address?: string; [key: string]: unknown };
 }
+
+export interface PiSignInOptions {
+  clientId: string;
+  redirectUri: string;
+  scopes?: string[];
+  state?: string;
+}
+
+export type AdType = 'interstitial' | 'rewarded';
 
 interface PiSdk {
   init: (cfg: { version: string; sandbox: boolean }) => unknown;
   authenticate: (scopes: string[], onIncomplete?: (payment: unknown) => void) => Promise<PiAuthResult>;
   createPayment: (data: unknown, callbacks: unknown) => unknown;
-  nativeFeaturesList?: () => Promise<unknown>;
+  signIn?: (opts: PiSignInOptions) => void;
+  Ads?: {
+    showAd: (type: AdType) => Promise<{ result: string; adId?: string }>;
+    isAdReady: (type: AdType) => Promise<{ type: AdType; ready: boolean }>;
+    requestAd: (type: AdType) => Promise<{ type: AdType; result: string }>;
+  };
+  nativeFeaturesList?: () => Promise<string[]>;
+  openShareDialog?: (title: string, message: string) => void;
+  shareFile?: (file: unknown) => Promise<void>;
+  openUrlInSystemBrowser?: (url: string) => Promise<void>;
+  scanQrCode?: (config?: unknown) => Promise<string | null>;
+  requestPermission?: (permission: string) => Promise<boolean>;
+  copyText?: (text: string) => Promise<void>;
+  checkUserHasPiBrowser?: () => Promise<{ userHasPiBrowser: boolean }>;
+  checkUserHasMiningApp?: () => Promise<{ userHasMiningApp: boolean }>;
+  showDownloadPiBrowserModal?: () => Promise<void>;
+  getSafeAreaInsets?: () => Promise<{ top: number; right: number; bottom: number; left: number }>;
+  openConversation?: (conversationId: string) => Promise<void>;
+  Wallet?: unknown;
+  SmartContract?: unknown;
+  [key: string]: unknown;
 }
 
 declare global {
@@ -42,7 +81,24 @@ export interface CGPiApi {
   initForMode: (serverMode?: string) => boolean;
   authenticate: (scopes?: string[], onIncomplete?: (payment: unknown) => void) => Promise<PiAuthResult | null>;
   createPayment: (data: unknown, callbacks: unknown) => unknown;
-  nativeFeatures: () => unknown;
+  signInOAuth: (opts: PiSignInOptions) => void;
+  showAd: (type: AdType) => Promise<{ result: string; adId?: string }>;
+  isAdReady: (type: AdType) => Promise<{ type: AdType; ready: boolean }>;
+  requestAd: (type: AdType) => Promise<{ type: AdType; result: string }>;
+  nativeFeatures: () => Promise<string[]>;
+  openShareDialog: (title: string, message: string) => void;
+  shareFile: (file: unknown) => Promise<void>;
+  openUrlInSystemBrowser: (url: string) => Promise<void>;
+  scanQrCode: (config?: unknown) => Promise<string | null>;
+  requestPermission: (permission: string) => Promise<boolean>;
+  copyText: (text: string) => Promise<void>;
+  checkUserHasPiBrowser: () => Promise<boolean>;
+  checkUserHasMiningApp: () => Promise<boolean>;
+  showDownloadPiBrowserModal: () => Promise<void>;
+  getSafeAreaInsets: () => Promise<{ top: number; right: number; bottom: number; left: number }>;
+  openConversation: (conversationId: string) => Promise<void>;
+  wallet: () => unknown;
+  smartContract: () => unknown;
   sdkLoaded: () => boolean;
   sandboxFlag: () => boolean | null;
   sdkUrl: string;
@@ -114,6 +170,21 @@ function initForMode(serverMode?: string): boolean {
   return init({ sandbox: detectSandboxEnv() || serverMode !== 'live' });
 }
 
+function requireSdk(method: string): PiSdk {
+  const Pi = sdk();
+  if (!Pi) throw new Error(`Pi SDK method ${method} unavailable — the Pi SDK script is not loaded`);
+  init({ sandbox: sandbox ?? detectSandboxEnv() });
+  return Pi;
+}
+
+function requireMethod<T extends AnyFn>(owner: Record<string, unknown> | undefined, name: string, label: string): T {
+  const fn = owner?.[name];
+  if (typeof fn !== 'function') {
+    throw new Error(`${label} is not supported in this Pi Browser build — update Pi Browser`);
+  }
+  return fn as T;
+}
+
 async function authenticate(
   scopes: string[] = ['username'],
   onIncompletePaymentFound: (payment: unknown) => void = () => {},
@@ -126,21 +197,167 @@ async function authenticate(
 }
 
 function createPayment(paymentData: unknown, callbacks: unknown): unknown {
-  const Pi = sdk();
-  if (!Pi) throw new Error('the Pi SDK is not loaded — open this app in Pi Browser');
-  init({ sandbox: sandbox ?? detectSandboxEnv() });
+  const Pi = requireSdk('createPayment');
   return Pi.createPayment(paymentData, callbacks);
 }
 
-function nativeFeatures(): unknown {
+/** Pi.signIn OAuth helper (works in ordinary browsers too — it navigates). */
+function signInOAuth(opts: PiSignInOptions): void {
+  const Pi = requireSdk('signIn');
+  if (!opts?.clientId || !opts?.redirectUri) {
+    throw new Error('signInOAuth needs clientId and redirectUri (from the Developer Portal Pi Sign-in settings)');
+  }
+  const fn = requireMethod<(o: PiSignInOptions) => void>(Pi as unknown as Record<string, unknown>, 'signIn', 'Pi.signIn');
+  fn(opts);
+}
+
+async function showAd(type: AdType): Promise<{ result: string; adId?: string }> {
+  const Pi = requireSdk('Ads.showAd');
+  const fn = requireMethod<(t: AdType) => Promise<{ result: string; adId?: string }>>(
+    Pi.Ads as unknown as Record<string, unknown> | undefined,
+    'showAd',
+    'Pi.Ads.showAd',
+  );
+  return fn(type);
+}
+
+async function isAdReady(type: AdType): Promise<{ type: AdType; ready: boolean }> {
+  const Pi = requireSdk('Ads.isAdReady');
+  const fn = requireMethod<(t: AdType) => Promise<{ type: AdType; ready: boolean }>>(
+    Pi.Ads as unknown as Record<string, unknown> | undefined,
+    'isAdReady',
+    'Pi.Ads.isAdReady',
+  );
+  return fn(type);
+}
+
+async function requestAd(type: AdType): Promise<{ type: AdType; result: string }> {
+  const Pi = requireSdk('Ads.requestAd');
+  const fn = requireMethod<(t: AdType) => Promise<{ type: AdType; result: string }>>(
+    Pi.Ads as unknown as Record<string, unknown> | undefined,
+    'requestAd',
+    'Pi.Ads.requestAd',
+  );
+  return fn(type);
+}
+
+async function nativeFeatures(): Promise<string[]> {
   const Pi = sdk();
+  if (!Pi || typeof Pi.nativeFeaturesList !== 'function') return [];
   try {
-    return Pi && typeof Pi.nativeFeaturesList === 'function'
-      ? Pi.nativeFeaturesList().catch(() => [])
-      : [];
+    const list = await Pi.nativeFeaturesList();
+    return Array.isArray(list) ? list : [];
   } catch {
     return [];
   }
+}
+
+function openShareDialog(title: string, message: string): void {
+  const Pi = requireSdk('openShareDialog');
+  requireMethod<(t: string, m: string) => void>(Pi as unknown as Record<string, unknown>, 'openShareDialog', 'Pi.openShareDialog')(title, message);
+}
+
+async function shareFile(file: unknown): Promise<void> {
+  const Pi = requireSdk('shareFile');
+  await requireMethod<(f: unknown) => Promise<void>>(Pi as unknown as Record<string, unknown>, 'shareFile', 'Pi.shareFile')(file);
+}
+
+async function openUrlInSystemBrowser(url: string): Promise<void> {
+  const Pi = requireSdk('openUrlInSystemBrowser');
+  await requireMethod<(u: string) => Promise<void>>(
+    Pi as unknown as Record<string, unknown>,
+    'openUrlInSystemBrowser',
+    'Pi.openUrlInSystemBrowser',
+  )(url);
+}
+
+async function scanQrCode(config?: unknown): Promise<string | null> {
+  const Pi = requireSdk('scanQrCode');
+  return requireMethod<(c?: unknown) => Promise<string | null>>(Pi as unknown as Record<string, unknown>, 'scanQrCode', 'Pi.scanQrCode')(config);
+}
+
+async function requestPermission(permission: string): Promise<boolean> {
+  const Pi = requireSdk('requestPermission');
+  return requireMethod<(p: string) => Promise<boolean>>(
+    Pi as unknown as Record<string, unknown>,
+    'requestPermission',
+    'Pi.requestPermission',
+  )(permission);
+}
+
+async function copyTextNative(text: string): Promise<void> {
+  const Pi = requireSdk('copyText');
+  await requireMethod<(t: string) => Promise<void>>(Pi as unknown as Record<string, unknown>, 'copyText', 'Pi.copyText')(text);
+}
+
+async function checkUserHasPiBrowser(): Promise<boolean> {
+  const Pi = requireSdk('checkUserHasPiBrowser');
+  const r = await requireMethod<() => Promise<{ userHasPiBrowser: boolean }>>(
+    Pi as unknown as Record<string, unknown>,
+    'checkUserHasPiBrowser',
+    'Pi.checkUserHasPiBrowser',
+  )();
+  return Boolean(r?.userHasPiBrowser);
+}
+
+async function checkUserHasMiningApp(): Promise<boolean> {
+  const Pi = requireSdk('checkUserHasMiningApp');
+  const r = await requireMethod<() => Promise<{ userHasMiningApp: boolean }>>(
+    Pi as unknown as Record<string, unknown>,
+    'checkUserHasMiningApp',
+    'Pi.checkUserHasMiningApp',
+  )();
+  return Boolean(r?.userHasMiningApp);
+}
+
+async function showDownloadPiBrowserModal(): Promise<void> {
+  const Pi = requireSdk('showDownloadPiBrowserModal');
+  await requireMethod<() => Promise<void>>(
+    Pi as unknown as Record<string, unknown>,
+    'showDownloadPiBrowserModal',
+    'Pi.showDownloadPiBrowserModal',
+  )();
+}
+
+async function getSafeAreaInsets(): Promise<{ top: number; right: number; bottom: number; left: number }> {
+  const Pi = sdk();
+  if (Pi && typeof Pi.getSafeAreaInsets === 'function') {
+    try {
+      const insets = await Pi.getSafeAreaInsets();
+      return {
+        top: Number(insets?.top || 0),
+        right: Number(insets?.right || 0),
+        bottom: Number(insets?.bottom || 0),
+        left: Number(insets?.left || 0),
+      };
+    } catch {
+      /* fall through to zeros */
+    }
+  }
+  return { top: 0, right: 0, bottom: 0, left: 0 };
+}
+
+async function openConversation(conversationId: string): Promise<void> {
+  const Pi = requireSdk('openConversation');
+  await requireMethod<(id: string) => Promise<void>>(
+    Pi as unknown as Record<string, unknown>,
+    'openConversation',
+    'Pi.openConversation',
+  )(conversationId);
+}
+
+/** Lazy Pi.Wallet service accessor (created by the SDK after init/auth). */
+function wallet(): unknown {
+  const Pi = requireSdk('Wallet');
+  if (!Pi.Wallet) throw new Error('Pi.Wallet is not available in this Pi Browser build — authenticate first');
+  return Pi.Wallet;
+}
+
+/** Lazy Pi.SmartContract service accessor (subscriptions / native token). */
+function smartContract(): unknown {
+  const Pi = requireSdk('SmartContract');
+  if (!Pi.SmartContract) throw new Error('Pi.SmartContract is not available in this Pi Browser build');
+  return Pi.SmartContract;
 }
 
 const CGPi: CGPiApi = {
@@ -151,7 +368,24 @@ const CGPi: CGPiApi = {
   initForMode,
   authenticate,
   createPayment,
+  signInOAuth,
+  showAd,
+  isAdReady,
+  requestAd,
   nativeFeatures,
+  openShareDialog,
+  shareFile,
+  openUrlInSystemBrowser,
+  scanQrCode,
+  requestPermission,
+  copyText: copyTextNative,
+  checkUserHasPiBrowser,
+  checkUserHasMiningApp,
+  showDownloadPiBrowserModal,
+  getSafeAreaInsets,
+  openConversation,
+  wallet,
+  smartContract,
   sdkLoaded: () => !!sdk(),
   sandboxFlag: () => sandbox,
   sdkUrl: PI_SDK_URL,

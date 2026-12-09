@@ -10,6 +10,27 @@
 
 const BASE = process.env.PI_PLATFORM_BASE || 'https://api.minepi.com/v2';
 
+/** Shared notification validation (official limits: 256/request, fields req.) */
+function validateNotifications(notifications) {
+  if (!Array.isArray(notifications) || !notifications.length) {
+    const err = new Error('notifications must be a non-empty array');
+    err.status = 400;
+    throw err;
+  }
+  if (notifications.length > 256) {
+    const err = new Error('Maximum 256 notifications allowed per request');
+    err.status = 400;
+    throw err;
+  }
+  for (const n of notifications) {
+    if (!n?.title || !n?.body || !n?.user_uid || !String(n?.subroute || '').startsWith('/')) {
+      const err = new Error('each notification needs title, body, user_uid and a subroute starting with /');
+      err.status = 422;
+      throw err;
+    }
+  }
+}
+
 /**
  * Retry policy, and the reason it is not "retry everything":
  *   GET  — safe to repeat. Three attempts with backoff, then the caller decides.
@@ -124,6 +145,35 @@ export function createPiTransport(env = process.env) {
         status: base.completed ? 'completed' : 'approved',
       };
     },
+    /** Sandbox wallet addresses: deterministic placeholder StrKey shape. */
+    async getUserWallets() {
+      return { wallets: [{ public_key: 'G' + 'S'.repeat(55) }] };
+    },
+    /** Sandbox rewarded-ad status: always granted for the local lane. */
+    async rewardedAdStatus(adId) {
+      return {
+        identifier: String(adId || ''),
+        mediator_ack_status: 'granted',
+        mediator_granted_at: new Date().toISOString(),
+        mediator_revoked_at: null,
+      };
+    },
+    /** Sandbox notifications: validated like live, delivered to the local ledger only. */
+    async sendInAppNotifications(notifications) {
+      validateNotifications(notifications);
+      return {
+        success: true,
+        delivered_notifications: notifications.map((n, i) => ({
+          id: `sbx_notif_${i + 1}`,
+          title: n.title,
+          body: n.body,
+          user_uid: n.user_uid,
+          subroute: n.subroute,
+          seen_at: null,
+          dismissed_at: null,
+        })),
+      };
+    },
     /** Sandbox only: pretend the Pioneer pressed Pay and the chain moved funds. */
     simulatePayment({ paymentId, amount, payee, invoiceId }) {
       ledger.set(paymentId, {
@@ -206,17 +256,33 @@ export function createPiTransport(env = process.env) {
     async cancel(paymentId) {
       return call(`/payments/${encodeURIComponent(paymentId)}/cancel`, { method: 'POST', body: {} });
     },
-    /** Payments the Pioneer left incomplete; the SDK asks us to resolve them. */
+    /** Payments the Pioneer left incomplete; the SDK asks us to resolve them.
+     *  Official shape: { incomplete_server_payments: PaymentDTO[] } — unwrap it. */
     async getIncompletePayments() {
-      const list = await call('/payments/incomplete_server_payments');
-      return Array.isArray(list) ? list : [];
+      const payload = await call('/payments/incomplete_server_payments');
+      if (Array.isArray(payload)) return payload;
+      return Array.isArray(payload?.incomplete_server_payments) ? payload.incomplete_server_payments : [];
     },
-    /** App-to-user payment: the app pays a Pioneer (requires the A2U permission). */
+    /** App-to-user payment: the app pays a Pioneer (requires the A2U permission).
+     *  Official body key is `uid` (the recipient's app-scoped uid). */
     async createA2UPayment({ amount, memo, toUid, metadata = {} }) {
       return call('/payments', {
         method: 'POST',
-        body: { payment: { amount, memo, to_uid: toUid, metadata } },
+        body: { payment: { amount, memo, uid: toUid, metadata } },
       });
+    },
+    /** The signed-in user's wallet addresses (wallet_address scope). */
+    async getUserWallets(accessToken) {
+      return call('/user_wallets', { token: accessToken, key: '' });
+    },
+    /** Rewarded-ad mediator status for an adId from Pi.Ads.showAd('rewarded'). */
+    async rewardedAdStatus(adId) {
+      return call(`/ads_network/status/${encodeURIComponent(adId)}`);
+    },
+    /** In-app notifications (server-only): max 256 per request, subroute per item. */
+    async sendInAppNotifications(notifications) {
+      validateNotifications(notifications);
+      return call('/in_app_notifications/notify', { method: 'POST', body: { notifications } });
     },
     /** Re-read after an ambiguous POST instead of repeating it. */
     retryPolicy: { retryable: ['GET'], moneyMutations: 'never blindly retried; state is re-read' },
