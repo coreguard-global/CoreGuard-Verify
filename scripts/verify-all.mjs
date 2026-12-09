@@ -244,6 +244,52 @@ const main = async () => {
     ok('manifest is Deep Core themed with maskable icon', parsed?.theme_color === '#0B0F14' && parsed?.background_color === '#0B0F14' && (parsed?.icons || []).some((i) => i.purpose === 'maskable'));
   }
 
+  section('Consumer storefront');
+  {
+    const seller = await signIn('store_seller');
+    const buyer = await signIn('store_buyer');
+    const created = await req('/api/store/items', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { title: 'Buyer notes', description: 'full guide', amountPi: 2, kind: 'text', secret: 'STORE-SECRET-7' },
+    });
+    ok('a signed-in pioneer can publish a store item', created.status === 201 && !!created.json?.invoiceId, `status ${created.status}`);
+    const anon = await req('/api/store/items', { method: 'POST', body: { title: 'x', amountPi: 1, kind: 'text', secret: 'y' } });
+    ok('publishing without a session is refused', anon.status === 401);
+    const badLink = await req('/api/store/items', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { title: 'bad', amountPi: 1, kind: 'link', secret: 'not-a-url' },
+    });
+    ok('link items must be real URLs', badLink.status === 400);
+
+    const list = await req('/api/store/items');
+    const pub = (list.json?.items || []).find((i) => i.title === 'Buyer notes');
+    ok('public storefront lists the item without its secret', !!pub && !('secret' in pub) && pub.sales === 0);
+    const byInvoice = await req(`/api/store/by-invoice/${created.json.invoiceId}`);
+    ok('by-invoice lookup identifies store items', byInvoice.status === 200 && byInvoice.json?.isStoreItem === true);
+
+    const { intent } = (await req('/api/intents', { method: 'POST', cookie: buyer.cookie, body: { invoiceId: created.json.invoiceId } })).json;
+    const payId = 'sbx_store_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: buyer.cookie, body: { intentId: intent.id, paymentId: payId } });
+    const done = await req('/api/payments/complete', { method: 'POST', cookie: buyer.cookie, body: { intentId: intent.id, paymentId: payId } });
+    const receiptId = done.json?.receipt?.receiptId;
+    ok('store purchase settles through the ordinary flow', done.json?.verdict === 'ALLOW' && !!receiptId);
+
+    const sellerUnlock = await req('/api/store/unlock', { method: 'POST', cookie: seller.cookie, body: { receiptId } });
+    ok("only the buyer's receipt unlocks — the seller cannot", sellerUnlock.status === 403);
+    const buyerUnlock = await req('/api/store/unlock', { method: 'POST', cookie: buyer.cookie, body: { receiptId } });
+    ok('the settled buyer receipt unlocks the content', buyerUnlock.status === 200 && buyerUnlock.json?.secret === 'STORE-SECRET-7');
+    const again = await req('/api/store/unlock', { method: 'POST', cookie: buyer.cookie, body: { receiptId } });
+    ok('the same buyer can re-view their unlocked content', again.status === 200 && again.json?.secret === 'STORE-SECRET-7');
+    const forged = await req('/api/store/unlock', { method: 'POST', cookie: buyer.cookie, body: { receiptId: 'rcpt_does_not_exist' } });
+    ok('an unknown receipt unlocks nothing', forged.status === 404);
+
+    const mine = await req('/api/store/mine', { cookie: seller.cookie });
+    const mineItem = (mine.json?.items || []).find((i) => i.title === 'Buyer notes');
+    ok('seller sees one sale and its volume (not two receipts)', mineItem?.sales === 1 && mineItem?.volumePi === 2, JSON.stringify(mineItem));
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section
