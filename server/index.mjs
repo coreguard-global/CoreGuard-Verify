@@ -12,7 +12,7 @@
 import http from 'node:http';
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
@@ -930,6 +930,34 @@ async function completePayment({ intent, invoice, paymentId, session }) {
         event('plan.installment_paid', { planId: plan.id, receiptId: receipt.receiptId, actor: intent.username });
       }
       if (planTouched) save();
+    }
+    // Savings circle: a settled contribution marks its slot; a fully paid
+    // round completes for its designated recipient.
+    const circle = (db().circles || []).find((c) =>
+      (c.rounds || []).some((r) => (r.contributions || []).some((x) => x.invoiceId === invoice.id && x.status !== 'paid')),
+    );
+    if (circle) {
+      let circleTouched = false;
+      for (const round of circle.rounds || []) {
+        for (const contrib of round.contributions || []) {
+          if (contrib.invoiceId === invoice.id && contrib.status !== 'paid') {
+            contrib.status = 'paid';
+            contrib.paidAt = paidAt;
+            contrib.receiptId = receipt.receiptId;
+            circleTouched = true;
+            if ((round.contributions || []).every((x) => x.status === 'paid')) {
+              round.status = 'complete';
+              round.completedAt = paidAt;
+              event('circle.round_complete', { circleId: circle.id, seq: round.seq, recipient: round.recipientUsername, actor: intent.username });
+              if (circle.rounds.every((r) => r.status === 'complete')) {
+                circle.status = 'complete';
+                event('circle.complete', { circleId: circle.id, actor: intent.username });
+              }
+            }
+          }
+        }
+      }
+      if (circleTouched) save();
     }
   }
   // Notify subscribed endpoints after the evidence is stored, never before.
@@ -2073,6 +2101,25 @@ route('POST', '/api/partners/apply', async (req, res, ctx) => {
    settled receipt closes the sanad. This is evidence, not enforcement and
    not custody — lending itself happens outside the app. */
 
+/** The digital acknowledgment fingerprint: hash of the immutable terms.
+ *  Both parties' verified Pi identities acknowledge exactly this hash. */
+function sanadAckHash(s) {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        id: s.id,
+        lender: s.lenderUsername,
+        borrower: s.borrowerUsername,
+        amountPi: s.amountPi,
+        dueDate: s.dueDate,
+        lateFeePercent: s.lateFeePercent || 0,
+        lateFeeAfterDays: s.lateFeeAfterDays ?? 30,
+        installments: (s.installments || []).map((i) => ({ seq: i.seq, amountPi: i.amountPi, dueDate: i.dueDate })),
+      }),
+    )
+    .digest('hex');
+}
+
 function sanadView(s) {
   const installments = s.installments || [];
   const now = Date.now();
@@ -2087,12 +2134,29 @@ function sanadView(s) {
       ? installments.every((i) => i.paidAt && Date.parse(i.paidAt) <= Date.parse(i.dueDate) + 86400000)
       : s.repaidAt && (!s.dueDate || Date.parse(s.repaidAt) <= Date.parse(s.dueDate) + 86400000));
   const paidCount = installments.filter((i) => i.status === 'paid').length;
+  // Documented late charge: applies only to the unpaid remainder, only after
+  // the agreed grace window, and only as recorded terms — collected (or not)
+  // between the parties, never by CoreGuard as a lender.
+  const unpaidPi = installments.length
+    ? installments.filter((i) => i.status !== 'paid').reduce((sum, i) => sum + Number(i.amountPi || 0), 0)
+    : s.status === 'repaid'
+      ? 0
+      : Number(s.amountPi || 0);
+  const lastDue = installments.length ? installments[installments.length - 1].dueDate : s.dueDate;
+  const lateFeeWindowPassed = s.status === 'open' && lastDue && now > Date.parse(lastDue) + (s.lateFeeAfterDays ?? 30) * 86400000;
+  const lateFeePi = lateFeeWindowPassed
+    ? Math.round(unpaidPi * (Number(s.lateFeePercent || 0) / 100) * 100) / 100
+    : 0;
   return {
     ...s,
     computedStatus: s.status === 'repaid' ? 'repaid' : overdue ? 'overdue' : s.status,
     onTime: Boolean(onTime),
     paidCount: installments.length ? paidCount : s.status === 'repaid' ? 1 : 0,
     installmentCount: installments.length || 1,
+    unpaidPi: Math.round(unpaidPi * 100) / 100,
+    lateFeePi,
+    effectiveTotalPi: Math.round((Number(s.amountPi || 0) + lateFeePi) * 100) / 100,
+    ackHash: s.ackHash || sanadAckHash(s),
   };
 }
 
@@ -2130,9 +2194,14 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
   }
   if (!Number.isFinite(dueMs)) return json(res, 400, { error: 'a valid dueDate is required' });
   const rawCount = Number(body.installments ?? 1);
-  const installmentCount = Number.isFinite(rawCount) ? Math.min(12, Math.max(1, Math.round(rawCount))) : 1;
+  const installmentCount = Number.isFinite(rawCount) ? Math.min(36, Math.max(1, Math.round(rawCount))) : 1;
   const rawInterval = Number(body.intervalDays ?? 30);
-  const intervalDays = [7, 14, 30].includes(rawInterval) ? rawInterval : 30;
+  const intervalDays = [1, 7, 14, 30].includes(rawInterval) ? rawInterval : 30;
+  const rawLatePercent = Number(body.lateFeePercent ?? 0);
+  const lateFeePercent = Number.isFinite(rawLatePercent) ? Math.min(30, Math.max(0, Math.round(rawLatePercent * 100) / 100)) : 0;
+  const LATE_WINDOWS = [7, 30, 60, 90, 180, 365, 730, 1095];
+  const rawLateDays = Number(body.lateFeeAfterDays ?? 30);
+  const lateFeeAfterDays = LATE_WINDOWS.includes(rawLateDays) ? rawLateDays : 30;
   // Lender documentation limit: active issued sanads are capped by the
   // lender's own trust level (computed from settled evidence only).
   const lenderProfile = computeProfile(ctx.session.username);
@@ -2190,6 +2259,10 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     amountPi,
     dueDate: installments[0].dueDate,
     note,
+    lateFeePercent,
+    lateFeeAfterDays,
+    ackHash: null,
+    acceptedAckHash: null,
     status: 'pending',
     repayInvoiceId: installments[0].invoiceId,
     installments,
@@ -2198,6 +2271,7 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
     repaidReceiptId: null,
     createdAt: new Date().toISOString(),
   };
+  sanad.ackHash = sanadAckHash(sanad);
   db().sanads.unshift(sanad);
   save();
   event('sanad.created', { sanadId: sanad.id, amountPi, installmentCount, actor: ctx.session.username });
@@ -2242,6 +2316,13 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
   sanad.status = 'open';
   sanad.borrowerUid = ctx.session.uid;
   sanad.acceptedAt = new Date().toISOString();
+  // The borrower acknowledges exactly these terms — the fingerprint must
+  // still match what the lender issued, or the terms changed under them.
+  sanad.acceptedAckHash = sanadAckHash(sanad);
+  if (sanad.ackHash && sanad.acceptedAckHash !== sanad.ackHash) {
+    return json(res, 409, { error: 'sanad terms changed since issue — acknowledgment refused' });
+  }
+  sanad.ackHash = sanad.acceptedAckHash;
   save();
   event('sanad.accepted', { sanadId: sanad.id, actor: ctx.session.username });
   json(res, 200, { sanad: sanadView(sanad) });
@@ -2269,6 +2350,34 @@ route('GET', '/api/sanads/:id', async (req, res, ctx) => {
     sameUsername(sanad.borrowerUsername, ctx.session.username);
   if (!participant) return json(res, 403, { error: 'this sanad is between two other Pioneers' });
   json(res, 200, { sanad: sanadView(sanad) });
+});
+
+/** The digital acknowledgment (إقرار): the immutable terms both verified Pi
+ *  identities accepted, fingerprinted. Participants only — it names debts. */
+route('GET', '/api/sanads/:id/acknowledgment', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const sanad = (db().sanads || []).find((s) => s.id === ctx.params.id);
+  if (!sanad) return json(res, 404, { error: 'sanad not found' });
+  const participant =
+    sanad.lenderUid === ctx.session.uid ||
+    sanad.borrowerUid === ctx.session.uid ||
+    sameUsername(sanad.borrowerUsername, ctx.session.username);
+  if (!participant) return json(res, 403, { error: 'this acknowledgment belongs to two other Pioneers' });
+  const view = sanadView(sanad);
+  const lines = [
+    'SANAD ACKNOWLEDGMENT — إقرار سَنَد رقمي',
+    `Sanad: ${sanad.id}`,
+    `Ack hash (SHA-256): ${view.ackHash}`,
+    `Lender / المُقرض: @${sanad.lenderUsername} (${sanad.lenderUid})`,
+    `Borrower / المُدين: @${sanad.borrowerUsername}${sanad.borrowerUid ? ` (${sanad.borrowerUid})` : ''}`,
+    `Amount / المبلغ: ${sanad.amountPi} Pi in ${view.installmentCount} installment(s)`,
+    `First due / أول استحقاق: ${sanad.dueDate}`,
+    `Late charge / رسم التأخير الموثق: ${sanad.lateFeePercent || 0}% of the unpaid remainder after ${sanad.lateFeeAfterDays ?? 30} grace days (agreed term between the parties)`,
+    `Accepted by borrower / اعتراف المدين: ${sanad.acceptedAt || 'not yet accepted'}`,
+    `Status / الحالة: ${view.computedStatus}${sanad.status === 'repaid' ? ` (repaid ${sanad.repaidAt}, receipt ${sanad.repaidReceiptId})` : ''}`,
+    'CoreGuard documents this promise; it does not lend, hold funds, or collect debts. / CoreGuard يوثّق هذا الوعد ولا يُقرض ولا يحتجز أموالًا ولا يحصّل ديونًا.',
+  ];
+  json(res, 200, { text: lines.join('\n'), hash: view.ackHash, sanad: view });
 });
 
 /* --------------------------------------------------------- trust profiles
@@ -2333,6 +2442,15 @@ function computeProfile(username) {
       activeAsLender,
       activeAsBorrower: openAsBorrower.length,
       exposurePi: Math.round(openAsBorrower.reduce((sum, s) => sum + Number(s.amountPi || 0), 0) * 100) / 100,
+    },
+    // Documentary commitments (not a wallet): open promise totals on each
+    // side. CoreGuard holds no balances for anyone — these sums are read
+    // from the sanads themselves.
+    commitments: {
+      asBorrowerOpenPi: Math.round(openAsBorrower.reduce((sum, s) => sum + Number(s.amountPi || 0), 0) * 100) / 100,
+      asLenderOpenPi: Math.round(
+        asLender.filter((s) => s.status === 'open').reduce((sum, s) => sum + Number(s.amountPi || 0), 0) * 100,
+      ) / 100,
     },
   };
 }
@@ -2438,6 +2556,114 @@ route('POST', '/api/charity/campaigns/:id/donate', async (req, res, ctx) => {
   save();
   event('charity.donation_invoice', { campaignId: campaign.id, invoiceId: invoice.id, amountPi: invoice.amountPi, actor: ctx.session.username });
   json(res, 201, { invoiceId: invoice.id, donatePath: `/app.html?invoice=${invoice.id}` });
+});
+
+/* ------------------------------------------------------------ savings circles
+   A documented rotating savings circle (جمعية/تحويش): the organizer defines
+   members, a per-round contribution and an interval; each round opens with
+   one payable invoice per member; when every contribution settles, the
+   round completes for its designated recipient and that fact is sealed by
+   the receipts themselves. Payouts between members are organizer-handled
+   and outside custody — the circle record proves who paid into which round. */
+
+function circleView(c) {
+  const rounds = (c.rounds || []).map((r) => ({
+    ...r,
+    paidCount: (r.contributions || []).filter((x) => x.status === 'paid').length,
+    contributionCount: (r.contributions || []).length,
+  }));
+  return {
+    ...c,
+    rounds,
+    completedRounds: rounds.filter((r) => r.status === 'complete').length,
+    roundCount: rounds.length,
+  };
+}
+
+const circleParticipant = (c, session) =>
+  c.organizerUid === session.uid || (c.members || []).some((m) => sameUsername(m, session.username));
+
+route('POST', '/api/circles', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const title = String(body.title || '').trim();
+  const members = [...new Set((Array.isArray(body.members) ? body.members : []).map((m) => String(m).trim()).filter(Boolean))];
+  const contribution = Number(body.contributionPi);
+  const rawRounds = Number(body.rounds ?? members.length);
+  const roundsCount = Number.isFinite(rawRounds) ? Math.min(36, Math.max(1, Math.round(rawRounds))) : members.length;
+  const rawInterval = Number(body.intervalDays ?? 30);
+  const intervalDays = [7, 30].includes(rawInterval) ? rawInterval : 30;
+  if (!title) return json(res, 400, { error: 'a circle title is required' });
+  if (members.length < 2 || members.length > 20) return json(res, 400, { error: 'members must list 2 to 20 Pi usernames' });
+  if (!Number.isFinite(contribution) || contribution <= 0 || contribution > 10000) {
+    return json(res, 400, { error: 'a positive contributionPi (<= 10000) is required' });
+  }
+  const circle = {
+    id: newId('circle'),
+    organizerUid: ctx.session.uid,
+    organizerUsername: ctx.session.username,
+    title: title.slice(0, 120),
+    contributionPi: Math.round(contribution * 100) / 100,
+    intervalDays,
+    members,
+    rounds: Array.from({ length: roundsCount }, (_, i) => ({
+      seq: i + 1,
+      recipientUsername: members[i % members.length],
+      dueDate: new Date(Date.now() + (i + 1) * intervalDays * 86400000).toISOString(),
+      status: 'scheduled',
+      contributions: [],
+      completedAt: null,
+    })),
+    status: 'active',
+    createdAt: new Date().toISOString(),
+  };
+  db().circles.unshift(circle);
+  save();
+  event('circle.created', { circleId: circle.id, members: members.length, rounds: roundsCount, actor: ctx.session.username });
+  json(res, 201, { circle: circleView(circle) });
+});
+
+route('GET', '/api/circles/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  json(res, 200, { circles: (db().circles || []).filter((c) => circleParticipant(c, ctx.session)).map(circleView) });
+});
+
+route('POST', '/api/circles/:id/rounds/:seq/open', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const circle = (db().circles || []).find((c) => c.id === ctx.params.id);
+  if (!circle) return json(res, 404, { error: 'circle not found' });
+  if (circle.organizerUid !== ctx.session.uid) return json(res, 403, { error: 'only the organizer opens rounds' });
+  const round = (circle.rounds || []).find((r) => r.seq === Number(ctx.params.seq));
+  if (!round) return json(res, 404, { error: 'round not found' });
+  if (round.status !== 'scheduled') return json(res, 409, { error: `round is ${round.status}, not scheduled` });
+  const tenant = defaultTenant();
+  round.contributions = circle.members.map((username) => {
+    const invoice = {
+      id: newId('inv'),
+      label: `${circle.title.slice(0, 70)} — round ${round.seq}`,
+      memo: `Circle contribution round ${round.seq} for ${username}`.slice(0, 120),
+      amountPi: circle.contributionPi,
+      kind: 'circle-contribution',
+      active: true,
+      tenantId: tenant.id,
+      createdBy: ctx.session.uid,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(invoice);
+    return { username, invoiceId: invoice.id, amountPi: circle.contributionPi, status: 'pending', paidAt: null, receiptId: null };
+  });
+  round.status = 'open';
+  save();
+  event('circle.round_opened', { circleId: circle.id, seq: round.seq, actor: ctx.session.username });
+  json(res, 200, { circle: circleView(circle) });
+});
+
+route('GET', '/api/circles/:id', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const circle = (db().circles || []).find((c) => c.id === ctx.params.id);
+  if (!circle) return json(res, 404, { error: 'circle not found' });
+  if (!circleParticipant(circle, ctx.session)) return json(res, 403, { error: 'this circle belongs to other Pioneers' });
+  json(res, 200, { circle: circleView(circle) });
 });
 
 route('DELETE', '/api/invoices/:id', async (req, res, ctx) => {

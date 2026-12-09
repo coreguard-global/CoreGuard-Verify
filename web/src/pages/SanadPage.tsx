@@ -29,6 +29,11 @@ interface Sanad {
   installments?: SanadInstallment[];
   paidCount?: number;
   installmentCount?: number;
+  lateFeePercent?: number;
+  lateFeeAfterDays?: number;
+  lateFeePi?: number;
+  effectiveTotalPi?: number;
+  ackHash?: string;
 }
 
 interface OwnProfile {
@@ -62,6 +67,9 @@ export default function SanadPage() {
   const [note, setNote] = useState('');
   const [installmentCount, setInstallmentCount] = useState(1);
   const [intervalDays, setIntervalDays] = useState(30);
+  const [lateFeePercent, setLateFeePercent] = useState(0);
+  const [lateFeeAfterDays, setLateFeeAfterDays] = useState(30);
+  const [ackText, setAckText] = useState<string | null>(null);
   const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
   const [creating, setCreating] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -149,6 +157,8 @@ export default function SanadPage() {
           note: note.trim(),
           installments: installmentCount,
           intervalDays,
+          lateFeePercent,
+          lateFeeAfterDays,
         },
       });
       toast('Sanad created — share it and wait for their acceptance', 'ok');
@@ -212,6 +222,23 @@ export default function SanadPage() {
             </div>
           </div>
 
+          {ackText && (
+            <section className="card" style={{ marginBottom: 22 }}>
+              <div className="card-hd">
+                <h3>Digital acknowledgment — إقرار رقمي</h3>
+                <button className="btn btn-ghost btn-sm" onClick={() => setAckText(null)}>
+                  Close
+                </button>
+              </div>
+              <pre className="code" style={{ whiteSpace: 'pre-wrap' }}>
+                {ackText}
+              </pre>
+              <button className="btn btn-ghost btn-sm mt-14" onClick={() => void navigator.clipboard?.writeText(ackText)}>
+                Copy acknowledgment
+              </button>
+            </section>
+          )}
+
           <div className="split">
             <div className="stack">
               <section className="card">
@@ -266,13 +293,44 @@ export default function SanadPage() {
                 </div>
                 <div className="grid grid-2 mt-14">
                   <div className="field">
+                    <label htmlFor="sanad-late-percent">Late charge agreed between you (%)</label>
+                    <input
+                      id="sanad-late-percent"
+                      type="number"
+                      min="0"
+                      max="30"
+                      step="0.5"
+                      value={lateFeePercent}
+                      onChange={(e) => setLateFeePercent(Number(e.target.value))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-late-window">Late charge starts after</label>
+                    <select id="sanad-late-window" value={lateFeeAfterDays} onChange={(e) => setLateFeeAfterDays(Number(e.target.value))}>
+                      <option value={7}>7 days</option>
+                      <option value={30}>1 month (no late fee inside the month)</option>
+                      <option value={60}>2 months</option>
+                      <option value={90}>3 months</option>
+                      <option value={180}>6 months</option>
+                      <option value={365}>1 year</option>
+                      <option value={730}>2 years</option>
+                      <option value={1095}>3 years</option>
+                    </select>
+                  </div>
+                </div>
+                <p className="tiny dim mt-8">
+                  The late charge is a documented term both Pi identities accept — CoreGuard never lends, holds, or
+                  collects it. Inside the window there is no late fee at all.
+                </p>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
                     <label htmlFor="sanad-installments">Repay in installments</label>
                     <select
                       id="sanad-installments"
                       value={installmentCount}
                       onChange={(e) => setInstallmentCount(Number(e.target.value))}
                     >
-                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                      {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
                         <option key={n} value={n}>
                           {n === 1 ? 'One payment' : `${n} installments`}
                         </option>
@@ -287,6 +345,7 @@ export default function SanadPage() {
                       disabled={installmentCount === 1}
                       onChange={(e) => setIntervalDays(Number(e.target.value))}
                     >
+                      <option value={1}>Daily</option>
                       <option value={7}>Weekly</option>
                       <option value={14}>Every two weeks</option>
                       <option value={30}>Monthly</option>
@@ -338,6 +397,24 @@ export default function SanadPage() {
                               {s.note ? ` · ${s.note}` : ''}
                               {status === 'repaid' ? (s.onTime ? ' · repaid on time' : ' · repaid late') : ''}
                             </p>
+                            {(s.lateFeePi ?? 0) > 0 && (
+                              <p className="tiny mt-8" style={{ color: 'var(--block)' }}>
+                                Documented late charge now {fmtPi(s.lateFeePi)} ({s.lateFeePercent}% of unpaid) — agreed term, recorded on the acknowledgment.
+                              </p>
+                            )}
+                            <div className="flex flex-wrap mt-8" style={{ gap: 8 }}>
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                onClick={() =>
+                                  void api<{ text: string }>(`/api/sanads/${s.id}/acknowledgment`)
+                                    .then((r) => setAckText(r.text))
+                                    .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not load the acknowledgment', 'error'))
+                                }
+                              >
+                                Digital acknowledgment
+                              </button>
+                              {s.ackHash && <span className="tiny dim mono">ack {s.ackHash.slice(0, 12)}…</span>}
+                            </div>
                             {(s.installments?.length || 0) > 1 && (
                               <p className="tiny dim mt-8">
                                 Installment {s.paidCount ?? 0} of {s.installmentCount ?? 1} paid

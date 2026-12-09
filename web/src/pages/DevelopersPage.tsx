@@ -334,11 +334,18 @@ app.post('/api/payments/complete', async (req, res) => {
                 </div>
               </div>
 
-              <div className="card">
+              <div className="card" id="partner">
                 <div className="card-hd">
                   <h3>Partner with Sanad</h3>
                   <span className="pill pill-orange">pilot</span>
                 </div>
+                <p className="small" style={{ color: 'var(--orange-hi)', fontWeight: 600 }}>
+                  القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر
+                </p>
+                <p className="tiny dim mt-8">
+                  Real value is sustainable daily use, not price. Pioneers pay, borrow on sanads, save in circles
+                  and donate — all in Pi, all receipt-proven. Your customers, our record.
+                </p>
                 <p className="small muted">
                   Merchants inside and outside Pi, licensed finance partners, charities and creators: document
                   installment sales with Sanad receipts while the financing itself stays with licensed partners.

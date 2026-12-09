@@ -20,6 +20,7 @@ interface Profile {
     repaidOnTime: number;
     overdueNow: number;
   };
+  commitments?: { asBorrowerOpenPi: number; asLenderOpenPi: number };
 }
 
 const LEVEL_LABEL: Record<Profile['level'], string> = {
@@ -186,6 +187,26 @@ export default function ProfilePage() {
                   Overdue sanads: {profile.sanads.overdueNow} · Sanads issued: {profile.sanads.issued} · Repaid: {profile.sanads.repaid}
                 </p>
               </section>
+
+              {profile.commitments && (
+                <section className="card">
+                  <h3>Open commitments — documentary, not a wallet</h3>
+                  <p className="small muted mt-8">
+                    CoreGuard holds no balances. These are the open promise totals read from the sanads
+                    themselves: what this Pioneer currently owes on accepted promises, and what is owed to them.
+                  </p>
+                  <div className="grid grid-2 mt-14">
+                    <div className="kpi">
+                      <span className="label">Owes on open sanads</span>
+                      <span className="value">{fmtPi(profile.commitments.asBorrowerOpenPi)}</span>
+                    </div>
+                    <div className="kpi">
+                      <span className="label">Owed to them on sanads</span>
+                      <span className="value">{fmtPi(profile.commitments.asLenderOpenPi)}</span>
+                    </div>
+                  </div>
+                </section>
+              )}
 
               {profile.limits && profile.usage && (
                 <section className="card">
