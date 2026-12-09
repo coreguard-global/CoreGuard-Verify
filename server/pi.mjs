@@ -244,7 +244,15 @@ export function createPiTransport(env = process.env) {
         throw err;
       }
       const me = await call('/me', { token: accessToken, key: '' });
-      return { uid: me.uid, username: me.username, verified: true, mode };
+      // Consented extras (e.g. wallet_address when that scope was granted)
+      // pass through when Pi returns them; identity stays uid+username.
+      return {
+        uid: me.uid,
+        username: me.username,
+        verified: true,
+        mode,
+        ...(me.wallet_address || me.walletAddress ? { walletAddress: me.wallet_address || me.walletAddress } : {}),
+      };
     },
     async approve(paymentId) {
       return call(`/payments/${encodeURIComponent(paymentId)}/approve`, { method: 'POST', body: {} });

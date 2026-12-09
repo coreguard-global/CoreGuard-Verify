@@ -931,6 +931,38 @@ const main = async () => {
     const flowAuth = piTs.indexOf('async function authenticate');
     const flowPay = piTs.indexOf('function createPayment');
     ok('browser flow order is init → authenticate → createPayment', flowInit > -1 && flowAuth > flowInit && flowPay > flowAuth);
+    // Runtime proof: execute the real wrapper against a stubbed window.Pi in
+    // a child process and assert the exact call order a browser produces.
+    {
+      const script = `
+        const calls = [];
+        globalThis.window = {
+          Pi: {
+            init: (cfg) => calls.push('init:' + cfg.sandbox),
+            authenticate: async (scopes, onInc) => { calls.push('authenticate'); onInc({ identifier: 'p1' }); return { accessToken: 't', user: { uid: 'u', username: 'pioneer' } }; },
+            createPayment: (data, cb) => { calls.push('createPayment'); cb.onReadyForServerApproval('p1'); cb.onReadyForServerCompletion('p1', 'tx1'); },
+          },
+          location: { hostname: 'coreguard-verify.vercel.app', search: '', hash: '', ancestorOrigins: { length: 0 } },
+        };
+        Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'PiBrowser/1.0' }, configurable: true });
+        globalThis.document = { referrer: '' };
+        const { default: CGPi } = await import(${JSON.stringify('file://' + join(ROOT, 'web/src/lib/pi.ts'))});
+        CGPi.initForMode('live');
+        await CGPi.authenticate(['username', 'payments'], () => calls.push('onIncomplete'));
+        CGPi.createPayment({ amount: 1, memo: 'm' }, {
+          onReadyForServerApproval: () => calls.push('approval'),
+          onReadyForServerCompletion: () => calls.push('completion'),
+          onCancel: () => {}, onError: () => {},
+        });
+        console.log(calls.join('>'));
+      `;
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 });
+      ok(
+        'runtime call order is init → authenticate → incomplete-handler → createPayment → approval → completion',
+        child.status === 0 && (child.stdout || '').includes('init:false>authenticate>onIncomplete>createPayment>approval>completion'),
+        (child.stderr || child.stdout || '').slice(0, 200),
+      );
+    }
     for (const method of [
       'signInOAuth', 'showAd', 'isAdReady', 'requestAd', 'nativeFeatures', 'openShareDialog',
       'shareFile', 'openUrlInSystemBrowser', 'scanQrCode', 'requestPermission', 'copyText',
