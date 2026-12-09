@@ -172,6 +172,31 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required') },
       },
     },
+    '/api/sanads/{id}/guarantor-accept': {
+      post: {
+        summary: 'Named guarantor accepts with their verified Pi session + typed legal name',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        requestBody: body({ type: 'object', properties: { legalName: { type: 'string' } } }),
+        responses: { 200: json(free), 403: err('Only the named guarantor'), 404: err('Not found'), 409: err('Already recorded') },
+      },
+    },
+    '/api/sanads/{id}/remind': {
+      post: {
+        summary: 'Lender records a repayment reminder on an open sanad',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        responses: { 200: json(free), 403: err('Only the lender'), 404: err('Not found'), 409: err('Not open') },
+      },
+    },
+    '/api/circles/{id}/rounds/{seq}/cover': {
+      post: {
+        summary: 'Organizer covers one missed contribution from the guarantee fund',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Circle id'), param('seq', 'Round number')],
+        responses: { 200: json(free), 403: err('Only the organizer'), 404: err('Not found'), 409: err('Fund insufficient or round not open') },
+      },
+    },
     '/api/sanads/{id}/acknowledgment': {
       get: {
         summary: 'The digital acknowledgment (إقرار): immutable terms fingerprinted, participants only',

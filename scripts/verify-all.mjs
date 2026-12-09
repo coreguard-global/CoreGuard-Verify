@@ -75,7 +75,14 @@ async function req(path, { method = 'GET', body, cookie, base = BASE, headers = 
 }
 
 async function signIn(handle, base = BASE) {
-  const r = await req('/api/session', { method: 'POST', body: { accessToken: `sandbox.${handle}` }, base });
+  // The session rate bucket (30/min/IP) is doing its job during long runs;
+  // wait out the window instead of cascading false failures.
+  let r = await req('/api/session', { method: 'POST', body: { accessToken: `sandbox.${handle}` }, base });
+  // Only the main server: spawned rate-limit servers must surface their 429s.
+  for (let attempt = 0; base === BASE && r.status === 429 && attempt < 5; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 21000));
+    r = await req('/api/session', { method: 'POST', body: { accessToken: `sandbox.${handle}` }, base });
+  }
   const raw = r.headers.get('set-cookie') || '';
   return { user: r.json?.user, cookie: raw.split(';')[0], status: r.status };
 }
@@ -337,12 +344,12 @@ const main = async () => {
 
     const profile = await req(`/api/profile/${encodeURIComponent(bob.user.username)}`);
     ok(
-      'trust profile counts only settled evidence',
+      'trust profile counts only settled evidence (level frozen while overdue)',
       profile.status === 200 &&
         profile.json?.sanads?.repaidOnTime === 1 &&
         profile.json?.sanads?.overdueNow === 1 &&
         profile.json?.settledPayments >= 1 &&
-        ['settled', 'trusted'].includes(profile.json?.level),
+        profile.json?.level === 'new',
       JSON.stringify(profile.json),
     );
     const fresh = await req('/api/profile/never_seen_pioneer_xyz');
@@ -599,6 +606,110 @@ const main = async () => {
     ok(
       'the acknowledgment carries both legal names and the security term',
       ack.json?.text?.includes('Lender Legal') && ack.json?.text?.includes('Borrower Legal') && ack.json?.text?.includes('guarantor: @family_friend'),
+    );
+  }
+
+  section('Receipt-Backed Security: collateral, guarantor, freeze, circle fund');
+  {
+    const lender = await signIn('rbs_lender');
+    const borrower = await signIn('rbs_borrower');
+    const guarantor = await signIn('rbs_guarantor');
+    // The lender first settles one ordinary payment so their trust level
+    // (settled: 10 active / 500 Pi exposure) covers the 120 Pi sanad below.
+    const seedIntent = (
+      await req('/api/intents', { method: 'POST', cookie: lender.cookie, body: { invoiceId: 'inv_badge_30d' } })
+    ).json.intent;
+    const seedPid = 'sbx_rbs_seed_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: lender.cookie, body: { intentId: seedIntent.id, paymentId: seedPid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: lender.cookie, body: { intentId: seedIntent.id, paymentId: seedPid } });
+
+    const big = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: borrower.user.username, amountPi: 120, dueDate: new Date(Date.now() + 30 * 86400000).toISOString(), guarantorUsername: guarantor.user.username },
+    });
+    ok('above 100 Pi a 20% collateral bond is required and invoiced', big.status === 201 && big.json?.sanad?.collateralPi === 24 && !!big.json?.sanad?.collateralInvoiceId);
+    const blocked = await req(`/api/sanads/${big.json.sanad.id}/accept`, { method: 'POST', cookie: borrower.cookie });
+    ok('acceptance is refused until the collateral settles', blocked.status === 409 && blocked.json?.code === 'COLLATERAL_REQUIRED');
+    const cg = (await req('/api/intents', { method: 'POST', cookie: borrower.cookie, body: { invoiceId: big.json.sanad.collateralInvoiceId } })).json;
+    const cpid = 'sbx_collat_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: borrower.cookie, body: { intentId: cg.intent.id, paymentId: cpid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: borrower.cookie, body: { intentId: cg.intent.id, paymentId: cpid } });
+    const gAccepted = await req(`/api/sanads/${big.json.sanad.id}/guarantor-accept`, {
+      method: 'POST',
+      cookie: guarantor.cookie,
+      body: { legalName: 'Guarantor Person' },
+    });
+    ok('the named guarantor co-acknowledges with their Pi session', gAccepted.status === 200 && gAccepted.json?.sanad?.guarantorLegalName === 'Guarantor Person');
+    const accepted = await req(`/api/sanads/${big.json.sanad.id}/accept`, { method: 'POST', cookie: borrower.cookie, body: { legalName: 'Borrower Person' } });
+    ok('acceptance opens once the collateral has settled', accepted.status === 200 && accepted.json?.sanad?.collateralStatus === 'paid');
+    const ack = await req(`/api/sanads/${big.json.sanad.id}/acknowledgment`, { cookie: borrower.cookie });
+    ok(
+      'the acknowledgment carries collateral, guarantor and arbitration terms',
+      ack.json?.text?.includes('Collateral deposit') && ack.json?.text?.includes('Guarantor Person') && ack.json?.text?.includes('Arbitration'),
+    );
+
+    const noGuarantor = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: borrower.user.username, amountPi: 600, dueDate: new Date(Date.now() + 90 * 86400000).toISOString() },
+    });
+    ok('above 500 Pi a guarantor is mandatory at issuance', noGuarantor.status === 400 && noGuarantor.json?.code === 'GUARANTOR_REQUIRED');
+    const studyNoG = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: { borrowerUsername: borrower.user.username, amountPi: 50, purpose: 'study', dueDate: new Date(Date.now() + 90 * 86400000).toISOString() },
+    });
+    ok('study purposes always require a guarantor', studyNoG.status === 400 && studyNoG.json?.code === 'GUARANTOR_REQUIRED');
+
+    const reminded = await req(`/api/sanads/${big.json.sanad.id}/remind`, { method: 'POST', cookie: lender.cookie });
+    ok('the lender can record a repayment reminder', reminded.status === 200 && reminded.json?.reminderCount === 1);
+
+    // Freeze: an accepted overdue sanad drops the borrower back to entry level.
+    const frozen = await signIn('freeze_user');
+    const frozenLender = await signIn('freeze_lender');
+    const overdue = await req('/api/sanads', {
+      method: 'POST',
+      cookie: frozenLender.cookie,
+      body: { borrowerUsername: frozen.user.username, amountPi: 5, dueDate: new Date(Date.now() - 2 * 86400000).toISOString() },
+    });
+    await req(`/api/sanads/${overdue.json.sanad.id}/accept`, { method: 'POST', cookie: frozen.cookie });
+    const frozenProfile = await req(`/api/profile/${encodeURIComponent(frozen.user.username)}`);
+    ok('any currently-overdue promise freezes the trust level to new', frozenProfile.json?.level === 'new' && frozenProfile.json?.sanads?.overdueNow === 1);
+
+    // Circle guarantee fund: deposits settle, organizer covers one miss.
+    const org = await signIn('fund_org');
+    const fa = await signIn('fund_a');
+    const fb = await signIn('fund_b');
+    const circle = (
+      await req('/api/circles', {
+        method: 'POST',
+        cookie: org.cookie,
+        body: { title: 'Fund circle', members: [org.user.username, fa.user.username, fb.user.username], contributionPi: 10, intervalDays: 30 },
+      })
+    ).json.circle;
+    ok('a circle issues one full-share guarantee deposit per member', circle.guaranteeDeposits?.length === 3 && circle.guaranteeDeposits[0].amountPi === 10);
+    for (const [who, dep] of [[org, circle.guaranteeDeposits[0]], [fa, circle.guaranteeDeposits[1]], [fb, circle.guaranteeDeposits[2]]]) {
+      const r = (await req('/api/intents', { method: 'POST', cookie: who.cookie, body: { invoiceId: dep.invoiceId } })).json;
+      const pid = 'sbx_fund_' + Date.now() + dep.username;
+      await req('/api/payments/authorize', { method: 'POST', cookie: who.cookie, body: { intentId: r.intent.id, paymentId: pid } });
+      await req('/api/payments/complete', { method: 'POST', cookie: who.cookie, body: { intentId: r.intent.id, paymentId: pid } });
+    }
+    const opened = await req(`/api/circles/${circle.id}/rounds/1/open`, { method: 'POST', cookie: org.cookie });
+    const round1 = opened.json?.circle?.rounds?.[0];
+    // Everyone except fb pays their round-1 contribution.
+    for (const [who, contrib] of [[org, round1.contributions[0]], [fa, round1.contributions[1]]]) {
+      const r = (await req('/api/intents', { method: 'POST', cookie: who.cookie, body: { invoiceId: contrib.invoiceId } })).json;
+      const pid = 'sbx_round_' + Date.now() + contrib.username;
+      await req('/api/payments/authorize', { method: 'POST', cookie: who.cookie, body: { intentId: r.intent.id, paymentId: pid } });
+      await req('/api/payments/complete', { method: 'POST', cookie: who.cookie, body: { intentId: r.intent.id, paymentId: pid } });
+    }
+    const covered = await req(`/api/circles/${circle.id}/rounds/1/cover`, { method: 'POST', cookie: org.cookie });
+    const coveredRound = covered.json?.circle?.rounds?.[0];
+    ok(
+      'the organizer covers the one missed share from the guarantee fund',
+      covered.status === 200 && coveredRound?.status === 'complete' && coveredRound?.contributions?.[2]?.status === 'covered',
+      `status ${covered.status}`,
     );
   }
 

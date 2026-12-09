@@ -34,6 +34,10 @@ interface Circle {
   status: string;
   completedRounds?: number;
   roundCount?: number;
+  guaranteeFundPi?: number;
+  guaranteeAvailablePi?: number;
+  guaranteeUsedPi?: number;
+  guaranteeDeposits?: Array<{ username: string; invoiceId: string; amountPi: number }>;
 }
 
 export default function CirclePage() {
@@ -241,6 +245,20 @@ export default function CirclePage() {
                           <p className="tiny dim mt-8">
                             {fmtPi(c.contributionPi)} per round · every {c.intervalDays === 7 ? 'week' : 'month'} · {c.members.length} members
                           </p>
+                          <p className="tiny dim mt-8">
+                            Guarantee fund: {fmtPi(c.guaranteeFundPi ?? 0)} settled · {fmtPi(c.guaranteeAvailablePi ?? 0)} available to cover one missed share
+                          </p>
+                          {c.guaranteeDeposits && c.guaranteeDeposits.length > 0 && user && (
+                            <div className="flex flex-wrap mt-8" style={{ gap: 8 }}>
+                              {c.guaranteeDeposits
+                                .filter((g) => g.username.toLowerCase() === me.toLowerCase())
+                                .map((g) => (
+                                  <a key={g.invoiceId} className="btn btn-ghost btn-sm" href={`/app.html?invoice=${encodeURIComponent(g.invoiceId)}`}>
+                                    Pay guarantee deposit {fmtPi(g.amountPi)}
+                                  </a>
+                                ))}
+                            </div>
+                          )}
                           <div className="stack-sm mt-14">
                             {c.rounds.map((r) => (
                               <div key={r.seq} className="card card-tight">
@@ -282,6 +300,21 @@ export default function CirclePage() {
                                 {r.status === 'scheduled' && c.organizerUsername === me && (
                                   <button className="btn btn-ghost btn-sm mt-14" onClick={() => void openRound(c.id, r.seq)}>
                                     Open round {r.seq}
+                                  </button>
+                                )}
+                                {r.status === 'open' && c.organizerUsername === me && (
+                                  <button
+                                    className="btn btn-ghost btn-sm mt-14"
+                                    onClick={() =>
+                                      void api(`/api/circles/${c.id}/rounds/${r.seq}/cover`, { method: 'POST' })
+                                        .then(() => {
+                                          toast('Missed share covered from the guarantee fund', 'ok');
+                                          return load();
+                                        })
+                                        .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Cover failed', 'error'))
+                                }
+                                  >
+                                    Cover a missed share from the fund
                                   </button>
                                 )}
                               </div>

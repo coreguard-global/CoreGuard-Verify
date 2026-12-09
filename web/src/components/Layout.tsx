@@ -157,6 +157,7 @@ export function FooterFull() {
           <div>
             <h4>Build</h4>
             <a href="/developers.html">Integration kit</a>
+            <a href="/partner.html">Partner with Sanad</a>
             <a href="/brand.html">Brand identity</a>
             <a href="/sdk/pi-verify.mjs">SDK source</a>
             <a href="/developers.html#api">API reference</a>
