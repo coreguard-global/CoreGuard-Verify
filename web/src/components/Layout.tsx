@@ -148,6 +148,7 @@ export function FooterFull() {
             <a href="/store.html">Pioneer store</a>
             <a href="/sanad.html">Sanad promises</a>
             <a href="/charity.html">Charity box</a>
+            <a href="/circle.html">Savings circles</a>
             <a href="/profile.html">Trust profile</a>
             <a href="/merchant.html">Merchant hub</a>
             <a href="/attack.html">Attack lab</a>

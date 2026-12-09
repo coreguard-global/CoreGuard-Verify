@@ -153,6 +153,55 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required') },
       },
     },
+    '/api/sanads/{id}/acknowledgment': {
+      get: {
+        summary: 'The digital acknowledgment (إقرار): immutable terms fingerprinted, participants only',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Sanad id')],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not a participant'), 404: err('Not found') },
+      },
+    },
+    '/api/circles': {
+      post: {
+        summary: 'Create a documented savings circle (جمعية)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({
+          type: 'object',
+          required: ['title', 'members', 'contributionPi'],
+          properties: {
+            title: { type: 'string' },
+            members: { type: 'array', items: { type: 'string' } },
+            contributionPi: { type: 'number' },
+            rounds: { type: 'integer' },
+            intervalDays: { type: 'integer', enum: [7, 30] },
+          },
+        }),
+        responses: { 201: json(free), 400: err('Validation failed'), 401: err('Session required') },
+      },
+    },
+    '/api/circles/mine': {
+      get: {
+        summary: 'Your savings circles as organizer or member',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/circles/{id}': {
+      get: {
+        summary: 'One circle with round progress (participants only)',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Circle id')],
+        responses: { 200: json(free), 403: err('Not a participant'), 404: err('Not found') },
+      },
+    },
+    '/api/circles/{id}/rounds/{seq}/open': {
+      post: {
+        summary: 'Organizer opens a round: one contribution invoice per member',
+        security: [{ cookieAuth: [] }],
+        parameters: [param('id', 'Circle id'), param('seq', 'Round number')],
+        responses: { 200: json(free), 403: err('Only the organizer'), 404: err('Not found'), 409: err('Round is not scheduled') },
+      },
+    },
     '/api/sanads/{id}': {
       get: {
         summary: 'One sanad (participants only)',

@@ -486,6 +486,85 @@ const main = async () => {
     ok('invalid partner applications are refused', badApply.status === 400);
   }
 
+  section('Acknowledgments, late terms, savings circles');
+  {
+    const lender = await signIn('ack_lender');
+    const borrower = await signIn('ack_borrower');
+    const outsider = await signIn('ack_outsider');
+    const created = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: {
+        borrowerUsername: borrower.user.username,
+        amountPi: 20,
+        dueDate: new Date(Date.now() - 86400000).toISOString(),
+        lateFeePercent: 10,
+        lateFeeAfterDays: 7,
+        installments: 2,
+        intervalDays: 1,
+        note: 'daily plan',
+      },
+    });
+    const sanad = created.json?.sanad;
+    ok('daily schedules and late terms are recorded on the sanad', created.status === 201 && sanad?.installments?.length === 2 && sanad?.lateFeePercent === 10 && !!sanad?.ackHash?.startsWith(''), JSON.stringify(sanad?.ackHash));
+    const ackBefore = await req(`/api/sanads/${sanad.id}/acknowledgment`, { cookie: outsider.cookie });
+    ok('the acknowledgment is participants-only', ackBefore.status === 403);
+    await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: borrower.cookie });
+    const ack = await req(`/api/sanads/${sanad.id}/acknowledgment`, { cookie: borrower.cookie });
+    ok(
+      'the digital acknowledgment fingerprints the agreed terms',
+      ack.status === 200 && ack.json?.text?.includes(sanad.ackHash) && ack.json?.text?.includes('SANAD ACKNOWLEDGMENT') && ack.json?.hash === sanad.ackHash,
+    );
+    const mine = await req('/api/sanads/mine', { cookie: borrower.cookie });
+    const view = (mine.json?.sanads || []).find((s) => s.id === sanad.id);
+    ok('an overdue sanad inside its grace window shows no late charge yet', view?.computedStatus === 'overdue' && view?.lateFeePi === 0);
+    const lateCreated = await req('/api/sanads', {
+      method: 'POST',
+      cookie: lender.cookie,
+      body: {
+        borrowerUsername: borrower.user.username,
+        amountPi: 10,
+        dueDate: new Date(Date.now() - 40 * 86400000).toISOString(),
+        lateFeePercent: 10,
+        lateFeeAfterDays: 30,
+      },
+    });
+    await req(`/api/sanads/${lateCreated.json.sanad.id}/accept`, { method: 'POST', cookie: borrower.cookie });
+    const mine2 = await req('/api/sanads/mine', { cookie: borrower.cookie });
+    const lateView = (mine2.json?.sanads || []).find((s) => s.id === lateCreated.json.sanad.id);
+    ok('past the agreed window the documented late charge appears (10% of unpaid)', lateView?.lateFeePi === 1 && lateView?.effectiveTotalPi === 11, JSON.stringify(lateView));
+
+    // Savings circle: 3 members, open round 1, everyone pays, round completes
+    // for the first member; profile commitments reflect open sanad exposure.
+    const org = await signIn('circle_org');
+    const m2 = await signIn('circle_m2');
+    const m3 = await signIn('circle_m3');
+    const circleCreated = await req('/api/circles', {
+      method: 'POST',
+      cookie: org.cookie,
+      body: { title: 'Family circle', members: [org.user.username, m2.user.username, m3.user.username], contributionPi: 5, intervalDays: 30 },
+    });
+    const circle = circleCreated.json?.circle;
+    ok('an organizer can form a documented circle', circleCreated.status === 201 && circle?.rounds?.length === 3, `status ${circleCreated.status}`);
+    const opened = await req(`/api/circles/${circle.id}/rounds/1/open`, { method: 'POST', cookie: org.cookie });
+    const round1 = opened.json?.circle?.rounds?.[0];
+    ok('opening a round issues one contribution invoice per member', opened.status === 200 && round1?.contributions?.length === 3);
+    for (const [who, contrib] of [[org, round1.contributions[0]], [m2, round1.contributions[1]], [m3, round1.contributions[2]]]) {
+      const r = (await req('/api/intents', { method: 'POST', cookie: who.cookie, body: { invoiceId: contrib.invoiceId } })).json;
+      const pid = 'sbx_circle_' + Date.now() + contrib.username;
+      await req('/api/payments/authorize', { method: 'POST', cookie: who.cookie, body: { intentId: r.intent.id, paymentId: pid } });
+      const done = await req('/api/payments/complete', { method: 'POST', cookie: who.cookie, body: { intentId: r.intent.id, paymentId: pid } });
+      if (done.json?.verdict !== 'ALLOW') throw new Error(`circle contribution failed for ${contrib.username}`);
+    }
+    const afterRound = await req(`/api/circles/${circle.id}`, { cookie: m2.cookie });
+    const doneRound = afterRound.json?.circle?.rounds?.[0];
+    ok('the round completes only when every member settled, for its recipient', doneRound?.status === 'complete' && doneRound?.recipientUsername === org.user.username);
+    const outsiderView = await req(`/api/circles/${circle.id}`, { cookie: outsider.cookie });
+    ok('circle details are participants-only', outsiderView.status === 403);
+    const orgProfile = await req(`/api/profile/${encodeURIComponent(org.user.username)}`);
+    ok('profile exposes documentary commitments (not a wallet)', typeof orgProfile.json?.commitments?.asLenderOpenPi === 'number');
+  }
+
   section('Merchant identity');
   // The store has one owner. The sandbox demo can hand an unowned store to its
   // first signed-in visitor; a real deployment cannot, which the next section

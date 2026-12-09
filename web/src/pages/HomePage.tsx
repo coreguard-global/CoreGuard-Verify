@@ -310,6 +310,27 @@ export default function HomePage() {
         </section>
 
         <section className="section">
+          <div className="wrap">
+            <div className="section-hd">
+              <h2>القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر</h2>
+              <p>
+                For merchants, malls, apps and companies — inside Pi&rsquo;s ecosystem or beyond it: your
+                customers become Pioneers who pay, borrow on sanads, save in circles and donate, all denominated
+                in Pi and all proven by receipts. Partners keep the sale; CoreGuard keeps the record.
+              </p>
+            </div>
+            <div className="hero-actions">
+              <a className="btn btn-primary btn-lg" href="/developers.html#partner">
+                Partner with Sanad
+              </a>
+              <a className="btn btn-ghost btn-lg" href="/charity.html">
+                Open the charity box
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
           <div className="wrap wrap-narrow">
             <div className="statement" data-i18n-html="home.statement">
               <strong>What this is not.</strong> Not a mainnet product. Not revenue, not customers, not a
