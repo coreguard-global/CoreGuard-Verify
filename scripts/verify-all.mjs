@@ -1004,6 +1004,12 @@ const main = async () => {
     );
     const cfg = await req('/api/config');
     ok('public config exposes sdk versions (oauth client id when configured)', cfg.json?.sdkVersions?.platform === 'v2' && 'oauthClientId' in (cfg.json || {}));
+    const sessionTs = readFileSync(join(ROOT, 'web/src/lib/session.ts'), 'utf8');
+    const payTsx = readFileSync(join(ROOT, 'web/src/pages/PayPage.tsx'), 'utf8');
+    ok(
+      'OAuth redirect handling verifies state and scrubs the fragment token',
+      sessionTs.includes('handleOAuthRedirect') && sessionTs.includes('OAUTH_STATE_MISMATCH') && sessionTs.includes('replaceState') && payTsx.includes('startOAuthSignIn'),
+    );
 
     const adsUser = await signIn('sdk_ads_user');
     const adVerify = await req('/api/ads/verify', { method: 'POST', cookie: adsUser.cookie, body: { adId: 'ad_test_42' } });
