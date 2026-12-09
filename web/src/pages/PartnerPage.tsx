@@ -13,9 +13,31 @@ const PLAN_ROWS = [
   { name: 'Group savings', length: '6 / 12 / 24 / 36 months', cost: 'Fixed contribution, payout order fixed in the record' },
 ];
 
+interface Eligibility {
+  eligible: boolean;
+  reasons: string[];
+  indicativeLimitPi: number;
+  level: string;
+  collateralPi: number;
+  guarantorRequired: boolean;
+  disclosures: string[];
+}
+
+interface PilotMetrics {
+  pilotMode: boolean;
+  sanads: { accepted: number; repaid: number; repaidOnTime: number; overdueNow: number; overdueRate: number };
+  plans: { active: number; complete: number };
+  facilities: { active: number; complete: number };
+  reserve: { percent: number; settledFeesPi: number; reservePi: number };
+}
+
 export default function PartnerPage() {
   const [calcAmount, setCalcAmount] = useState('100');
   const [presetId, setPresetId] = useState('medium-6m');
+  const [eligPurpose, setEligPurpose] = useState('purchase');
+  const [eligAmount, setEligAmount] = useState('200');
+  const [eligibility, setEligibility] = useState<Eligibility | null>(null);
+  const [metrics, setMetrics] = useState<PilotMetrics | null>(null);
   const [company, setCompany] = useState('');
   const [type, setType] = useState('merchant');
   const [email, setEmail] = useState('');
@@ -29,6 +51,23 @@ export default function PartnerPage() {
     const count = Math.max(1, Math.min(36, Math.round(preset.days / preset.intervalDays) || 1));
     return buildSchedule(total, count, preset.intervalDays, new Date().toISOString());
   }, [calcAmount, preset]);
+
+  const checkEligibility = async () => {
+    const amountPi = Number(eligAmount);
+    if (!Number.isFinite(amountPi) || amountPi <= 0) return toast('Write an amount in Pi', 'error');
+    try {
+      const res = await api<Eligibility>('/api/finance/eligibility', { method: 'POST', body: { purpose: eligPurpose, amountPi } });
+      setEligibility(res);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Sign in with Pi to check eligibility', 'error');
+    }
+  };
+
+  React.useEffect(() => {
+    api<PilotMetrics>('/api/pilot/metrics')
+      .then(setMetrics)
+      .catch(() => setMetrics(null));
+  }, []);
 
   const apply = async () => {
     if (!company.trim()) return toast('Write your company or team name', 'error');
@@ -206,6 +245,78 @@ export default function PartnerPage() {
                   </div>
                 )}
               </div>
+              <div className="card">
+                <div className="card-hd">
+                  <h3>Eligibility preview</h3>
+                  <span className="tiny dim mono">indicative · not an approval</span>
+                </div>
+                <p className="small muted">
+                  Computed from your settled-receipt history alone. No funds are disbursed by CoreGuard — real
+                  financing runs through licensed partners only.
+                </p>
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
+                    <label htmlFor="elig-purpose">Purpose</label>
+                    <select id="elig-purpose" value={eligPurpose} onChange={(e) => setEligPurpose(e.target.value)}>
+                      <option value="purchase">Purchase</option>
+                      <option value="study">Study fees</option>
+                      <option value="vehicle">Vehicle</option>
+                      <option value="loan">Personal loan</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="elig-amount">Amount (Pi)</label>
+                    <input id="elig-amount" type="number" min="0.01" step="0.01" value={eligAmount} onChange={(e) => setEligAmount(e.target.value)} />
+                  </div>
+                </div>
+                <button className="btn btn-primary mt-14" onClick={() => void checkEligibility()}>
+                  Check indicative limit
+                </button>
+                {eligibility && (
+                  <div className="mt-14">
+                    <span className={`pill ${eligibility.eligible ? 'pill-allow' : 'pill-block'}`}>
+                      {eligibility.eligible ? 'Within indicative limit' : 'Not eligible yet'}
+                    </span>
+                    <p className="small muted mt-8">
+                      Level {eligibility.level} · indicative limit {fmtPi(eligibility.indicativeLimitPi)} · collateral{' '}
+                      {fmtPi(eligibility.collateralPi)}
+                      {eligibility.guarantorRequired ? ' · guarantor required' : ''}
+                    </p>
+                    {eligibility.reasons.map((r) => (
+                      <p className="tiny mt-8" key={r} style={{ color: 'var(--block)' }}>
+                        {r}
+                      </p>
+                    ))}
+                    {eligibility.disclosures.map((d) => (
+                      <p className="tiny dim mt-8" key={d}>
+                        {d}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {metrics && (
+                <div className="card">
+                  <div className="card-hd">
+                    <h3>Pilot metrics</h3>
+                    <span className="tiny dim mono">owner view · pilot {metrics.pilotMode ? 'on' : 'off'}</span>
+                  </div>
+                  <p className="small muted">
+                    Sanads accepted {metrics.sanads.accepted} · repaid on time {metrics.sanads.repaidOnTime} ·
+                    overdue now {metrics.sanads.overdueNow} (rate {(metrics.sanads.overdueRate * 100).toFixed(1)}%)
+                  </p>
+                  <p className="small muted mt-8">
+                    Plans active {metrics.plans.active} · complete {metrics.plans.complete} · Facilities active{' '}
+                    {metrics.facilities.active} · complete {metrics.facilities.complete}
+                  </p>
+                  <p className="tiny dim mt-8">
+                    Reserve allocation {metrics.reserve.percent}% of settled fees = {fmtPi(metrics.reserve.reservePi)}{' '}
+                    (informational; real reserves are partner-held).
+                  </p>
+                </div>
+              )}
+
               <div className="card">
                 <div className="card-hd">
                   <h3>Receipt-Backed Security</h3>
