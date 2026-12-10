@@ -41,7 +41,7 @@ buyer capped 125 Pi, seller floored $80 via reserve; $10 → buyer
 
 ## Verification
 
-- `npm run verify` — **591/591** checks (+11 BNPL collar checks:
+- `npm run verify` — **592/592** checks (+11 BNPL collar checks:
   schedule/fee split, same-price, crash, moon, inside-band, thin-reserve
   residual, circuit breaker, refusals, HTTP gates).
 - `npm run verify:assurance` — **97/97**.
