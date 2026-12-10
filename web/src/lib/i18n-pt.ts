@@ -1,6 +1,7 @@
 // @ts-nocheck — Portuguese dictionary pack. English remains the source text;
 // missing keys fall back to English by design (see i18n.ts).
 export const PT: Record<string, string> = {
+  'Value comes from daily use': 'O valor vem do uso diário',
   Home: 'Início',
   'Pay & Verify': 'Pagar e verificar',
   Store: 'Loja',

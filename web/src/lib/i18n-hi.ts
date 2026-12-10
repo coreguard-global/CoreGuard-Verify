@@ -1,6 +1,7 @@
 // @ts-nocheck — Hindi dictionary pack. English remains the source text;
 // missing keys fall back to English by design (see i18n.ts).
 export const HI: Record<string, string> = {
+  'Value comes from daily use': 'मूल्य दैनिक उपयोग से आता है',
   Home: 'होम',
   'Pay & Verify': 'भुगतान और सत्यापन',
   Store: 'स्टोर',

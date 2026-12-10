@@ -3311,6 +3311,15 @@ const main = async () => {
         layoutSource.includes("'हिन्दी'"),
       'see web/src/components/Layout.tsx LangSwitch'
     );
+    const layoutFull = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    const phraseEverywhere = ['i18n-ar.ts', 'i18n-fr.ts', 'i18n-es.ts', 'i18n-pt.ts', 'i18n-id.ts', 'i18n-hi.ts'].every((f) =>
+      readFileSync(join(ROOT, 'web/src/lib', f), 'utf8').includes('Value comes from daily use')
+    );
+    ok(
+      'page transitions show the branded splash with the daily-use phrase in every language',
+      layoutFull.includes('splash-phrase') && layoutFull.includes('Value comes from daily use') && phraseEverywhere,
+      'see Splash in web/src/components/Layout.tsx'
+    );
   }
 
   section('Lexical canonical mode and sublinear receipt audit (O(n) addendum)');

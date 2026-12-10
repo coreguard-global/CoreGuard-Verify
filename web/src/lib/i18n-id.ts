@@ -1,6 +1,7 @@
 // @ts-nocheck — Indonesian dictionary pack. English remains the source text;
 // missing keys fall back to English by design (see i18n.ts).
 export const ID: Record<string, string> = {
+  'Value comes from daily use': 'Nilai datang dari penggunaan sehari-hari',
   Home: 'Beranda',
   'Pay & Verify': 'Bayar & Verifikasi',
   Store: 'Toko',
