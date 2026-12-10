@@ -12,7 +12,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
 import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -3231,6 +3231,43 @@ const main = async () => {
     ];
     const missingScenarios = scenarios.filter((name) => !acceptance.toLowerCase().includes(name.toLowerCase()));
     ok('the acceptance map lists all twelve adversarial scenarios', missingScenarios.length === 0, `missing: ${missingScenarios.join(', ')}`);
+  }
+
+  section('Community critique response (claims 1-6, W1-W4, improvements 1-5)');
+  {
+    const critique = readFileSync(join(ROOT, 'docs/CRITIQUE-RESPONSE.md'), 'utf8');
+    const needed = ['W1', 'W2', 'W3', 'W4', 'cg-canonical', 'per-issuer', 'cg-profile/2-full', 'O(log n)', 'ExecutionGuard', 'slippage', 'No PDF'];
+    const missingCritique = needed.filter((name) => !critique.includes(name));
+    ok(
+      'the critique response answers every claim, weakness and improvement',
+      missingCritique.length === 0,
+      `missing: ${missingCritique.join(', ')}`
+    );
+
+    // Claim 2's evidence is a fact about the tree: no PDF exists anywhere.
+    const pdfs = [];
+    const stack = [ROOT];
+    while (stack.length) {
+      const dir = stack.pop();
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'dist' || entry.name === '.data') continue;
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) stack.push(full);
+        else if (entry.name.toLowerCase().endsWith('.pdf')) pdfs.push(full.slice(ROOT.length));
+      }
+    }
+    ok('there is no PDF anywhere in the repository', pdfs.length === 0, pdfs.join(', '));
+
+    const storageText = readFileSync(join(ROOT, 'server/storage.mjs'), 'utf8');
+    const migrationPath = join(ROOT, 'supabase/migrations/20261210000100_coreguard_append_only.sql');
+    const migrationText = existsSync(migrationPath) ? readFileSync(migrationPath, 'utf8') : '';
+    ok(
+      'append-only triggers exist for SQLite, Postgres and the Supabase migration',
+      storageText.includes('receipts are append-only: UPDATE refused') &&
+        storageText.includes('receipts are append-only: % refused') &&
+        migrationText.includes('receipts are append-only'),
+      'see server/storage.mjs and supabase/migrations/20261210000100_coreguard_append_only.sql'
+    );
   }
 
   section('Release assets (signed checksums + SBOM)');
