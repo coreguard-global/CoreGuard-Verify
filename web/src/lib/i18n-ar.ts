@@ -697,6 +697,25 @@ export const AR: Record<string, string> = {
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
   'Explore': 'اكتشف',
+  'Try the live widget below: choose an amount, watch the collar plan compute at the live Pi price, then continue inside CoreGuard to confirm.':
+    'جرّب الودجت الحي بالأسفل: اختر مبلغًا وشاهد خطة الطوق تُحسب بسعر Pi اللحظي، ثم تابع داخل CoreGuard للتأكيد.',
+  'How the collar protects everyone': 'كيف يحمي الطوق الجميع',
+  'Example — a $100 tranche at $1.00: pay 100 Pi, seller receives $100.': 'مثال — شريحة $100 عند $1.00: تدفع 100 Pi، والبائع يستلم $100.',
+  'If Pi falls to $0.05: you pay at most 125 Pi (capped), the seller is floored at $80 by the reserve.':
+    'لو نزل Pi إلى $0.05: تدفع 125 Pi كحد أقصى (مسقف)، والبائع محمي عند $80 من الاحتياطي.',
+  'If Pi rises to $10: you pay 83.33 Pi, the seller receives exactly $100, and the surplus funds the reserve.':
+    'لو صعد Pi إلى $10: تدفع 83.33 Pi، والبائع يستلم $100 بالضبط، والفائض يموّل الاحتياطي.',
+  'Amount (USD)': 'المبلغ (دولار)',
+  'Payments': 'الدفعات',
+  'Try it in the app': 'جرّبه في التطبيق',
+  '1 · Pick a plan at checkout': '١ · اختر خطة عند الدفع',
+  'The widget shows your tranches and the most Pi you can ever owe for each one.': 'الودجت بيعرض دفعاتك وأقصى Pi ممكن تدفعه لكل واحدة.',
+  '2 · Confirm inside CoreGuard': '٢ · أكّد داخل CoreGuard',
+  'Sign in with Pi (official SDK, native consent) and the binding plan is issued server-side.':
+    'سجّل الدخول بـPi (SDK الرسمي، موافقة أصلية) وتصدر الخطة الملزمة من السيرفر.',
+  '3 · Pay in Pi, month by month': '٣ · ادفع بالـPi شهرًا بشهر',
+  'Each installment settles in Pi by the collar formula; your schedule groups every plan in one place.':
+    'كل قسط بيُسوّى بالـPi بصيغة الطوق؛ وجدولك بيجمّع كل خططك في مكان واحد.',
   'Accepts Pi · BNPL via CoreGuard': 'يقبل الـPi · تقسيط عبر CoreGuard',
   'App administration': 'إدارة التطبيق',
   'Owner dashboard — visible only to eslamheshamX.': 'لوحة المالك — تظهر فقط لـ eslamheshamX.',

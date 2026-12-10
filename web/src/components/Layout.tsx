@@ -48,7 +48,7 @@ const NAV_LINKS: Array<{ href: string; label: string }> = [
   { href: '/app.html', label: 'Pay & Verify' },
   { href: '/sanad.html', label: 'Sanad' },
   { href: '/store.html', label: 'Store' },
-  { href: '/sanad.html', label: 'Buy Now, Pay Later' },
+  { href: '/bnpl.html', label: 'Buy Now, Pay Later' },
   { href: '/charity.html', label: 'Charity' },
   { href: '/circle.html', label: 'Circles' },
   { href: '/profile.html', label: 'Trust profile' },

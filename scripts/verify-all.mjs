@@ -3872,6 +3872,16 @@ const main = async () => {
     );
   }
 
+  section('BNPL live demo page');
+  {
+    const bnplSource = readFileSync(join(ROOT, 'web/src/pages/BnplPage.tsx'), 'utf8');
+    ok(
+      'the BNPL demo page mounts the branded widget with the live price path',
+      bnplSource.includes('cg-bnpl-widget.js') && bnplSource.includes('mountBnpl') && bnplSource.includes('Buy Now, Pay Later — in Pi only'),
+      'see web/src/pages/BnplPage.tsx'
+    );
+  }
+
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
   const relSeed = join(relOut, 'issuer.seed');
