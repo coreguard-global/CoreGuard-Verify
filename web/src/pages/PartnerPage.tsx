@@ -114,7 +114,7 @@ export default function PartnerPage() {
               For merchants, malls, apps &amp; companies · <ModeChip prefix />
             </span>
             <h1 style={{ fontSize: 'clamp(28px,4.5vw,44px)', marginTop: 16 }}>
-              القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر
+              Real value is sustainable daily use, not price
             </h1>
             <p style={{ fontSize: 17, color: 'var(--muted)', marginTop: 10 }}>
               Real value in sustainable daily use — not in the price.

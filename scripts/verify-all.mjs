@@ -3296,7 +3296,7 @@ const main = async () => {
     const arDict = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
     ok(
       'the homepage presents the named Pi suite in English and Arabic',
-      ['SANAD', 'SAKK', 'SOUQ', 'HADIA', 'SALAF', 'QARD', 'ZAYN', 'TARIQ', 'NAMAA', 'MIZAN', 'DAWRA'].every((n) => homeSource.includes(`>${n}<`)) &&
+      ['SANAD', 'SAKK', 'SOUQ', 'HADIA', 'SALAF', 'QARD', 'ZAYN', 'TARIQ', 'NAMAA', 'MIZAN', 'DAWRA'].every((n) => homeSource.includes(`'${n}'`)) &&
         arDict.includes('أبجدية واحدة لكل لحظة مالية') &&
         arDict.includes('جمعيات كل دور فيها مكتمل الضمان'),
       'see docs/BRAND-ECOSYSTEM.md'

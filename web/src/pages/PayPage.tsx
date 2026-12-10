@@ -297,7 +297,7 @@ export default function PayPage() {
                 intentRef.current = null;
                 paymentIdRef.current = null;
                 toast(
-                  'انتهت نافذة موافقة Pi قبل اكتمال التوقيع. اضغط Pay again لإنشاء دفعة جديدة — لن يُخصم شيء مرتين.',
+                  'Pi approval window expired before signing completed. Tap Pay again to create a new payment — nothing will be charged twice.',
                   'error',
                 );
               } else {

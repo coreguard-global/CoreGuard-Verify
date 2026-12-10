@@ -155,7 +155,7 @@ export default function CirclePage() {
           <div className="page-hd">
             <span className="eyebrow">
               <span className="dot" />
-              Savings circle · تحويش · <ModeChip prefix />
+              <span>Savings circle ·</span> <ModeChip prefix />
             </span>
             <h1>The circle everyone can verify.</h1>
             <p>
@@ -194,7 +194,7 @@ export default function CirclePage() {
                 </div>
                 <div className="field">
                   <label htmlFor="circle-title">Circle name</label>
-                  <input id="circle-title" type="text" maxLength={120} placeholder="Family تحويش — 10 Pi a month" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  <input id="circle-title" type="text" maxLength={120} placeholder="Family circle — 10 Pi a month" value={title} onChange={(e) => setTitle(e.target.value)} />
                 </div>
                 <div className="field mt-14">
                   <label htmlFor="circle-members">Members — Pi usernames, one per line</label>
