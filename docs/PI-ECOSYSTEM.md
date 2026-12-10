@@ -8,6 +8,11 @@ categories* of leading regional BNPL/fintech suites (ValU and peers); this
 is an independent product with its own brand, cryptography, and rules —
 no affiliation with, or endorsement by, any of them.
 
+**Brand names:** SANAD · SAKK · SOUQ · HADIA · SALAF · QARD · ZAYN · TARIQ ·
+NAMAA · MIZAN · DAWRA — the naming system, with roots and status per name,
+lives in `docs/BRAND-ECOSYSTEM.md` and is presented bilingually on the
+homepage.
+
 ## Service parity map
 
 Statuses use the repository's literal scale: **BUILT** (code + executed

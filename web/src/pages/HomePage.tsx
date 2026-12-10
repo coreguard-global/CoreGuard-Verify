@@ -279,6 +279,68 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
+              <h2>One alphabet for every financial moment</h2>
+              <p>
+                Eleven Pi-native services under one shield: borrow, buy, gift, advance, drive, grow and pay your
+                people — all denominated in Pi and proven by receipts.
+              </p>
+            </div>
+            <div className="grid grid-3">
+              <div className="card card-tight">
+                <span className="pill pill-orange">SANAD</span>
+                <p className="small muted mt-8">Buy now, documented by receipt</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">SAKK</span>
+                <p className="small muted mt-8">The prepaid Pi card, issued with licensed partners</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">SOUQ</span>
+                <p className="small muted mt-8">The Pi marketplace with instant cashback</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">HADIA</span>
+                <p className="small muted mt-8">Gift cards with receipt-grade provenance</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">SALAF</span>
+                <p className="small muted mt-8">Turn settled invoices into advances</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">QARD</span>
+                <p className="small muted mt-8">Loans priced from settled evidence</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">ZAYN</span>
+                <p className="small muted mt-8">Luxury, travel and homes — collateral-complete</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">TARIQ</span>
+                <p className="small muted mt-8">Your car, financed on verified evidence</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">NAMAA</span>
+                <p className="small muted mt-8">Growth products with licensed partners</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">MIZAN</span>
+                <p className="small muted mt-8">Payroll and partner settlement in Pi</p>
+              </div>
+              <div className="card card-tight">
+                <span className="pill pill-orange">DAWRA</span>
+                <p className="small muted mt-8">Circles where every turn is collateral-complete</p>
+              </div>
+            </div>
+            <p className="small muted mt-14">
+              Built on Pi rails today; cards and investment products arrive through regulated partners, country by
+              country.
+            </p>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="section-hd">
               <h2>Three answers. Never a fourth.</h2>
               <p>
                 A verification layer that can be talked into saying &ldquo;paid&rdquo; is worse than no layer at
