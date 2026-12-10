@@ -1,5 +1,15 @@
 # Pi Next — Judge Feedback Integration & Product Validation Requirements
 
+> **Superseded for the built capabilities (2026-12-10).** This records the
+> pre-implementation product requirements. Pi identity, the server-side payment
+> lifecycle, PIAR/1 authorization, sealed evidence receipts, replay protection,
+> durable nonces, `cg-assurance/1` and the signed `cg-proof/1` evidence backend
+> are now built and exercised by the local suite. The remaining items are
+> external: a live Pi mainnet proof, Developer Portal registration, a deployed
+> Soroban contract, ZK, an external adopter and a third-party audit. Current
+> truth: `docs/PI-INTEGRATION-STATUS.md`.
+
+
 ## Strategic objective
 `CoreGuard Verify` must demonstrate **practical, working integration with Pi**, proving a Pi app can integrate CoreGuard to improve payment integrity, execution verification, and user trust — not just present security architecture. Not claiming it is already working.
 

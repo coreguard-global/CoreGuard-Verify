@@ -3137,14 +3137,25 @@ const main = async () => {
   const indexText = readFileSync(join(ROOT, 'server/index.mjs'), 'utf8');
   const routeRe = /route\('([A-Z]+)',\s*'([^']+)'/g;
   const undocumented = [];
+  const implemented = new Set();
   let routeMatch;
   while ((routeMatch = routeRe.exec(indexText)) !== null) {
     const documentedPath = routeMatch[2].replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    implemented.add(`${routeMatch[1]} ${documentedPath}`);
     if (!openapiRes.json?.paths?.[documentedPath]?.[routeMatch[1].toLowerCase()]) {
       undocumented.push(`${routeMatch[1]} ${documentedPath}`);
     }
   }
   ok('every server route is documented in the spec', undocumented.length === 0, undocumented.join(', '));
+  // The reverse direction matters just as much: a spec entry with no route
+  // behind it is a promise the server cannot keep, so it fails the same way.
+  const phantom = [];
+  for (const [specPath, ops] of Object.entries(openapiRes.json?.paths || {})) {
+    for (const specMethod of Object.keys(ops)) {
+      if (!implemented.has(`${specMethod.toUpperCase()} ${specPath}`)) phantom.push(`${specMethod.toUpperCase()} ${specPath}`);
+    }
+  }
+  ok('every operation in the spec exists as a server route', phantom.length === 0, phantom.join(', '));
   ok('the spec documents the x402 402 response', !!openapiRes.json?.paths?.['/api/x402/requirements/{invoiceId}']?.get?.responses?.['402']);
 
   const docsPage = await req('/docs.html');
@@ -3156,6 +3167,38 @@ const main = async () => {
       readFileSync(join(ROOT, 'web/src/pages/DocsPage.tsx'), 'utf8').includes('docs-filter'),
     `status ${docsPage.status}`
   );
+
+  section('Documentation status (no stale NOT_BUILT claims)');
+  {
+    const historical = [
+      'docs/PI-INTEGRATION-ARCHITECTURE.md',
+      'docs/PI-NEXT-GAP-AUDIT.md',
+      'docs/PI-NEXT-JUDGE-DEMO-PLAN.md',
+      'docs/PI-NEXT-MVP-ACCEPTANCE-CRITERIA.md',
+      'docs/PI-NEXT-PRODUCT-REQUIREMENTS.md',
+    ];
+    const unmarked = historical.filter((file) => {
+      const text = readFileSync(join(ROOT, file), 'utf8');
+      return !text.includes('PI-INTEGRATION-STATUS.md') || !/Superseded|Historical plan/.test(text);
+    });
+    ok('the historical Pi plan documents point at the current status file', unmarked.length === 0, unmarked.join(', '));
+    const statusText = readFileSync(join(ROOT, 'docs/PI-INTEGRATION-STATUS.md'), 'utf8').toLowerCase();
+    ok(
+      'the status file names the remaining external gates',
+      statusText.includes('pi mainnet') && statusText.includes('developer portal') && statusText.includes('soroban') && statusText.includes('zk'),
+      'see docs/PI-INTEGRATION-STATUS.md'
+    );
+    const matrix = readFileSync(join(ROOT, 'docs/PI-CAPABILITY-MATRIX.md'), 'utf8');
+    const staleRow = (needle) => matrix.split('\n').find((line) => line.includes(needle) && line.includes('PLAN_ONLY'));
+    ok(
+      'the capability matrix has no stale PLAN_ONLY rows for built surfaces',
+      matrix.includes('cg-assurance/1') &&
+        matrix.includes('cg-proof/1') &&
+        !staleRow('A2U payments') &&
+        !staleRow('Rewarded ads'),
+      'see docs/PI-CAPABILITY-MATRIX.md'
+    );
+  }
 
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));

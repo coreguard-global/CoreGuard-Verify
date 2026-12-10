@@ -82,8 +82,34 @@ curl -s -X POST https://your-coreguard-host/api/verify/receipt \
   -d '{"receiptId":"rcpt_..."}'
 ```
 
-The verifier recomputes the SHA-256 chain from the steps and checks the HMAC-SHA256 seal. Editing a
-step, changing the verdict, or removing a step all fail: `VALID` / `TAMPERED` / `INCOMPLETE`.
+The verifier recomputes the SHA-256 chain from the steps, checks the Merkle root and every
+inclusion proof (`cg-pi-receipt/2`), and verifies the Ed25519 seal against the issuer key
+published at `GET /api/issuer-key`. Editing a step, changing the verdict, or removing a step
+all fail: `VALID` / `TAMPERED` / `INCOMPLETE`. Older `cg-pi-receipt/1` receipts (HMAC seal)
+still verify. You can also run the standalone verifier with no CoreGuard code at all:
+
+```bash
+node scripts/verify-receipt.mjs receipt.json --key <base64 SPKI>
+```
+
+## 5b. Unified execution assurance (`cg-assurance/1`)
+
+For flows that need one record linking intent → authorization → execution → settlement →
+verdict, use the assurance endpoints (see `docs/UNIFIED-ASSURANCE.md`):
+
+| Step | Call |
+|---|---|
+| Authorize an intent (seals `intent_commitment` + signed `authorization_proof`, durable nonce + idempotency) | `POST /api/assurance/authorize` |
+| Execute the exact approved input once through the server-side Pi adapter | `POST /api/assurance/execute` |
+| Complete through the adapter and verify the platform observation | `POST /api/assurance/settle` |
+| Recompute the whole case without trusting stored digests | `POST /api/assurance/verify` |
+| Sign a Merkle inclusion proof over evidence items (`cg-proof/1`, not ZK) | `POST /api/proof/build` / `POST /api/proof/verify` |
+
+`UNKNOWN` verdicts stay `PENDING_RECONCILIATION`; they are never reported as settled.
+Offline, `scripts/verify-assurance-case.mjs` and `scripts/verify-proof.mjs` re-derive every
+digest and seal from the file alone. All of these routes are documented in the OpenAPI spec
+at `GET /api/openapi.json`, which the test suite checks against the server routes in both
+directions.
 
 ## 6. Enabling live mode
 

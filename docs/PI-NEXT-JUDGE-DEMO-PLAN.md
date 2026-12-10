@@ -1,5 +1,12 @@
 # Pi Next Judge Demo Plan
 
+> **Superseded for the built capabilities (2026-12-10).** This was the
+> pre-implementation demo plan. A sandbox demo now exists and is exercised by
+> `npm run verify` (seven pages, store, payments, attack lab, assurance flow).
+> What remains external is a live Pi Browser/device demo on a registered app;
+> see `docs/PI-INTEGRATION-STATUS.md`.
+
+
 **Not claiming a working demo exists yet.**
 
 ## Goal
