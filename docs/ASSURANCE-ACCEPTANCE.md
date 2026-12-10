@@ -16,7 +16,7 @@ exercises it. A claim without a check is not made here.
 | CoreGuard-Verify Pi Integration `NOT_BUILT` | **BUILT, sandbox-executed** | `server/index.mjs` (session, intents, authorize/complete/resume/cancel, store), `server/pi.mjs`; `npm run verify`. Remaining: a live Pi Browser/device proof (external). |
 | PiNetworkAdapter `NOT_BUILT` | **BUILT** | `server/pi-adapter.mjs` (server-side Pi execution adapter: owned-wallet allowlist, amount ceiling, duplicate/forged callback handling). Distinct from the Soroban path, by design. |
 | Pi API integration `NOT_BUILT` | **BUILT** (live by credential) | `server/pi.mjs`: `/me` session verification, approve, complete, cancel, payment read-back, incomplete payments, A2U, notifications. Sandbox ledger and live Platform calls share the same four operations. |
-| Durable replay protection for Pi `NOT_BUILT` | **BUILT** | `server/assurance-store.mjs`: SQLite `UNIQUE(actor, nonce)`, `BEGIN IMMEDIATE`, `UNIQUE(idempotency_key)`, append-only `case_events` triggers. Exercised by the concurrent-writer race (two real processes, one winner) and the durable reload test. |
+| Durable replay protection for Pi `NOT_BUILT` | **BUILT** | `server/assurance-store.mjs`: SQLite `UNIQUE(actor, nonce)`, `BEGIN IMMEDIATE`, `UNIQUE(idempotency_key)`, append-only `case_events` triggers — and, when the main store is Postgres, the same constraints in `assurance_cases` with read-through freshness (the database row is the reference; another instance's execute/settle is never masked by a stale cache). Exercised by the concurrent-writer race (two real processes, one winner), the durable reload test, and the cross-instance Postgres flow in `npm run verify:postgres` (authorize on A → execute on B → settle → verify on A). |
 | Authenticated approval provenance `NOT_PROVEN` | **PROVEN within one stated scope** | the actor is a Pi session verified server-side via `/v2/me`; the approval is sealed with the issuer's Ed25519 key over the intent commitment, policy decision, actor commitment, nonce and expiry (`server/assurance.mjs`, `verifyAuthorizationSeal`). Scope limit, stated plainly: this is **not** a signature made with a user-held private key — Pi Auth exposes none. Anyone claiming that would be inventing a credential Pi does not issue. |
 | Proof backend `NOT_BUILT` | **BUILT** | `server/proof-backend.mjs` (`cg-proof/1`): signed Merkle inclusion proof over evidence items the server resolves itself. It is **not** a zero-knowledge proof system. |
 | Proof verdict `NOT_PROVEN` | **PROVEN/NOT_PROVEN implemented** | `verifyEvidenceProof` returns `PROVEN` only when items, inclusion paths, root, digest and pinned signature all agree; otherwise `NOT_PROVEN`. The verdict covers evidence integrity, not execution correctness. |
@@ -59,7 +59,10 @@ One case (`cg-assurance-case/1`) binds, each to the operation and
 - `settlement_evidence` — evidence of the actual settlement observation,
   bound to the execution commitment;
 - `verification_result` — the independent verification outcome, bound to
-  all four elements above and sealed.
+  all four elements above and sealed, and also to the event-chain head
+  (`eventsHead`) at settle time, so truncating the event trail breaks the
+  verification proof. (Found by the tamper-mutation section; fixed before
+  shipping.)
 
 Input hashes and output hashes are never compared as if they were the same
 thing: execution is bound to authorization, settlement is bound to
@@ -80,8 +83,10 @@ and `scripts/verify-assurance-case.mjs` recompute every link.
 
 ## 6. Adversarial suite (all twelve, by name)
 
-`npm run verify:assurance` (45 checks: happy path, the twelve scenarios,
-proof backend, durable reload):
+`npm run verify:assurance` (77 checks: happy path, the twelve scenarios,
+proof backend, durable reload, and an exhaustive tamper-mutation section
+that edits, flips, truncates, grafts and reorders fields across the case,
+the receipt and the proof — every mutation must be refused):
 
 1. Changing the amount after approval → `INPUT_MISMATCH`, adapter never runs.
 2. Changing the recipient after approval → `INPUT_MISMATCH`, adapter never runs.
@@ -111,7 +116,7 @@ proof backend, durable reload):
 
 ```
 npm run verify              # end-to-end suite incl. OpenAPI + documentation-status guards
-npm run verify:assurance    # 45 checks incl. the 12 adversarial scenarios
+npm run verify:assurance    # 77 checks incl. the 12 adversarial scenarios + tamper mutations
 node scripts/verify-assurance-case.mjs case.json --key <base64 SPKI>
 node scripts/verify-proof.mjs proof.json --key <base64 SPKI>
 node scripts/verify-receipt.mjs receipt.json --key <base64 SPKI>

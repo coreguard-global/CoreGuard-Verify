@@ -52,11 +52,12 @@ These are the honest remainders. None of them is hidden behind a green check.
    external project with committed evidence. There is none.
 6. **Production safety certification / audit.** No third-party security audit and
    no `VERIFIED = SAFE` claim.
-7. **Multi-instance assurance durability on a read-only serverless filesystem.**
-   The SQLite store is durable on a normal disk. Where the runtime has no
-   writable persistent disk or no `node:sqlite`, the server logs the downgrade
-   and uses memory, which is not durable. A production deployment should point
-   `PI_DATA_DIR` at persistent storage or use the Postgres backend.
+7. **Assurance durability follows the main storage backend.** With
+   `PI_STORE=postgres`, assurance cases live in Postgres (shared across
+   instances, read-through freshness) — this is the production topology.
+   With the JSON/SQLite backends they live on local disk under `PI_DATA_DIR`:
+   durable on a normal host, and explicitly memory-only (with a loud warning)
+   only where neither a writable data dir nor `node:sqlite` exists.
 
 ## Claim boundaries
 
@@ -75,10 +76,10 @@ These are the honest remainders. None of them is hidden behind a green check.
 
 ```
 npm run verify              # 523 end-to-end checks against a local sandbox server
-npm run verify:assurance    # 45 checks incl. the 12 adversarial scenarios
+npm run verify:assurance    # 77 checks incl. the 12 adversarial scenarios + tamper mutations
 npm run check:p5            # 94 checks
 npm run smoke               # 134 checks
-npm run verify:postgres     # 32 checks (needs pg + pglite)
+npm run verify:postgres     # 36 checks (needs pg + pglite)
 node scripts/verify-assurance-case.mjs case.json --key <base64 SPKI>
 node scripts/verify-proof.mjs proof.json --key <base64 SPKI>
 ```

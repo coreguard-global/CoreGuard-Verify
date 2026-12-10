@@ -42,7 +42,7 @@ import {
   verifyAssuranceCase,
   sha256hex as assuranceSha256,
 } from './assurance.mjs';
-import { createMemoryAssuranceStore, createSqliteAssuranceStore } from './assurance-store.mjs';
+import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
 import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
@@ -69,6 +69,7 @@ import {
   leaseInfo,
   releaseLease,
   renewLease,
+  pgQuery,
   rateLimitHit,
 } from './storage.mjs';
 import { issuerKeyHistory, keyId } from './kms.mjs';
@@ -3971,18 +3972,30 @@ route('POST', '/api/verify/receipt', async (req, res, ctx) => {
    final verdict. The five elements are recomputed by every verifier; these
    routes are the server-side lane over the same primitives the suite tests. */
 
-let assuranceStore = null;
-function getAssuranceStore() {
-  if (assuranceStore) return assuranceStore;
-  try {
-    assuranceStore = createSqliteAssuranceStore();
-  } catch (err) {
-    // Node 20 has no node:sqlite. Keep the endpoint usable, but say in the log
-    // that this process is not durable instead of pretending it is.
-    console.warn(`ASSURANCE: durable store unavailable (${err.message}); using memory store`);
-    assuranceStore = createMemoryAssuranceStore();
+let assuranceStorePromise = null;
+async function getAssuranceStore() {
+  if (!assuranceStorePromise) {
+    assuranceStorePromise = (async () => {
+      if (STORE_BACKEND === 'postgres') {
+        // The main store is shared and durable, so assurance cases are too:
+        // a case authorized on one serverless instance survives a cold start
+        // and is visible to every other instance.
+        const store = createPostgresAssuranceStore({ query: pgQuery });
+        await store.init();
+        return store;
+      }
+      try {
+        return createSqliteAssuranceStore();
+      } catch (err) {
+        // Node 20 has no node:sqlite (or an unwritable data dir). Keep the
+        // endpoints usable, but say in the log that this process is not
+        // durable instead of pretending it is.
+        console.warn(`ASSURANCE: durable store unavailable (${err.message}); using memory store`);
+        return createMemoryAssuranceStore();
+      }
+    })();
   }
-  return assuranceStore;
+  return assuranceStorePromise;
 }
 
 function assuranceIssuerKeys() {
@@ -4007,8 +4020,8 @@ function assuranceAdapterFor() {
   });
 }
 
-function assuranceCaseFor(ctx, caseId) {
-  const caseDoc = getAssuranceStore().get(caseId);
+async function assuranceCaseFor(ctx, caseId) {
+  const caseDoc = await (await getAssuranceStore()).get(caseId);
   if (!caseDoc) return { error: { status: 404, body: { error: 'assurance case not found' } } };
   if (!ctx.session || ctx.session.uid !== caseDoc.actor.uid) {
     return { error: { status: 403, body: { error: 'this assurance case belongs to another Pioneer' } } };
@@ -4017,8 +4030,7 @@ function assuranceCaseFor(ctx, caseId) {
 }
 
 route('GET', '/api/assurance', async (req, res, ctx) => {
-  const cases = getAssuranceStore()
-    .list()
+  const cases = (await (await getAssuranceStore()).list())
     .slice(0, 50)
     .map((doc) => ({
       caseId: doc.caseId,
@@ -4069,14 +4081,14 @@ route('POST', '/api/assurance/authorize', async (req, res, ctx) => {
   });
 
   const idempotencyKey = assuranceSha256(canonical({ operation: 'pi.payment', intentId, paymentId }));
-  const { case: caseDoc, replay } = authorizeAssuranceCase({
+  const { case: caseDoc, replay } = await authorizeAssuranceCase({
     actor: { uid: ctx.session.uid, username: ctx.session.username, kind: 'human' },
     intent: piarIntent,
     policy: decision,
     nonce: intent.nonce,
     idempotencyKey,
     signer: keypair('issuer'),
-    store: getAssuranceStore(),
+    store: await getAssuranceStore(),
   });
   event('assurance.authorized', { caseId: caseDoc.caseId, verdict: decision.verdict, paymentId });
   json(res, replay ? 200 : 201, {
@@ -4091,7 +4103,7 @@ route('POST', '/api/assurance/authorize', async (req, res, ctx) => {
 route('POST', '/api/assurance/execute', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const { caseId } = ctx.body || {};
-  const found = assuranceCaseFor(ctx, caseId);
+  const found = await assuranceCaseFor(ctx, caseId);
   if (found.error) return json(res, found.error.status, found.error.body);
   try {
     const result = await executeAssuranceCase({
@@ -4099,7 +4111,7 @@ route('POST', '/api/assurance/execute', async (req, res, ctx) => {
       input: found.caseDoc.intent,
       adapter: assuranceAdapterFor(),
       issuerPublicKeys: assuranceIssuerKeys(),
-      store: getAssuranceStore(),
+      store: await getAssuranceStore(),
     });
     event('assurance.executed', { caseId: found.caseDoc.caseId, executed: result.executed, pending: result.pending });
     json(res, 200, { case: result.case, executed: result.executed, pending: result.pending, idempotent: !!result.replay });
@@ -4111,7 +4123,7 @@ route('POST', '/api/assurance/execute', async (req, res, ctx) => {
 route('POST', '/api/assurance/settle', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const { caseId, txid } = ctx.body || {};
-  const found = assuranceCaseFor(ctx, caseId);
+  const found = await assuranceCaseFor(ctx, caseId);
   if (found.error) return json(res, found.error.status, found.error.body);
   let observation;
   try {
@@ -4120,11 +4132,11 @@ route('POST', '/api/assurance/settle', async (req, res, ctx) => {
   } catch (err) {
     return json(res, err.status || 409, { error: err.message, code: err.code || 'SETTLEMENT_REFUSED' });
   }
-  const result = settleAssuranceCase({
+  const result = await settleAssuranceCase({
     caseDoc: found.caseDoc,
     observation,
     signer: keypair('issuer'),
-    store: getAssuranceStore(),
+    store: await getAssuranceStore(),
   });
   event('assurance.settled', { caseId: found.caseDoc.caseId, verdict: result.verdict, settled: result.settled });
   json(res, 200, { case: result.case, verdict: result.verdict, settled: result.settled });
@@ -4132,14 +4144,14 @@ route('POST', '/api/assurance/settle', async (req, res, ctx) => {
 
 route('POST', '/api/assurance/verify', async (req, res, ctx) => {
   const body = ctx.body || {};
-  const caseDoc = body.case || (body.caseId ? getAssuranceStore().get(body.caseId) : null);
+  const caseDoc = body.case || (body.caseId ? await (await getAssuranceStore()).get(body.caseId) : null);
   if (!caseDoc) return json(res, 404, { error: 'case not found — pass caseId or a case object' });
   const result = verifyAssuranceCase(caseDoc, { issuerPublicKeys: assuranceIssuerKeys() });
   json(res, 200, result);
 });
 
 route('GET', '/api/assurance/:caseId', async (req, res, ctx) => {
-  const caseDoc = getAssuranceStore().get(ctx.params.caseId);
+  const caseDoc = await (await getAssuranceStore()).get(ctx.params.caseId);
   if (!caseDoc) return json(res, 404, { error: 'assurance case not found' });
   json(res, 200, { case: caseDoc, verification: verifyAssuranceCase(caseDoc, { issuerPublicKeys: assuranceIssuerKeys() }) });
 });
@@ -4165,7 +4177,7 @@ route('POST', '/api/proof/build', async (req, res, ctx) => {
         if (!receipt) return json(res, 404, { error: `receipt ${id} not found` });
         items.push({ id: receipt.receiptId, type: 'receipt', digest: receipt.chainHead });
       } else if (type === 'assurance') {
-        const doc = getAssuranceStore().get(id);
+        const doc = await (await getAssuranceStore()).get(id);
         if (!doc) return json(res, 404, { error: `assurance case ${id} not found` });
         items.push({ id: doc.caseId, type: 'assurance', digest: assuranceSha256(canonical(doc)) });
       } else {
@@ -4176,8 +4188,7 @@ route('POST', '/api/proof/build', async (req, res, ctx) => {
     const receipts = allReceipts()
       .slice(-10)
       .map((receipt) => ({ id: receipt.receiptId, type: 'receipt', digest: receipt.chainHead }));
-    const cases = getAssuranceStore()
-      .list()
+    const cases = (await (await getAssuranceStore()).list())
       .slice(0, 10)
       .map((doc) => ({ id: doc.caseId, type: 'assurance', digest: assuranceSha256(canonical(doc)) }));
     items = [...receipts, ...cases];

@@ -191,6 +191,10 @@ function verificationCore(caseDoc, verification) {
     verdict: verification.verdict,
     checks: verification.checks,
     verifiedAt: verification.verifiedAt,
+    // Binding the event-chain head means truncating the trail (e.g. dropping
+    // the settlement event) breaks the verification proof, even though the
+    // remaining prefix still chains internally.
+    eventsHead: caseDoc.events && caseDoc.events.length ? caseDoc.events[caseDoc.events.length - 1].hash : null,
   };
 }
 
@@ -215,7 +219,7 @@ function check(id, label, pass, detail) {
  * or a caller's own): this module only enforces that the decision is coherent
  * with its own checks and that an agent cannot exceed its declared scopes.
  */
-export function authorizeCase({
+export async function authorizeCase({
   actor: rawActor,
   intent: rawIntent,
   policy,
@@ -245,7 +249,7 @@ export function authorizeCase({
   const actorHash = actorCommitment(actor);
 
   if (idempotencyKey && store) {
-    const prior = store.findByIdempotencyKey(idempotencyKey);
+    const prior = await store.findByIdempotencyKey(idempotencyKey);
     if (prior) {
       if (prior.caseId !== caseId) {
         throw new AssuranceError('IDEMPOTENCY_CONFLICT', 'this idempotency key was used for a different case', {
@@ -350,7 +354,7 @@ export function authorizeCase({
     proof,
   }, issued.toISOString());
 
-  if (store) store.put(caseDoc);
+  if (store) await store.put(caseDoc);
   return { case: caseDoc, replay: false };
 }
 
@@ -452,7 +456,7 @@ export async function executeCase({
     caseDoc.execution_commitment.commitment = elementDigest('execution-commitment', executionCore(caseDoc, caseDoc.execution_commitment));
     caseDoc.state = STATE.PENDING_RECONCILIATION;
     appendEvent(caseDoc, 'execution_failed', { code: result.error, message: result.message }, now);
-    if (store) store.put(caseDoc);
+    if (store) await store.put(caseDoc);
     return { case: caseDoc, executed: false, pending: true };
   }
 
@@ -471,7 +475,7 @@ export async function executeCase({
   caseDoc.execution_commitment.commitment = elementDigest('execution-commitment', executionCore(caseDoc, caseDoc.execution_commitment));
   caseDoc.state = STATE.EXECUTED;
   appendEvent(caseDoc, 'execution', { outcome, commitment: caseDoc.execution_commitment.commitment }, now);
-  if (store) store.put(caseDoc);
+  if (store) await store.put(caseDoc);
   return { case: caseDoc, executed: true, pending: false };
 }
 
@@ -539,7 +543,7 @@ function classify(checks) {
  * verification result. UNKNOWN leaves the case pending reconciliation; it never
  * becomes SETTLED and is never reported as success.
  */
-export function settleCase({
+export async function settleCase({
   caseDoc,
   observation,
   now = new Date().toISOString(),
@@ -579,6 +583,19 @@ export function settleCase({
   };
   caseDoc.settlement_evidence.commitment = elementDigest('settlement-evidence', settlementCore(caseDoc, caseDoc.settlement_evidence));
 
+  if (decision.verdict === VERDICT.ALLOW) {
+    caseDoc.state = STATE.SETTLED;
+  } else if (decision.verdict === VERDICT.UNKNOWN) {
+    caseDoc.state = STATE.PENDING_RECONCILIATION;
+  } else {
+    caseDoc.state = STATE.BLOCKED;
+  }
+  appendEvent(caseDoc, 'settlement', {
+    verdict: decision.verdict,
+    code: decision.code,
+    commitment: caseDoc.settlement_evidence.commitment,
+  }, now);
+
   const verification = {
     v: ELEMENT_VERSION,
     protocol: ASSURANCE_VERSION,
@@ -603,19 +620,7 @@ export function settleCase({
   verification.seal = signElement(signer, `${ASSURANCE_VERSION}:verification:${proof}`);
   caseDoc.verification_result = verification;
 
-  if (decision.verdict === VERDICT.ALLOW) {
-    caseDoc.state = STATE.SETTLED;
-  } else if (decision.verdict === VERDICT.UNKNOWN) {
-    caseDoc.state = STATE.PENDING_RECONCILIATION;
-  } else {
-    caseDoc.state = STATE.BLOCKED;
-  }
-  appendEvent(caseDoc, 'settlement', {
-    verdict: decision.verdict,
-    code: decision.code,
-    commitment: caseDoc.settlement_evidence.commitment,
-  }, now);
-  if (store) store.put(caseDoc);
+  if (store) await store.put(caseDoc);
   return { case: caseDoc, verdict: decision.verdict, settled: decision.verdict === VERDICT.ALLOW };
 }
 
@@ -714,6 +719,13 @@ export function verifyAssuranceCase(caseDoc, { issuerPublicKeys = [] } = {}) {
   } else {
     const eventsProblem = eventsValid(caseDoc);
     if (eventsProblem) fail(eventsProblem);
+    const eventTypes = new Set(caseDoc.events.map((event) => event && event.type));
+    if (caseDoc.execution_commitment && !eventTypes.has('execution') && !eventTypes.has('execution_failed')) {
+      fail('execution exists without an execution event');
+    }
+    if (caseDoc.settlement_evidence && !eventTypes.has('settlement')) {
+      fail('settlement evidence exists without a settlement event');
+    }
   }
 
   if (caseDoc.execution_commitment) {

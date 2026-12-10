@@ -204,6 +204,7 @@ if (result) {
     verdict: result.verdict,
     checks: result.checks,
     verifiedAt: result.verifiedAt,
+    eventsHead: (caseDoc.events || []).length ? caseDoc.events[caseDoc.events.length - 1].hash : null,
   };
   if (sha256hex(canonical(core)) !== result.proof) fail('verification proof does not match its core');
   verifySeal(result.seal, `${PROTOCOL}:verification:${result.proof}`, 'verification');
@@ -213,6 +214,9 @@ if (result) {
 } else if (caseDoc.state === 'SETTLED') {
   fail('SETTLED without a verification result');
 }
+const eventTypes = new Set((caseDoc.events || []).map((event) => event && event.type));
+if (execution && !eventTypes.has('execution') && !eventTypes.has('execution_failed')) fail('execution exists without an execution event');
+if (settlement && !eventTypes.has('settlement')) fail('settlement evidence exists without a settlement event');
 if (caseDoc.state === 'EXECUTED' && !execution) fail('EXECUTED without execution commitment');
 if (caseDoc.state === 'SETTLED' && !settlement) fail('SETTLED without settlement evidence');
 

@@ -254,7 +254,7 @@ async function loadPgPool() {
   return Pool;
 }
 
-function pgQuery(text, params) {
+export function pgQuery(text, params) {
   if (!pgPool) throw new Error('initStorage() must be awaited before using the postgres backend');
   return pgPool.query(text, params);
 }
@@ -301,6 +301,24 @@ export async function initStorage() {
       count INTEGER NOT NULL,
       expires_at BIGINT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS assurance_cases (
+      case_id TEXT PRIMARY KEY,
+      actor TEXT NOT NULL,
+      nonce TEXT NOT NULL,
+      state TEXT NOT NULL,
+      json TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      idempotency_key TEXT UNIQUE,
+      UNIQUE(actor, nonce)
+    );
+    CREATE TABLE IF NOT EXISTS assurance_events (
+      seq BIGSERIAL PRIMARY KEY,
+      case_id TEXT NOT NULL,
+      event_seq INTEGER NOT NULL,
+      json TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE(case_id, event_seq)
+    );
   `);
   // Evidence is append-only at the storage layer. The application only ever
   // INSERTs, but a direct SQL UPDATE/DELETE from an operator or a compromised
@@ -316,6 +334,20 @@ export async function initStorage() {
     CREATE TRIGGER receipts_append_only_guard
       BEFORE UPDATE OR DELETE ON receipts
       FOR EACH ROW EXECUTE FUNCTION coreguard_receipts_append_only();
+  `);
+  // Assurance case events mirror the hash-chained event list inside each
+  // case JSON; the mirror is append-only for the same reason receipts are.
+  await pgPool.query(`
+    CREATE OR REPLACE FUNCTION coreguard_assurance_events_append_only()
+    RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'assurance events are append-only: % refused', TG_OP;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS assurance_events_append_only_guard ON assurance_events;
+    CREATE TRIGGER assurance_events_append_only_guard
+      BEFORE UPDATE OR DELETE ON assurance_events
+      FOR EACH ROW EXECUTE FUNCTION coreguard_assurance_events_append_only();
   `);
   await pgMigrate();
   const stateRow = await pgQuery('SELECT json, revision FROM state WHERE id = 1');
