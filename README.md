@@ -93,7 +93,7 @@ runs, so it writes nothing: no receipt, no intent, no ledger entry. Default budg
 | Bucket | Routes | Per IP | Per session |
 |---|---|---|---|
 | attack | `POST /api/attack/:id` (one sealed receipt per call) | 40 | 15 |
-| money | `/api/intents`, `/api/payments/*` | 120 | 30 |
+| money | `/api/intents`, `/api/payments/*`, execution routes under `/api/assurance/*` | 120 | 30 |
 | write | `POST /api/invoices`, `DELETE /api/invoices/:id`, `POST /api/merchant/claim` | 40 | 20 |
 | session | `POST /api/session` | 30 | — |
 | read | everything else | 1200 | — |
@@ -518,7 +518,7 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
 web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
            vite build output lands in public/ (pages, design system, brand assets,
            embed-badge.js, sdk/pi-verify.mjs)
-scripts/   verify-all.mjs (523 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
+scripts/   verify-all.mjs (524 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
            verify-receipt.mjs · verify-assurance-case.mjs · verify-proof.mjs (standalone verifiers) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)

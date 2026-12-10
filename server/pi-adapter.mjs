@@ -80,6 +80,27 @@ export function createPiPaymentAdapter({
           invoiceId: intent.memo || null,
         });
       }
+      // Live idempotency across processes: re-read the platform state before
+      // approving. If the payment is already approved or completed (e.g. an
+      // earlier attempt on another instance got there first), approving again
+      // would repeat a money mutation — return the observed state as a
+      // duplicate instead. Gated to live mode: the sandbox transport reports
+      // 'approved' from its simulated ledger entry before approve() runs, so
+      // its state cannot gate this. A failed re-read propagates, so approval
+      // is never attempted blind on an unknown state.
+      if (transport.mode === 'live') {
+        const before = await transport.getPayment(intent.paymentId);
+        if (before?.status === 'approved' || before?.status === 'completed') {
+          const result = {
+            approved: true,
+            duplicate: true,
+            paymentId: intent.paymentId,
+            observation: canonicalObservation(before),
+          };
+          attempts.set(caseId, result);
+          return result;
+        }
+      }
       await transport.approve(intent.paymentId);
       const observation = await transport.getPayment(intent.paymentId);
       const result = {

@@ -27,7 +27,7 @@ exercises it. A claim without a check is not made here.
 | --- | --- | --- |
 | L1 Intent & Authorization | `commitIntent` over the normalized PIAR/1 intent (`piar1/packages/core/src/intent.js`); canonical serialization + domain separation in `server/canonical.mjs`; signed `authorization_proof` (Ed25519) bound to actor, nonce, policy and expiry | `verifyAuthorizationSeal`, recomputed by every verifier |
 | L2 Independent Policy Verification | `server/policy.mjs` (`evaluateAuthorization`, `verifyExecution`): `ALLOW`/`BLOCK`/`UNKNOWN`, amount, payee, nonce, expiry, duplicate, session | `verifyAssuranceCase` recomputes the policy digest and refuses an `ALLOW` carrying a failed check |
-| L3 Execution Enforcement | Pi path: `server/pi-adapter.mjs`. Soroban path: `server/cg-guard.mjs` guarded-operation semantics (input commitment → single execution → output commitment, `COMMITTED`/`ROLLED_BACK`/`OUTPUT_MISMATCH`). The two are deliberately separate: Pi settlement is verified through Platform API evidence, not Soroban semantics, and no Soroban contract is deployed | adapter refuses non-allowlisted targets and over-ceiling amounts before touching the platform; `cg-guard` verifier is standalone |
+| L3 Execution Enforcement | Pi path: `server/pi-adapter.mjs`. Soroban path: `server/cg-guard.mjs` guarded-operation semantics (input commitment → single execution → output commitment, `COMMITTED`/`ROLLED_BACK`/`OUTPUT_MISMATCH`). The two are deliberately separate: Pi settlement is verified through Platform API evidence, not Soroban semantics, and no Soroban contract is deployed | adapter refuses non-allowlisted targets and over-ceiling amounts before touching the platform, and in live mode re-reads the payment state before approving so an already-approved payment is never approved twice; `cg-guard` verifier is standalone |
 | L4 Settlement Verification | `settlementChecks` in `server/assurance.mjs`: observed payment, amount, payee, txid, platform-verified flag, completed status, reference — all compared with the authorized intent, never with the client's claim | `settleCase` seals the observation; a moved amount is `BLOCK`, missing evidence is `UNKNOWN` |
 | L5 Evidence & Independent Replay | `server/receipts.mjs` (`cg-pi-receipt/2`), `server/proof-backend.mjs` (`cg-proof/1`), append-only stores | three standalone verifiers that import no CoreGuard code: `scripts/verify-receipt.mjs`, `scripts/verify-assurance-case.mjs`, `scripts/verify-proof.mjs` |
 
@@ -83,7 +83,7 @@ and `scripts/verify-assurance-case.mjs` recompute every link.
 
 ## 6. Adversarial suite (all twelve, by name)
 
-`npm run verify:assurance` (77 checks: happy path, the twelve scenarios,
+`npm run verify:assurance` (97 checks: happy path, the twelve scenarios,
 proof backend, durable reload, and an exhaustive tamper-mutation section
 that edits, flips, truncates, grafts and reorders fields across the case,
 the receipt and the proof — every mutation must be refused):
@@ -116,7 +116,7 @@ the receipt and the proof — every mutation must be refused):
 
 ```
 npm run verify              # end-to-end suite incl. OpenAPI + documentation-status guards
-npm run verify:assurance    # 77 checks incl. the 12 adversarial scenarios + tamper mutations
+npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed-input fuzz
 node scripts/verify-assurance-case.mjs case.json --key <base64 SPKI>
 node scripts/verify-proof.mjs proof.json --key <base64 SPKI>
 node scripts/verify-receipt.mjs receipt.json --key <base64 SPKI>

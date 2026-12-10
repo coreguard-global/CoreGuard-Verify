@@ -11,6 +11,13 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+// Malformed input must be a refusal, not a stack trace: a verifier that
+// crashes loudly on garbage teaches callers to ignore it.
+process.on('uncaughtException', (err) => {
+  console.log(`\nNOT PROVEN — malformed input refused: ${err.message}`);
+  process.exit(1);
+});
+
 const PROOF_VERSION = 'cg-proof/1';
 const HEX64 = /^[0-9a-f]{64}$/;
 

@@ -618,6 +618,55 @@ durableReload.close();
 durable.close();
 rmSync(durableDir, { recursive: true, force: true });
 
+/* ------------------------------------ adapter live re-read idempotency */
+
+section('Adapter re-reads live platform state before approving');
+{
+  const makeLiveStub = (initialStatus) => {
+    const payment = {
+      identifier: 'pay_live_stub',
+      amount: '5',
+      payee: WALLET,
+      invoiceId: 'inv_1',
+      txid: 't'.repeat(64),
+      verified: true,
+      status: initialStatus,
+    };
+    let approveCalls = 0;
+    return {
+      mode: 'live',
+      get approveCalls() {
+        return approveCalls;
+      },
+      approve: async () => {
+        approveCalls += 1;
+        payment.status = 'approved';
+        return {};
+      },
+      getPayment: async () => ({ ...payment }),
+      complete: async () => ({}),
+    };
+  };
+  const stubPending = makeLiveStub('pending');
+  const pendingAdapter = createPiPaymentAdapter({ transport: stubPending, appWallet: WALLET, allowlist: [WALLET], maxAmountPi: '10' });
+  const pendingResult = await pendingAdapter.execute({ caseId: 'case_live_pending', intent: makeIntent({ paymentId: 'pay_live_stub' }) });
+  ok('a pending live payment is approved exactly once', stubPending.approveCalls === 1 && pendingResult.duplicate !== true);
+  const stubApproved = makeLiveStub('approved');
+  const approvedAdapter = createPiPaymentAdapter({ transport: stubApproved, appWallet: WALLET, allowlist: [WALLET], maxAmountPi: '10' });
+  const approvedResult = await approvedAdapter.execute({ caseId: 'case_live_approved', intent: makeIntent({ paymentId: 'pay_live_stub' }) });
+  ok('an already-approved live payment is not approved again', stubApproved.approveCalls === 0 && approvedResult.duplicate === true);
+  const stubCompleted = makeLiveStub('completed');
+  const completedAdapter = createPiPaymentAdapter({ transport: stubCompleted, appWallet: WALLET, allowlist: [WALLET], maxAmountPi: '10' });
+  const completedResult = await completedAdapter.execute({
+    caseId: 'case_live_completed',
+    intent: makeIntent({ paymentId: 'pay_live_stub' }),
+  });
+  ok(
+    'a completed live payment is a duplicate, never re-approved',
+    stubCompleted.approveCalls === 0 && completedResult.duplicate === true && completedResult.observation.status === 'completed'
+  );
+}
+
 /* ------------------------------------------- exhaustive tamper mutations */
 
 section('Exhaustive tamper mutations (every verifier must refuse)');
@@ -674,6 +723,89 @@ for (const [name, mutate] of proofMutations) {
   const doc = clone(proof);
   mutate(doc);
   ok(`mutation refused (proof): ${name}`, verifyEvidenceProof(doc, { pinnedIssuers: issuerKeys }).verdict !== 'PROVEN');
+}
+
+/* --------------------------------------- malformed inputs never crash */
+
+section('Malformed inputs are refused gracefully (no verifier crashes)');
+{
+  const malformedCases = [
+    ['null', null],
+    ['a number', 42],
+    ['a string', 'x'],
+    ['an array', []],
+    ['an empty object', {}],
+    ['wrong-typed events', { v: 'cg-assurance-case/1', protocol: 'cg-assurance/1', intent: {}, actor: {}, authorization_proof: {}, events: 'nope' }],
+  ];
+  for (const [label, doc] of malformedCases) {
+    let result = null;
+    let threw = false;
+    try {
+      result = verifyAssuranceCase(doc, { issuerPublicKeys: issuerKeys });
+    } catch {
+      threw = true;
+    }
+    ok(`malformed case refused without throwing (${label})`, !threw && result && result.valid === false);
+  }
+  const malformedProofs = [
+    ['null', null],
+    ['a number', 42],
+    ['an empty object', {}],
+    ['items as a string', { v: 'cg-proof/1', items: 'nope' }],
+  ];
+  for (const [label, doc] of malformedProofs) {
+    let result = null;
+    let threw = false;
+    try {
+      result = verifyEvidenceProof(doc, { pinnedIssuers: issuerKeys });
+    } catch {
+      threw = true;
+    }
+    ok(`malformed proof refused without throwing (${label})`, !threw && result && result.verdict === 'NOT_PROVEN');
+  }
+  const malformedReceipts = [
+    ['null', null],
+    ['a number', 42],
+    ['an empty object', {}],
+    ['schema only, no steps', { schema: 'cg-pi-receipt/2' }],
+  ];
+  for (const [label, doc] of malformedReceipts) {
+    let result = null;
+    let threw = false;
+    try {
+      result = verifyReceipt(doc, {});
+    } catch {
+      threw = true;
+    }
+    ok(`malformed receipt refused without throwing (${label})`, !threw && result && result.status !== 'VALID');
+  }
+
+  const badDir = mkdtempSync(join(tmpdir(), 'cg-malformed-'));
+  const badCase = join(badDir, 'case.json');
+  const badProof = join(badDir, 'proof.json');
+  const badReceipt = join(badDir, 'receipt.json');
+  writeFileSync(badCase, JSON.stringify({ v: 123, events: 'nope', actor: 'x' }));
+  writeFileSync(badProof, JSON.stringify({ v: 'cg-proof/1', items: 'nope' }));
+  writeFileSync(badReceipt, JSON.stringify({ schema: 'cg-pi-receipt/2' }));
+  const cliCase = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-assurance-case.mjs'), badCase], { encoding: 'utf8' });
+  ok(
+    'the standalone case verifier refuses garbage cleanly (exit 1, no stack trace)',
+    cliCase.status === 1 && /NOT ACCEPTED/.test(cliCase.stdout) && !/at \S+ \(/.test(cliCase.stderr || ''),
+    `status ${cliCase.status}: ${(cliCase.stdout + cliCase.stderr).slice(-200)}`
+  );
+  const cliProof = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-proof.mjs'), badProof], { encoding: 'utf8' });
+  ok(
+    'the standalone proof verifier refuses garbage cleanly (exit 1, no stack trace)',
+    cliProof.status === 1 && /NOT PROVEN/.test(cliProof.stdout) && !/at \S+ \(/.test(cliProof.stderr || ''),
+    `status ${cliProof.status}: ${(cliProof.stdout + cliProof.stderr).slice(-200)}`
+  );
+  const cliReceipt = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-receipt.mjs'), badReceipt], { encoding: 'utf8' });
+  ok(
+    'the standalone receipt verifier refuses garbage cleanly',
+    cliReceipt.status !== 0 && !/at \S+ \(/.test(cliReceipt.stderr || ''),
+    `status ${cliReceipt.status}: ${(cliReceipt.stdout + cliReceipt.stderr).slice(-200)}`
+  );
+  rmSync(badDir, { recursive: true, force: true });
 }
 
 /* ------------------------------------------------------------------ totals */
