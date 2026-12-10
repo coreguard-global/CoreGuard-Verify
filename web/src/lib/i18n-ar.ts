@@ -681,6 +681,22 @@ export const AR: Record<string, string> = {
   'Settlement always leaves the platform in Pi. As settled Pi volume grows, fees step down from 250 to 120 bps, consumer cashback rises, and settlement turns priority. Conversion afterwards is the partner’s own private choice, outside CoreGuard.':
     'التسوية تغادر المنصة دائمًا بالـPi. وكلما نما حجم الـPi المسدّد انخفضت الرسوم من 250 إلى 120 نقطة أساس، وازداد الكاش باك للمستهلك، وأصبحت التسوية ذات أولوية. والتحويل بعد ذلك اختيار خاص بالشريك خارج CoreGuard.',
   'Partner settlement terms': 'شروط تسوية الشركاء',
+  'One alphabet for every financial moment': 'أبجدية واحدة لكل لحظة مالية',
+  'Eleven Pi-native services under one shield: borrow, buy, gift, advance, drive, grow and pay your people — all denominated in Pi and proven by receipts.':
+    'إحدى عشرة خدمة بالـPi تحت درع واحد: اقترض واشترِ وأهدِ وتقدّم بالسُلف وقُد ونمِّ وادفع لفريقك — كلها بالـPi ومُثبتة بالإيصالات.',
+  'Buy now, documented by receipt': 'اشترِ الآن، ووثّقها بإيصال',
+  'The prepaid Pi card, issued with licensed partners': 'بطاقة الـPi مسبقة الدفع، تُصدر مع شركاء مرخّصين',
+  'The Pi marketplace with instant cashback': 'سوق الـPi بكاش باك فوري',
+  'Gift cards with receipt-grade provenance': 'بطاقات هدايا بإثبات مستوى الإيصالات',
+  'Turn settled invoices into advances': 'حوّل فواتيرك المسدّدة إلى سُلف نقدية',
+  'Loans priced from settled evidence': 'قروض تُسعّر من أدلة مسدّدة',
+  'Luxury, travel and homes — collateral-complete': 'فخامة وسفر ومنازل — بضمان مكتمل',
+  'Your car, financed on verified evidence': 'عربيتك بتمويل مُتحقق منه بالأدلة',
+  'Growth products with licensed partners': 'منتجات نمو مع شركاء مرخّصين',
+  'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
+  'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
+  'Built on Pi rails today; cards and investment products arrive through regulated partners, country by country.':
+    'مبنية على سكك الـPi اليوم؛ والبطاقات ومنتجات الاستثمار تصل عبر شركاء منظّمين، دولة بعد دولة.',
   'Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the unsecured surface instead. Financing is indicative until a licensed partner disburses in your country.':
     'حدود صادقة: لا يستطيع أي نظام أن يضمن أن الجميع سيسدد. التصميم مكتمل الضمان يُزيل السطح المكشوف بدل الوعود. والتمويل إرشادي حتى يصرفه شريك مرخّص في بلدك.',
 };

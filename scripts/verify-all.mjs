@@ -3292,6 +3292,15 @@ const main = async () => {
         migrationText.includes('receipts are append-only'),
       'see server/storage.mjs and supabase/migrations/20261210000100_coreguard_append_only.sql'
     );
+    const homeSource = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
+    const arDict = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
+    ok(
+      'the homepage presents the named Pi suite in English and Arabic',
+      ['SANAD', 'SAKK', 'SOUQ', 'HADIA', 'SALAF', 'QARD', 'ZAYN', 'TARIQ', 'NAMAA', 'MIZAN', 'DAWRA'].every((n) => homeSource.includes(`>${n}<`)) &&
+        arDict.includes('أبجدية واحدة لكل لحظة مالية') &&
+        arDict.includes('جمعيات كل دور فيها مكتمل الضمان'),
+      'see docs/BRAND-ECOSYSTEM.md'
+    );
   }
 
   section('Lexical canonical mode and sublinear receipt audit (O(n) addendum)');
