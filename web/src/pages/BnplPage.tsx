@@ -5,10 +5,16 @@
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
+import { currentLang, onLangChange } from '../lib/i18n';
 
 export default function BnplPage() {
   const [amount, setAmount] = useState('100');
   const [tranches, setTranches] = useState('4');
+  const [lang, setLangState] = useState(currentLang);
+  useEffect(() => {
+    setLangState(currentLang());
+    return onLangChange((l) => setLangState(l));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -30,6 +36,7 @@ export default function BnplPage() {
           element: '#bnpl-demo-slot',
           amountUsd: amount,
           tranches: Number(tranches),
+          lang: lang === 'ar' ? 'ar' : 'en',
         });
         if (result && typeof result.catch === 'function') result.catch(() => {});
       } catch {
@@ -39,7 +46,7 @@ export default function BnplPage() {
     return () => {
       alive = false;
     };
-  }, [amount, tranches]);
+  }, [amount, tranches, lang]);
 
   return (
     <PageChrome footer="full">
@@ -81,7 +88,7 @@ export default function BnplPage() {
                 </select>
               </label>
             </div>
-            <div id="bnpl-demo-slot" key={`${amount}-${tranches}`} />
+            <div id="bnpl-demo-slot" key={`${amount}-${tranches}-${lang}`} />
           </div>
 
           <section className="card" style={{ marginTop: 28 }}>
