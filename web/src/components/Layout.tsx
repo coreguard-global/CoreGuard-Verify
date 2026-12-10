@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { loadConfig } from '../lib/session';
-import { currentLang, setLang, type Lang } from '../lib/i18n';
+import { currentLang, onLangChange, setLang, type Lang } from '../lib/i18n';
 import type { PublicConfig } from '../lib/types';
 import type { ToastDetail } from '../lib/api';
 
@@ -76,6 +76,14 @@ const LANG_OPTIONS: Array<{ code: Lang; native: string; short: string }> = [
 export function LangSwitch() {
   const [lang, setLangState] = useState(currentLang);
   const [open, setOpen] = useState(false);
+
+  // The i18n module boots as 'en' and applies the stored language after
+  // mount; resync from the notification so the button can never claim
+  // English while the page renders Arabic (or vice versa).
+  useEffect(() => {
+    setLangState(currentLang());
+    return onLangChange((l) => setLangState(l));
+  }, []);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
