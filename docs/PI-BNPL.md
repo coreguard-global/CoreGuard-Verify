@@ -199,6 +199,15 @@ revocation, reserve exhaustion in a systemic collapse) — it makes both
 *legible on-chain* instead of silent, which is what makes the interim
 rail safe to operate in the open.
 
+## Live demo page
+
+`/bnpl.html` is the judges' surface: the actual embeddable widget
+mounted with the live OKX reference price (amount/tranche controls
+recompute the preview instantly), the worked collar example in both
+languages, and the three-step flow (pick at checkout → confirm inside
+CoreGuard after official Pi sign-in → pay month by month, grouped in
+one schedule). The header's Buy Now, Pay Later tab opens it.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,
