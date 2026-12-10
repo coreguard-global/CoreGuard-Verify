@@ -332,6 +332,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 403: err('Not a participant'), 404: err('Not found') },
       },
     },
+    '/api/circles/shield/plan': {
+      post: {
+        summary: 'Preview an AssuredCircle plan (position-scaled lock requirements + drip retention) and optionally evaluate one position\u2019s collateral completeness',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['memberCount', 'installmentPi'], additionalProperties: true, description: '{memberCount, installmentPi, lockPct?, releaseNowPct?, position?, lockedPi?, guarantorStakePi?}' }),
+        responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid plan parameters') },
+      },
+    },
     '/api/circles': {
       post: {
         summary: 'Create a documented savings circle (جمعية)',

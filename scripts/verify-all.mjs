@@ -22,6 +22,7 @@ import { canonical, canonicalJsonText, canonicalV1 } from '../server/canonical.m
 import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceipt, auditReceiptSample, sampleIndices } from '../server/receipts.mjs';
 import { auditEvidenceFile } from '../server/evidence.mjs';
 import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
+import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3503,6 +3504,63 @@ const main = async () => {
       'a borrower with no settlements gets a precise 422, not an empty credential',
       shieldEmpty.status === 422 && shieldEmpty.json?.code === 'NO_SETTLED_HISTORY',
       `got ${shieldEmpty.status} ${JSON.stringify(shieldEmpty.json)}`
+    );
+  }
+
+  section('AssuredCircle: collateral-complete turns (no unsecured position)');
+  {
+    const plan = planCircle({ memberCount: 5, installmentPi: '100' });
+    const turn1 = plan.turns[0];
+    const turn5 = plan.turns[4];
+    ok(
+      'position 1 locks its full remaining obligations and drips part of the pot',
+      plan.potPi === '500' && turn1.remainingObligationsPi === '400' && turn1.requiredLockPi === '400' && turn1.retainedPi === '150' && turn1.releaseNowPi === '350',
+      JSON.stringify(turn1)
+    );
+    ok(
+      'the final position locks nothing and releases in full',
+      turn5.requiredLockPi === '0' && turn5.retainedPi === '0' && turn5.releaseNowPi === '500',
+      JSON.stringify(turn5)
+    );
+    const lockOnly = evaluateTurn({ plan, position: 1, lockedPi: '400' });
+    ok('a fully locked first turn is collateral-complete', lockOnly.eligible === true && lockOnly.shortfallPi === '0');
+    const mixed = evaluateTurn({ plan, position: 1, lockedPi: '250', guarantorStakePi: '150' });
+    ok('lock plus guarantor stake can complete a turn', mixed.eligible === true && mixed.coveredByGuarantorPi === '150', JSON.stringify(mixed));
+    const short = evaluateTurn({ plan, position: 1, lockedPi: '250' });
+    ok('an uncovered position is refused with the exact shortfall', short.eligible === false && short.shortfallPi === '150', JSON.stringify(short));
+    const slash = slashingPlan({ missedPi: '300', retainedPi: '150', guarantorStakePi: '100', lockedPi: '400' });
+    ok(
+      'a miss is absorbed in order: retained drip, then guarantor, then lock',
+      slash.covered === true && slash.fromRetainedPi === '150' && slash.fromGuarantorPi === '100' && slash.fromLockPi === '50' && slash.residualPi === '0',
+      JSON.stringify(slash)
+    );
+    const slashResidual = slashingPlan({ missedPi: '300', lockedPi: '100' });
+    ok('an uncovered miss reports its residual exposure honestly', slashResidual.covered === false && slashResidual.residualPi === '200');
+    const ago30 = new Date(Date.now() - 30 * 86400000).toISOString();
+    ok(
+      'a member past grace with UNKNOWN evidence is held, never defaulted',
+      evaluateMemberObligation({ dueDate: ago30, lastEvidenceVerdict: 'UNKNOWN' }).state === 'UNKNOWN_HOLD'
+    );
+    let badPlanThrew = false;
+    try {
+      planCircle({ memberCount: 1, installmentPi: '100' });
+    } catch {
+      badPlanThrew = true;
+    }
+    ok('a one-person circle is refused (a جمعية needs at least two members)', badPlanThrew === true);
+
+    const circleAnon = await req('/api/circles/shield/plan', { method: 'POST', body: { memberCount: 5, installmentPi: '100' } });
+    ok('the circle plan preview requires a session (401)', circleAnon.status === 401);
+    const circleUser = await signIn('assured_circle_user');
+    const circlePreview = await req('/api/circles/shield/plan', {
+      method: 'POST',
+      cookie: circleUser.cookie,
+      body: { memberCount: 5, installmentPi: '100', position: 1, lockedPi: '250', guarantorStakePi: '150' },
+    });
+    ok(
+      'the plan preview evaluates position 1 as collateral-complete',
+      circlePreview.status === 200 && circlePreview.json?.plan?.turns?.[0]?.requiredLockPi === '400' && circlePreview.json?.evaluation?.eligible === true,
+      `got ${circlePreview.status}`
     );
   }
 
