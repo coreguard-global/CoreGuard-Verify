@@ -43,6 +43,7 @@ import {
   sha256hex as assuranceSha256,
 } from './assurance.mjs';
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
+import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -3677,10 +3678,46 @@ route('POST', '/api/circles', async (req, res, ctx) => {
     status: 'active',
     createdAt: new Date().toISOString(),
   };
+  // AssuredCircle plan (additive): position-scaled lock requirements are
+  // planning evidence on the circle record; existing flows are unchanged.
+  circle.assuredPlan = planCircle({ memberCount: members.length, installmentPi: String(circle.contributionPi) });
   db().circles.unshift(circle);
   save();
   event('circle.created', { circleId: circle.id, members: members.length, rounds: roundsCount, actor: ctx.session.username });
   json(res, 201, { circle: circleView(circle) });
+});
+
+// AssuredCircle preview: collateral-complete plan for a proposed جمعية
+// (members x installment), optionally evaluating one position against a
+// member's locked deposit + guarantor stake. Pure planning — moves nothing.
+route('POST', '/api/circles/shield/plan', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  let plan;
+  try {
+    plan = planCircle({
+      memberCount: body.memberCount,
+      installmentPi: body.installmentPi,
+      lockPct: body.lockPct,
+      releaseNowPct: body.releaseNowPct,
+    });
+  } catch (err) {
+    return json(res, 422, { error: err.message, code: 'INVALID_PLAN' });
+  }
+  let evaluation = null;
+  if (body.position != null) {
+    try {
+      evaluation = evaluateCircleTurn({
+        plan,
+        position: body.position,
+        lockedPi: body.lockedPi != null ? String(body.lockedPi) : '0',
+        guarantorStakePi: body.guarantorStakePi != null ? String(body.guarantorStakePi) : '0',
+      });
+    } catch (err) {
+      return json(res, 422, { error: err.message, code: 'INVALID_PLAN' });
+    }
+  }
+  json(res, 200, { plan, evaluation });
 });
 
 route('GET', '/api/circles/mine', async (req, res, ctx) => {

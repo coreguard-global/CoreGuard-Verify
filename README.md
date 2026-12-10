@@ -492,6 +492,7 @@ verifiable during rotation.
 - `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.
 - `docs/CG-GUARD.md` — guarded operations: input binding, single execution, output binding, durable log and independent verifier.
 - `docs/REPAYMENT-SHIELD.md` — seven-layer anti-evasion financing: revenue-intercept waterfall, evidence-grade default states, portable repayment passport.
+- `docs/ASSURED-CIRCLES.md` — collateral-complete جمعيات: position-scaled locks, drip retention, ordered coverage waterfall, evidence-grade member states.
 - `docs/UNIFIED-ASSURANCE.md` — `cg-assurance/1`: the five linked elements, the state machine, durable nonces, the Pi adapter, `cg-proof/1` and the twelve adversarial scenarios.
 - `docs/PI-INTEGRATION-STATUS.md` — per-capability code/execution status, superseding the stale `NOT_BUILT` labels; lists the external gates that remain.
 - `docs/OPERATIONS.md` — configuration, retention, storage backends, proxy, secrets, logs and metrics.
@@ -519,7 +520,7 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
 web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
            vite build output lands in public/ (pages, design system, brand assets,
            embed-badge.js, sdk/pi-verify.mjs)
-scripts/   verify-all.mjs (557 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
+scripts/   verify-all.mjs (568 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
            verify-receipt.mjs · verify-assurance-case.mjs · verify-proof.mjs (standalone verifiers) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
