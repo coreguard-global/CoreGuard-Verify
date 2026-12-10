@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadConfig } from '../lib/session';
+import { api } from '../lib/api';
 import { currentLang, onLangChange, setLang, type Lang } from '../lib/i18n';
 import type { PublicConfig } from '../lib/types';
 import type { ToastDetail } from '../lib/api';
@@ -200,18 +201,31 @@ export function BrandMark() {
 }
 
 export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string; label: string }> }) {
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api<{ user: { username: string } | null }>('/api/me')
+      .then((me) => {
+        if (alive && me.user && String(me.user.username).toLowerCase() === 'eslamheshamx') setIsAdmin(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const links = [...NAV_LINKS];
   for (const extra of extraLinks) {
     const at = links.findIndex((l) => l.href === extra.href);
     if (at >= 0) links[at] = extra;
     else links.push(extra);
   }
+  const allLinks = isAdmin ? [...links, { href: '/admin.html', label: 'Admin' }] : links;
   return (
     <header className="nav">
       <div className="wrap nav-in">
         <BrandMark />
         <nav className="nav-links">
-          {links.map((l) => (
+          {allLinks.map((l) => (
             <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})}>
               {l.label}
             </a>
