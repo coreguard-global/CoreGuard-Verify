@@ -45,6 +45,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
+import { evaluateOrigination, planBnpl, settleInstallment } from './pi-bnpl.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -2683,6 +2684,39 @@ route('POST', '/api/partners/settle/quote', async (req, res, ctx) => {
     return json(res, 422, { error: err.message, code: 'INVALID_SETTLEMENT' });
   }
   json(res, 200, quote);
+});
+
+// BNPL quote: value-denominated installment plan with a volatility collar.
+// Quote/preview only — disbursement is by a licensed lending partner; every
+// installment itself settles in Pi only (lib/pi-bnpl.mjs owns the math).
+route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  try {
+    const plan = planBnpl({
+      amountUsd: body.amountUsd,
+      tranches: body.tranches,
+      referencePriceUsd: body.referencePriceUsd,
+      bandPct: body.bandPct,
+      feeBps: body.feeBps,
+      reserveSharePctOfFee: body.reserveSharePctOfFee,
+    });
+    const reserveUsd = String(db().bnplReserveUsd || '0');
+    const origination = evaluateOrigination({ reserveUsd, openValueUsd: String(db().bnplOpenValueUsd || '0') });
+    const preview =
+      body.priceNowUsd != null
+        ? settleInstallment({
+            trancheValueUsd: plan.tranches[0].valueUsd,
+            referencePriceUsd: plan.referencePriceUsd,
+            priceNowUsd: String(body.priceNowUsd),
+            bandPct: plan.bandPct,
+            reserveBalanceUsd: reserveUsd,
+          })
+        : null;
+    json(res, 200, { plan, origination, preview, currency: 'PI' });
+  } catch (err) {
+    json(res, 422, { error: err.message, code: 'INVALID_BNPL' });
+  }
 });
 
 route('POST', '/api/finance/shield/passport', async (req, res, ctx) => {

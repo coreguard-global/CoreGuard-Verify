@@ -691,6 +691,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid settlement parameters') },
       },
     },
+    '/api/bnpl/quote': {
+      post: {
+        summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['amountUsd', 'tranches', 'referencePriceUsd'], additionalProperties: true, description: '{amountUsd, tranches, referencePriceUsd, bandPct?, feeBps?, reserveSharePctOfFee?, priceNowUsd?}' }),
+        responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid BNPL parameters') },
+      },
+    },
     '/api/finance/shield/passport': {
       post: {
         summary: 'Issue the caller\u2019s repayment passport (signed receipt over verified settlements) plus deterministic RepaymentShield terms; 422 with no settled history',

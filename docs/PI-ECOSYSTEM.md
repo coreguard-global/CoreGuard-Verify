@@ -40,6 +40,14 @@ seven-layer RepaymentShield. A ValU-grade frontend on CoreGuard rails is
 strictly more provable: every purchase, installment, and settlement
 carries its own verifiable evidence.
 
+**Buy Now, Pay Later (the installment engine):** value-denominated
+tranches inside a ±20% volatility collar around the origination price —
+buyer Pi capped at the band edge, merchant floored at (1−band) of value
+from a fee-funded Volatility Reserve, moon surpluses credited back to
+that reserve, and origination circuit-breaker below a 5% reserve ratio.
+Any merchant/app/company on any chain can plug in by settling in Pi.
+Full mechanism: `docs/PI-BNPL.md`.
+
 ## The Pi-only settlement doctrine (and why partners will ask for Pi)
 
 - **One rail.** The platform settles partners in Pi. Full stop. There is

@@ -24,6 +24,7 @@ import { auditEvidenceFile } from '../server/evidence.mjs';
 import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
+import { evaluateOrigination, planBnpl, settleInstallment } from '../server/pi-bnpl.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3658,6 +3659,77 @@ const main = async () => {
     );
     const quoteBad = await req('/api/partners/settle/quote', { method: 'POST', cookie: quoteUser.cookie, body: { amountPi: '0' } });
     ok('a zero settlement quote is refused (422)', quoteBad.status === 422);
+  }
+
+  section('Pi BNPL collar: volatility-shared installments (nobody eats the whole crash)');
+  {
+    const plan = planBnpl({ amountUsd: '1000', tranches: 10, referencePriceUsd: '1' });
+    ok(
+      'each tranche is $100 of value with a known Pi range at the band edges',
+      plan.tranches.length === 10 && plan.tranches[0].valueUsd === '100' && plan.tranches[0].maxPiAtFloor === '125' && plan.tranches[0].minPiAtCap === '83.3333334',
+      JSON.stringify(plan.tranches[0])
+    );
+    ok(
+      'origination splits the 2.5% merchant fee into reserve and platform net',
+      plan.totals.feeUsd === '25' && plan.totals.reserveContributionUsd === '7.5' && plan.totals.platformNetUsd === '17.5',
+      JSON.stringify(plan.totals)
+    );
+    const samePrice = settleInstallment({ trancheValueUsd: '100', referencePriceUsd: '1', priceNowUsd: '1', reserveBalanceUsd: '1000' });
+    ok('at the origination price the buyer pays 100 Pi and the seller receives full value', samePrice.piDuePi === '100' && samePrice.sellerPayoutUsd === '100' && samePrice.reserveDrawUsd === '0');
+    const crash = settleInstallment({ trancheValueUsd: '100', referencePriceUsd: '1', priceNowUsd: '0.05', reserveBalanceUsd: '1000' });
+    ok(
+      'a 95% crash caps the buyer at the band edge and floors the seller from the reserve',
+      crash.piDuePi === '125' && crash.buyerCapped === true && crash.sellerPayoutUsd === '80' && crash.reserveDrawUsd === '73.75' && crash.residualUsd === '0',
+      JSON.stringify(crash)
+    );
+    const moon = settleInstallment({ trancheValueUsd: '100', referencePriceUsd: '1', priceNowUsd: '10', reserveBalanceUsd: '1000' });
+    ok(
+      'a 10x moon pays the seller exactly tranche value and banks the surplus in the reserve',
+      moon.piDuePi === '83.3333334' && moon.sellerPayoutUsd === '100' && moon.reserveCreditUsd === '733.333334' && moon.reserveAfterUsd === '1733.333334',
+      JSON.stringify(moon)
+    );
+    const inside = settleInstallment({ trancheValueUsd: '100', referencePriceUsd: '1', priceNowUsd: '0.9', reserveBalanceUsd: '0' });
+    ok('inside the band the Pi amount floats and the seller is whole with no reserve draw', inside.piDuePi === '111.1111112' && inside.sellerPayoutUsd === '100' && inside.reserveDrawUsd === '0');
+    const thin = settleInstallment({ trancheValueUsd: '100', referencePriceUsd: '1', priceNowUsd: '0.05', reserveBalanceUsd: '10' });
+    ok(
+      'beyond the reserve the residual exposure is reported, never hidden',
+      thin.reserveDrawUsd === '10' && thin.residualUsd === '63.75' && thin.sellerPayoutUsd === '16.25',
+      JSON.stringify(thin)
+    );
+    ok(
+      'origination pauses below a 5% reserve ratio and accepts above it',
+      evaluateOrigination({ reserveUsd: '300', openValueUsd: '10000' }).acceptsNewOriginations === false &&
+        evaluateOrigination({ reserveUsd: '700', openValueUsd: '10000' }).status === 'THIN' &&
+        evaluateOrigination({ reserveUsd: '1500', openValueUsd: '10000' }).status === 'HEALTHY'
+    );
+    const bnplBad = (fn) => {
+      try {
+        fn();
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    ok(
+      'zero-value plans and zero prices are refused',
+      bnplBad(() => planBnpl({ amountUsd: '0', tranches: 4, referencePriceUsd: '1' })) &&
+        bnplBad(() => settleInstallment({ trancheValueUsd: '10', referencePriceUsd: '1', priceNowUsd: '0' }))
+    );
+    const bnplAnon = await req('/api/bnpl/quote', { method: 'POST', body: { amountUsd: '1000', tranches: 10, referencePriceUsd: '1' } });
+    ok('the BNPL quote requires a session (401)', bnplAnon.status === 401);
+    const bnplUser = await signIn('bnpl_quote_user');
+    const bnplQuote = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: bnplUser.cookie,
+      body: { amountUsd: '1000', tranches: 10, referencePriceUsd: '1' },
+    });
+    ok(
+      'a BNPL quote prices ten $100 tranches with known Pi bounds',
+      bnplQuote.status === 200 && bnplQuote.json?.plan?.tranches?.length === 10 && bnplQuote.json?.plan?.totals?.feeUsd === '25' && bnplQuote.json?.currency === 'PI',
+      `got ${bnplQuote.status}`
+    );
+    const bnplBadQuote = await req('/api/bnpl/quote', { method: 'POST', cookie: bnplUser.cookie, body: { amountUsd: 'abc', tranches: 10, referencePriceUsd: '1' } });
+    ok('a malformed BNPL quote is refused (422)', bnplBadQuote.status === 422);
   }
 
   section('Release assets (signed checksums + SBOM)');
