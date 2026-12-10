@@ -2,7 +2,7 @@
   "name": "coreguard-pi-verify",
   "version": "0.1.0",
   "private": true,
-  "description": "CoreGuard Pi Verify — verifiable execution receipts for Pi Network payments",
+  "description": "CoreGuard Pi Verify \u2014 verifiable execution receipts for Pi Network payments",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -15,6 +15,9 @@
     "verify:piar1-binding": "node scripts/verify-piar1-binding.mjs",
     "verify:p1": "node scripts/verify-p1.mjs",
     "verify:p3p4": "node scripts/verify-p3p4.mjs",
+    "verify:assurance": "node scripts/verify-assurance.mjs",
+    "verify:assurance-case": "node scripts/verify-assurance-case.mjs",
+    "verify:proof": "node scripts/verify-proof.mjs",
     "verify:postgres": "node scripts/verify-postgres.mjs",
     "verify:supabase": "node scripts/verify-supabase.mjs",
     "check:submission": "node scripts/check-submission.mjs",

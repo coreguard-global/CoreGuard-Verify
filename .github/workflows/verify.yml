@@ -94,6 +94,9 @@ jobs:
           echo "edited receipt rejected as expected:"
           cat /tmp/tampered.out
 
+      - name: Unified execution assurance (12 adversarial cases + proof backend)
+        run: npm run verify:assurance
+
       - name: Server log on failure
         if: failure()
         run: cat /tmp/cg-server.log || true
