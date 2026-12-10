@@ -696,6 +696,10 @@ export const AR: Record<string, string> = {
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
   'Explore': 'اكتشف',
+  'Settlement always leaves the platform in Pi. As settled Pi volume grows, fees step down from 250 to 120 bps, consumer cashback rises, and settlement turns priority. Conversion afterwards is the partner\'s own private choice, outside CoreGuard.':
+    'التسوية تغادر المنصة دائمًا بالـPi. وكلما نما حجم الـPi المسدّد انخفضت الرسوم من 250 إلى 120 نقطة أساس، وازداد الكاش باك للمستهلك، وأصبحت التسوية ذات أولوية. والتحويل بعد ذلك اختيار خاص بالشريك خارج CoreGuard.',
+  'Sign in with Pi (browser)': 'سجّل الدخول بـPi (المتصفح)',
+  'Sanctions attestation': 'إقرار الامتثال للعقوبات',
   'Built on Pi rails today; cards and investment products arrive through regulated partners, country by country.':
     'مبنية على سكك الـPi اليوم؛ والبطاقات ومنتجات الاستثمار تصل عبر شركاء منظّمين، دولة بعد دولة.',
   'Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the unsecured surface instead. Financing is indicative until a licensed partner disburses in your country.':

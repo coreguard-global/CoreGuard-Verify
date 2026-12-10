@@ -1,8 +1,8 @@
 /* Site chrome: header, footers, toasts, config context, mode chip. */
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { loadConfig } from '../lib/session';
-import { currentLang, setLang } from '../lib/i18n';
+import { currentLang, setLang, type Lang } from '../lib/i18n';
 import type { PublicConfig } from '../lib/types';
 import type { ToastDetail } from '../lib/api';
 
@@ -63,79 +63,89 @@ function isActive(href: string): boolean {
   return here === href || here.startsWith(href.replace(/\.html$/, '/'));
 }
 
+const LANG_OPTIONS: Array<{ code: Lang; native: string; short: string }> = [
+  { code: 'en', native: 'English', short: 'EN' },
+  { code: 'ar', native: 'العربية', short: 'AR' },
+  { code: 'fr', native: 'Français', short: 'FR' },
+  { code: 'es', native: 'Español', short: 'ES' },
+  { code: 'pt', native: 'Português', short: 'PT' },
+  { code: 'id', native: 'Bahasa Indonesia', short: 'ID' },
+  { code: 'hi', native: 'हिन्दी', short: 'HI' },
+];
+
 export function LangSwitch() {
-  const [lang] = useState(currentLang);
+  const [lang, setLangState] = useState(currentLang);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const current = LANG_OPTIONS.find((l) => l.code === lang) || LANG_OPTIONS[0];
+  const pick = (code: Lang) => {
+    setLangState(code);
+    setOpen(false);
+    setLang(code);
+  };
+
   return (
-    <div className="lang-switch" role="group" aria-label={lang === 'ar' ? 'اللغة' : 'Language'}>
+    <div className="lang-menu" ref={ref}>
       <button
         type="button"
-        className="lang-btn"
-        data-lang="en"
-        aria-pressed={lang === 'en'}
-        onClick={() => setLang('en')}
+        className="lang-menu-btn"
+        data-lang={lang}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={lang === 'ar' ? 'اللغة' : 'Language'}
+        onClick={() => setOpen((v) => !v)}
       >
-        EN
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18" />
+          <path d="M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z" />
+        </svg>
+        <span lang={lang}>{current.native}</span>
+        <span className="lang-caret" aria-hidden="true">
+          ▾
+        </span>
       </button>
-      <button
-        type="button"
-        className="lang-btn"
-        data-lang="ar"
-        lang="ar"
-        aria-pressed={lang === 'ar'}
-        onClick={() => setLang('ar')}
-      >
-        العربية
-      </button>
-      <button
-        type="button"
-        className="lang-btn"
-        data-lang="fr"
-        lang="fr"
-        aria-pressed={lang === 'fr'}
-        onClick={() => setLang('fr')}
-      >
-        FR
-      </button>
-      <button
-        type="button"
-        className="lang-btn"
-        data-lang="es"
-        lang="es"
-        aria-pressed={lang === 'es'}
-        onClick={() => setLang('es')}
-      >
-        ES
-      </button>
-      <button
-        type="button"
-        className="lang-btn"
-        data-lang="pt"
-        lang="pt"
-        aria-pressed={lang === 'pt'}
-        onClick={() => setLang('pt')}
-      >
-        PT
-      </button>
-      <button
-        type="button"
-        className="lang-btn"
-        data-lang="id"
-        lang="id"
-        aria-pressed={lang === 'id'}
-        onClick={() => setLang('id')}
-      >
-        ID
-      </button>
-      <button
-        type="button"
-        className="lang-btn"
-        data-lang="hi"
-        lang="hi"
-        aria-pressed={lang === 'hi'}
-        onClick={() => setLang('hi')}
-      >
-        HI
-      </button>
+      {open && (
+        <div className="lang-panel" role="listbox" aria-label={lang === 'ar' ? 'اللغة' : 'Language'}>
+          {LANG_OPTIONS.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              role="option"
+              aria-selected={l.code === lang}
+              className={`lang-option${l.code === lang ? ' active' : ''}`}
+              data-lang={l.code}
+              lang={l.code}
+              onClick={() => pick(l.code)}
+            >
+              <span className="lang-option-name">{l.native}</span>
+              <span className="lang-option-code">{l.code === 'ar' ? 'AR · RTL' : l.short}</span>
+              {l.code === lang && (
+                <span className="lang-option-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

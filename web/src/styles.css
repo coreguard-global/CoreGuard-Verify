@@ -739,38 +739,89 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   }
 }
 
-.lang-switch {
+.lang-menu {
+  position: relative;
+  margin-inline-start: 10px;
+}
+.lang-menu-btn {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-inline-start: 10px;
-  padding: 3px;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: rgba(245, 247, 250, 0.03);
-}
-.lang-btn {
-  min-width: 44px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
+  color: var(--ice);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
-.lang-btn[aria-pressed="true"] {
+.lang-menu-btn:hover,
+.lang-menu-btn[aria-expanded="true"] {
+  border-color: rgba(255, 138, 0, 0.45);
+  background: rgba(255, 138, 0, 0.08);
+}
+.lang-caret {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--orange);
+  transition: transform 0.18s ease;
+}
+.lang-menu-btn[aria-expanded="true"] .lang-caret {
+  transform: rotate(180deg);
+}
+.lang-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  min-width: 232px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(11, 15, 20, 0.92);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--glow);
+  z-index: 60;
+  animation: lang-in 0.16s ease-out;
+}
+@keyframes lang-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.lang-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: start;
+}
+.lang-option:hover { background: rgba(255, 138, 0, 0.1); }
+.lang-option.active {
   background: rgba(255, 138, 0, 0.14);
   color: var(--ice);
-  box-shadow: inset 0 0 0 1px rgba(255, 138, 0, 0.32);
 }
-.lang-btn:hover { color: var(--ice); }
+.lang-option-name { flex: 1; font-weight: 600; }
+.lang-option-code {
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+.lang-option-check { color: var(--orange); font-weight: 700; }
 @media (max-width: 720px) {
-  .lang-switch { margin-inline-start: 0; order: 3; }
-  .lang-btn { min-width: 44px; min-height: 36px; }
+  .lang-menu { margin-inline-start: 0; order: 3; }
+  .lang-menu-btn { min-height: 40px; }
 }
 
 /* Arabic: a font that actually has the glyphs, no letter-spacing on a cursive
