@@ -24,7 +24,7 @@ import { auditEvidenceFile } from '../server/evidence.mjs';
 import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
-import { evaluateOrigination, planBnpl, settleInstallment } from '../server/pi-bnpl.mjs';
+import { evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3789,6 +3789,20 @@ const main = async () => {
         Array.isArray(adminOk.json?.people) &&
         String(adminOk.json?.admin?.username || '').toLowerCase().replace(/^sandbox_/, '') === 'eslamheshamx',
       `got ${adminOk.status} ${JSON.stringify(adminOk.json?.metrics || adminOk.json)}`
+    );
+  }
+
+  section('BNPL reference-price authority and grouped schedule view');
+  {
+    ok(
+      'a server-configured reference price overrides client-supplied prices',
+      resolveReferencePrice('2', '1') === '1' && resolveReferencePrice('2', undefined) === '2' && resolveReferencePrice('2', '') === '2'
+    );
+    const sanadSource = readFileSync(join(ROOT, 'web/src/pages/SanadPage.tsx'), 'utf8');
+    ok(
+      'the app shows grouped installments and the credit-line rationale',
+      sanadSource.includes('My installments') && sanadSource.includes('/api/bnpl/mine') && sanadSource.includes('Your limit:'),
+      'see web/src/pages/SanadPage.tsx'
     );
   }
 

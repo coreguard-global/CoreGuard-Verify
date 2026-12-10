@@ -45,7 +45,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
-import { evaluateOrigination, planBnpl, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -2765,7 +2765,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
     const plan = planBnpl({
       amountUsd: body.amountUsd,
       tranches: body.tranches,
-      referencePriceUsd: body.referencePriceUsd,
+      referencePriceUsd: resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD),
       bandPct: body.bandPct,
       feeBps: body.feeBps,
       reserveSharePctOfFee: body.reserveSharePctOfFee,

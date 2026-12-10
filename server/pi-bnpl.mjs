@@ -253,3 +253,16 @@ export function referencePriceFrom(installmentPi, valueUsd) {
   const valueMicro = toMicro(valueUsd, 'valueUsd');
   return fromMicro((valueMicro * STROOP) / piUnits);
 }
+
+/**
+ * Resolve the origination reference price with server authority: when the
+ * deployment configures PI_BNPL_REFERENCE_PRICE_USD (its own trusted feed),
+ * client-supplied prices are overridden — a buyer or merchant cannot move
+ * the collar bands by naming their own price. Without the env, the caller's
+ * declared price is used as-is (sandbox/demo deployments), still recorded
+ * verbatim in the issued plan.
+ */
+export function resolveReferencePrice(bodyValue, envValue) {
+  const chosen = envValue != null && String(envValue).trim() !== '' ? envValue : bodyValue;
+  return fromMicro(toMicro(chosen, 'referencePriceUsd'));
+}
