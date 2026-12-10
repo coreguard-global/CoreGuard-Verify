@@ -73,6 +73,32 @@ in ordinary stresses, reports residual exposure to the micro-unit when the
 reserve is exhausted, and pauses origination before the tail can grow.
 Anyone promising more than that is not describing a financial product.
 
+## Embeddable widget + my installments
+
+Any partner — mall, merchant, Web2/Web3 app, company, factory — embeds
+the branded payment-method card with one snippet:
+
+```html
+<script type="module">
+  import { mountBnpl } from 'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js';
+  mountBnpl({ element: '#bnpl-slot', amountUsd: '100', referencePriceUsd: '1', tranches: 4 });
+</script>
+<div id="bnpl-slot"></div>
+```
+
+The card carries the shield, wordmark, "Pay with Pi through CoreGuard"
+and "Buy Now, Pay Later · installments in Pi only" — in English by
+default, in Arabic automatically when the host page is Arabic. It
+computes the same collar plan locally as a preview (identical math to
+`planBnpl`); the binding plan is issued server-side when the customer
+continues into CoreGuard and signs in with Pi through the official SDK.
+The widget never collects keys or payments. The full integration guide is this section plus the widget file header.
+
+Pioneers track their own schedule at `GET /api/bnpl/mine`: every facility
+tranche and sanad installment unified, sorted by due date, with paid
+count, outstanding total (exact stroop sum), and next due date —
+server-derived from settled records, session-gated.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

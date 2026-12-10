@@ -134,6 +134,55 @@ export default function PartnerPage() {
             </div>
           </div>
 
+          <section className="card" style={{ marginBottom: 22 }}>
+            <div className="card-hd">
+              <h3>Founding partners wall</h3>
+              <span className="pill pill-orange">OPEN</span>
+            </div>
+            <p className="small muted">
+              Brands, factories, malls, apps and merchants — inside Pi, beyond Pi, anywhere: your logo here, your
+              offer here, settled in Pi.
+            </p>
+            <div className="grid grid-3 mt-14">
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Malls & retail stores</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Electronics & appliances</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Fashion & beauty</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Travel, stays & experiences</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Clinics & education</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Factories & wholesale</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Web2 & Web3 apps</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Global & local brands</h3>
+                <p className="small muted mt-8">Founding partner — Pi settlement, instant cashback for your customers.</p>
+              </div>
+            </div>
+            <p className="small muted mt-14">
+              Founding partners shape the first offers wall: cashback, discounts and launch pricing for Pioneers
+              are published here as partners join — no fake logos, no paid placements.
+            </p>
+          </section>
+
           <div className="split">
             <div className="stack">
               <section className="card">

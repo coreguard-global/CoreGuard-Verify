@@ -691,6 +691,13 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid settlement parameters') },
       },
     },
+    '/api/bnpl/mine': {
+      get: {
+        summary: 'The caller\u2019s unified installment schedule (facility tranches + sanad installments) with outstanding total and next due date',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
     '/api/bnpl/quote': {
       post: {
         summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',
