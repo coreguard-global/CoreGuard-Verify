@@ -3320,6 +3320,16 @@ const main = async () => {
       layoutFull.includes('splash-phrase') && layoutFull.includes('Value comes from daily use') && phraseEverywhere,
       'see Splash in web/src/components/Layout.tsx'
     );
+    const gateSource = readFileSync(join(ROOT, 'web/src/components/SignInGate.tsx'), 'utf8');
+    const paySource = readFileSync(join(ROOT, 'web/src/pages/PayPage.tsx'), 'utf8');
+    ok(
+      'the app opens behind a branded Sign in with Pi gate using the official SDK scopes',
+      gateSource.includes('Sign in with Pi') &&
+        gateSource.includes('Wallet address: Your wallet address') &&
+        paySource.includes("'wallet_address'") &&
+        paySource.includes('SignInGate'),
+      'see web/src/components/SignInGate.tsx'
+    );
   }
 
   section('Lexical canonical mode and sublinear receipt audit (O(n) addendum)');

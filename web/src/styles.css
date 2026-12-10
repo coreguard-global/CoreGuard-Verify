@@ -826,6 +826,60 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .lang-menu-btn { min-height: 40px; }
 }
 
+/* Sign-in gate: branded first screen over the app shell. Authorization
+   itself always runs through the official Pi SDK (Pi Browser's own
+   consent dialog) — this layer only introduces the app and the scopes. */
+.signin-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(120% 120% at 50% 18%, rgba(255, 176, 58, 0.3), rgba(11, 15, 20, 0.9) 72%);
+  backdrop-filter: blur(6px);
+}
+.signin-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--deep-2);
+  box-shadow: var(--glow);
+}
+.signin-logo {
+  width: 64px;
+  height: 64px;
+  padding: 8px;
+  border-radius: 18px;
+  background: #ffffff;
+}
+.signin-word {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ice);
+}
+.signin-word span { color: var(--orange); }
+.signin-title { margin: 0; font-size: 22px; }
+.signin-scopes {
+  text-align: start;
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text);
+}
+.signin-btn { width: 100%; margin-top: 4px; }
+
 /* Brand splash: first load + internal navigation transitions. Orange
    brand gradient (never black), shield badge, daily-use phrase, loader. */
 .splash {
