@@ -31,7 +31,7 @@
  * on their next page load — pinning ?v= is supported for hosts that want
  * a frozen version, at their own risk of going stale.
  */
-export const WIDGET_VERSION = '1.1.0';
+export const WIDGET_VERSION = '1.2.0';
 
 const STRINGS = {
   en: {
@@ -120,16 +120,20 @@ export function planBnplPreview({ amountUsd, tranches = 4, referencePriceUsd, ba
 }
 
 const CSS = `
-.card{font-family:Inter,system-ui,sans-serif;border:1px solid rgba(255,138,0,.35);border-radius:20px;overflow:hidden;background:#0E141B;color:#E6ECF5;max-width:420px;box-shadow:0 24px 60px -28px rgba(255,138,0,.45)}
-.band{position:relative;overflow:hidden;padding:18px;background:linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)}
-.mark{position:absolute;right:-14px;top:-10px;width:92px;height:92px;opacity:.16;transform:rotate(8deg)}
-.brand{position:relative;font-weight:800;font-size:15px;letter-spacing:.4px;color:#fff}
-.title{position:relative;font-size:20px;font-weight:800;color:#431407;margin-top:2px}
-.body{padding:14px 18px 18px;display:flex;flex-direction:column;gap:8px}
+.card{font-family:Inter,system-ui,sans-serif;border:1px solid rgba(255,138,0,.4);border-radius:22px;overflow:hidden;background:linear-gradient(180deg,#141C26,#0B0F14);color:#E6ECF5;max-width:430px;box-shadow:0 24px 60px -28px rgba(255,138,0,.5)}
+.head{display:flex;align-items:center;gap:14px;padding:18px 20px 0}
+.logo{width:60px;height:60px;flex:0 0 auto}
+.headtext{display:flex;flex-direction:column;gap:4px;min-width:0}
+.brandrow{display:flex;align-items:center;gap:10px}
+.brand{font-weight:800;font-size:16px;color:#fff;letter-spacing:.3px}
+.brand span{color:#FF8A00}
+.pill{font-size:10px;font-weight:800;letter-spacing:1px;color:#FFB03A;border:1px solid rgba(255,138,0,.55);border-radius:999px;padding:4px 10px}
+.title{font-size:20px;font-weight:800;color:#fff;line-height:1.25}
+.body{padding:14px 20px 20px;display:flex;flex-direction:column;gap:10px}
 .sub{font-size:13px;color:#93A1B4}
-.plan{font-size:15px;font-weight:700;color:#F5F7FA}
+.plan{font-size:13.5px;font-weight:600;color:#E6ECF5;background:rgba(255,255,255,.04);border:1px solid rgba(245,247,250,.1);border-radius:12px;padding:10px 12px}
 .fine{font-size:11px;color:#78889C;line-height:1.5}
-.cta{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:15px;color:#fff;background:linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04);border-radius:999px;padding:12px 18px}
+.cta{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:15px;color:#fff;background:linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04);border-radius:999px;padding:12px 18px;box-shadow:0 10px 26px -12px rgba(255,138,0,.7)}
 .cta:hover{filter:brightness(1.07)}
 `;
 
@@ -182,10 +186,12 @@ function renderInto(root, opts, plan, lang) {
   root.innerHTML = `
     <style>${CSS}</style>
     <div class="card" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
-      <div class="band">
-        <img class="mark" src="${endpoint}/assets/brand/shield.png" alt="" aria-hidden="true" />
-        <div class="brand">CoreGuard</div>
-        <div class="title">${t.title}</div>
+      <div class="head">
+        <img class="logo" src="${endpoint}/assets/brand/shield-mark.svg" alt="" aria-hidden="true" />
+        <div class="headtext">
+          <div class="brandrow"><span class="brand">Core<span>Guard</span></span><span class="pill">BNPL</span></div>
+          <div class="title">${t.title}</div>
+        </div>
       </div>
       <div class="body">
         <div class="sub">${t.sub}</div>
@@ -242,7 +248,7 @@ function renderPlanWithPrice(opts, referencePriceUsd, host, lang, endpoint) {
 function renderUnavailable(host, opts, lang, endpoint) {
   const t = STRINGS[lang];
   const cta = opts.ctaUrl || endpoint + '/sanad.html';
-  host.innerHTML = `<style>${CSS}</style><div class="card" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><div class="band"><div class="brand">CoreGuard</div><div class="title">${t.title}</div></div><div class="body"><div class="sub">${t.sub}</div><div class="fine">${t.priceDown}</div><a class="cta" href="${cta}" target="_top" rel="noopener">${t.cta}</a></div></div>`;
+  host.innerHTML = `<style>${CSS}</style><div class="card" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><div class="head"><img class="logo" src="${endpoint}/assets/brand/shield-mark.svg" alt="" aria-hidden="true" /><div class="headtext"><div class="brandrow"><span class="brand">Core<span>Guard</span></span><span class="pill">BNPL</span></div><div class="title">${t.title}</div></div></div><div class="body"><div class="sub">${t.sub}</div><div class="fine">${t.priceDown}</div><a class="cta" href="${cta}" target="_top" rel="noopener">${t.cta}</a></div></div>`;
 }
 
 const api = { mount: mountBnpl, mountBnpl, planBnplPreview, version: WIDGET_VERSION };

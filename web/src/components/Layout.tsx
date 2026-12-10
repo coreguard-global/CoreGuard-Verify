@@ -347,7 +347,7 @@ function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
   return (
     <div className={`splash${leaving ? ' splash-leaving' : ''}`} aria-hidden="true">
       <div className="splash-in">
-        <img className="splash-logo" src="/assets/brand/shield.png" alt="" width={92} height={92} />
+        <img className="splash-logo" src="/assets/brand/shield-mark.svg" alt="" width={92} height={92} />
         <div className="splash-word">
           Core<span>Guard</span>
         </div>
