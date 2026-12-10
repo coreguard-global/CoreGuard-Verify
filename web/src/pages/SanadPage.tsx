@@ -121,6 +121,8 @@ export default function SanadPage() {
   const [bnplQuery, setBnplQuery] = useState<{ amountUsd: string; tranches: string; referencePriceUsd: string } | null>(null);
   const [bnplPlan, setBnplPlan] = useState<any>(null);
   const [bnplBusy, setBnplBusy] = useState(false);
+  const [bnplCreditLine, setBnplCreditLine] = useState<any>(null);
+  const [mineGroups, setMineGroups] = useState<any[]>([]);
 
   // BNPL deep link from a partner widget: ?bnpl=1&amountUsd=..&tranches=..&referencePriceUsd=..
   // The plan itself is always re-issued by the server after Pi sign-in;
@@ -144,7 +146,10 @@ export default function SanadPage() {
           method: 'POST',
           body: { amountUsd: bnplQuery.amountUsd, tranches: Number(bnplQuery.tranches), referencePriceUsd: bnplQuery.referencePriceUsd },
         });
-        if (alive) setBnplPlan(res.plan || null);
+        if (alive) {
+          setBnplPlan(res.plan || null);
+          setBnplCreditLine(res.creditLine || null);
+        }
       } catch {
         if (alive) setBnplPlan(null);
       }
@@ -153,6 +158,22 @@ export default function SanadPage() {
       alive = false;
     };
   }, [bnplQuery, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await api<any>('/api/bnpl/mine');
+        if (alive) setMineGroups(res.groups || []);
+      } catch {
+        /* the panel simply stays empty */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [user]);
 
   const confirmBnpl = useCallback(async () => {
     if (!bnplPlan) return;
@@ -351,6 +372,11 @@ export default function SanadPage() {
                       {bnplPlan.tranches.length} × {bnplPlan.tranches[0].valueUsd} USD · up to {bnplPlan.tranches[0].maxPiAtFloor} Pi per
                       tranche · fee {bnplPlan.totals.feeUsd}
                     </p>
+                    {bnplCreditLine && (
+                      <p className="small muted mt-8">
+                        <span>Your limit:</span> {bnplCreditLine.limitPi} Pi · {bnplCreditLine.tier}
+                      </p>
+                    )}
                     <button type="button" className="btn btn-primary btn-block mt-14" disabled={bnplBusy} onClick={() => void confirmBnpl()}>
                       Create my plan
                     </button>
@@ -364,6 +390,32 @@ export default function SanadPage() {
                   </>
                 )}
               </div>
+            </section>
+          )}
+
+          {user && (
+            <section className="card" style={{ marginBottom: 22 }}>
+              <div className="card-hd">
+                <h3>My installments</h3>
+                <span className="pill pill-orange">{mineGroups.length} plans</span>
+              </div>
+              {mineGroups.length === 0 ? (
+                <p className="small muted">No installments yet.</p>
+              ) : (
+                mineGroups.map((g) => (
+                  <div key={`${g.source}:${g.refId}`} className="mt-14">
+                    <div className="small">
+                      <strong>{g.source}</strong> · {g.count} · outstanding {g.outstandingPi} Pi
+                      {g.nextDueDate ? ` · next ${String(g.nextDueDate).slice(0, 10)}` : ''}
+                    </div>
+                    {g.installments.map((inst: any, idx: number) => (
+                      <div key={idx} className="tiny dim">
+                        {inst.seq}. {inst.amountPi} Pi · {String(inst.dueDate || '').slice(0, 10)} · {inst.status}
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )}
             </section>
           )}
 

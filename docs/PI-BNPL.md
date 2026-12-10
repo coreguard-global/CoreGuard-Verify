@@ -137,6 +137,15 @@ never becomes a default claim, and coverage order (retained → guarantor →
 lock) is what absorbs misses — the owner is never the silent payer of
 last resort by design of the earlier layers.
 
+## Reference-price authority
+
+The collar is only as honest as its reference price. When the deployment
+sets `PI_BNPL_REFERENCE_PRICE_USD` (its own trusted feed), that value
+overrides any client-supplied price at quote time
+(`resolveReferencePrice`) — neither buyer nor merchant can move the bands
+by naming their own price. Without the env (sandbox/demo), the caller's
+declared price is used and recorded verbatim in the issued plan.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,
