@@ -1013,12 +1013,22 @@ const main = async () => {
     {
       const shells = ['index', 'app', 'merchant', 'attack', 'verify', 'demo', 'developers', 'docs', 'privacy', 'terms', 'brand', 'store', 'sanad', 'charity', 'circle', 'profile', 'partner'];
       ok(
-        'every shell carries the blank-page watchdog and a no-JS fallback inside the root',
+        'every shell carries a visible fallback, a watchdog that reloads while only the fallback remains, and sw registration',
         shells.every((p) => {
           const h = readFileSync(join(ROOT, `public/${p === 'index' ? 'index' : p}.html`), 'utf8');
-          return h.includes('cg_watchdog_reload') && h.includes('id="root"><div');
+          return h.includes('data-cg-loading') && h.includes('rootIsStillFallback') && h.includes("register('/sw.js')");
         }),
       );
+      ok('service worker script is present in the served root', existsSync(join(ROOT, 'public/sw.js')));
+      if (existsSync(join(ROOT, 'public/sw.js'))) {
+        const sw = readFileSync(join(ROOT, 'public/sw.js'), 'utf8');
+        ok(
+          'service worker bypasses the HTTP cache for navigations',
+          sw.includes("mode === 'navigate'") && sw.includes("cache: 'reload'"),
+        );
+      }
+      const vj = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+      ok('vercel marks sw.js no-cache', JSON.stringify(vj.headers || []).includes('/sw.js'));
       const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
       ok('vercel serves html shells no-cache and hashed bundles immutable', JSON.stringify(vercel.headers || []).includes('no-cache') && JSON.stringify(vercel.headers || []).includes('immutable'));
     }
