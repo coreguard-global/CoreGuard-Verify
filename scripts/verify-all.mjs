@@ -21,6 +21,7 @@ import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
 import { canonical, canonicalJsonText, canonicalV1 } from '../server/canonical.mjs';
 import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceipt, auditReceiptSample, sampleIndices } from '../server/receipts.mjs';
 import { auditEvidenceFile } from '../server/evidence.mjs';
+import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3409,6 +3410,100 @@ const main = async () => {
       JSON.stringify(auditedBad.failures)
     );
     rmSync(streamDir, { recursive: true, force: true });
+  }
+
+  section('RepaymentShield: progressive limits, waterfall, evidence-grade default, passport');
+  {
+    const starterTerms = computeShieldTerms({ requestedPi: '50' });
+    ok(
+      'a borrower with no settled history starts at the starter limit',
+      starterTerms.eligible === true && starterTerms.tier === 'starter' && starterTerms.limitPi === '50' && starterTerms.feeBps === 800,
+      JSON.stringify(starterTerms)
+    );
+    const grownTerms = computeShieldTerms({ settledTranches: 3, onTimeStreak: 3, requestedPi: '100' });
+    ok('settled tranches grow the limit deterministically', grownTerms.tier === 'settled' && grownTerms.limitPi === '125' && grownTerms.feeBps === 650, JSON.stringify(grownTerms));
+    const cappedTerms = computeShieldTerms({ settledTranches: 500, onTimeStreak: 20 });
+    ok('the limit caps at the tier ceiling and the fee floors', cappedTerms.tier === 'trusted' && cappedTerms.limitPi === '10000' && cappedTerms.feeBps === 200, JSON.stringify(cappedTerms));
+    const frozenTerms = computeShieldTerms({ settledTranches: 5, overdue: true, requestedPi: '10' });
+    ok('an overdue obligation freezes new terms', frozenTerms.eligible === false && frozenTerms.frozen === true && frozenTerms.reasons.length > 0);
+    const shortfallTerms = computeShieldTerms({ settledTranches: 40, requestedPi: '1000', guarantorStakePi: '100' });
+    ok(
+      'a first-loss coverage shortfall blocks a large request',
+      shortfallTerms.eligible === false && shortfallTerms.guarantorRequired === true && shortfallTerms.requiredCoveragePi === '200' && shortfallTerms.shortfallPi === '100',
+      JSON.stringify(shortfallTerms)
+    );
+    const split = allocateWaterfall({ saleAmountPi: '100', outstandingPi: '1000', interceptBps: 1500 });
+    ok('the waterfall splits a verified sale exactly', split.debtServicePi === '15' && split.releasablePi === '85' && split.outstandingAfterPi === '985', JSON.stringify(split));
+    const cappedSplit = allocateWaterfall({ saleAmountPi: '100', outstandingPi: '10', interceptBps: 4000 });
+    ok('debt service never exceeds the outstanding balance', cappedSplit.debtServicePi === '10' && cappedSplit.releasablePi === '90' && cappedSplit.outstandingAfterPi === '0');
+    const ceilSplit = allocateWaterfall({ saleAmountPi: '0.0000003', outstandingPi: '10', interceptBps: 5000 });
+    ok('a one-stroop sale still services debt (ceiling division)', ceilSplit.debtServicePi === '0.0000002' && ceilSplit.releasablePi === '0.0000001', JSON.stringify(ceilSplit));
+
+    const in30d = new Date(Date.now() + 30 * 86400000).toISOString();
+    const ago3d = new Date(Date.now() - 3 * 86400000).toISOString();
+    const ago30d = new Date(Date.now() - 30 * 86400000).toISOString();
+    ok('before the deadline the shield state is CURRENT', evaluateShieldState({ dueDate: in30d }).state === 'CURRENT');
+    ok('inside grace it is GRACE, not default', evaluateShieldState({ dueDate: ago3d }).state === 'GRACE');
+    ok(
+      'past grace with UNKNOWN evidence it is UNKNOWN_HOLD, never default',
+      evaluateShieldState({ dueDate: ago30d, lastEvidenceVerdict: 'UNKNOWN' }).state === 'UNKNOWN_HOLD'
+    );
+    ok(
+      'past grace with BLOCK evidence it is DEFAULT_EVIDENCED',
+      evaluateShieldState({ dueDate: ago30d, lastEvidenceVerdict: 'BLOCK' }).state === 'DEFAULT_EVIDENCED'
+    );
+
+    const { privateKey: shieldPriv, publicKey: shieldPub } = generateKeyPairSync('ed25519');
+    const shieldPubB64 = shieldPub.export({ type: 'spki', format: 'der' }).toString('base64');
+    const shieldSigner = { publicKey: shieldPubB64, sign: (b) => cryptoSign(null, b, shieldPriv) };
+    const shieldKey = 'h'.repeat(64);
+    const passport = buildRepaymentPassport({
+      borrowerUid: 'uid_shield_1',
+      borrowerUsername: 'shield_pioneer',
+      settlements: [
+        { receiptId: 'r1', amountPi: '10', settledAt: '2026-01-05T00:00:00.000Z', onTime: true },
+        { receiptId: 'r2', amountPi: '10', settledAt: '2026-02-05T00:00:00.000Z', onTime: true },
+        { receiptId: 'r3', amountPi: '2.5', settledAt: '2026-03-10T00:00:00.000Z', onTime: false },
+      ],
+      outstandingPi: '7.5',
+      key: shieldKey,
+      signer: shieldSigner,
+    });
+    const passportVerify = verifyRepaymentPassport(passport, { hmacKey: shieldKey, issuerPublicKey: shieldPubB64 });
+    ok(
+      'a repayment passport verifies with recomputed aggregates',
+      passportVerify.status === 'VALID' &&
+        passportVerify.passportOk === true &&
+        passport.passport.settledCount === 3 &&
+        passport.passport.onTimeStreak === 0 &&
+        passport.passport.totalSettledPi === '22.5',
+      JSON.stringify(passportVerify.failures || passportVerify.aggregates)
+    );
+    const tamperedPassport = JSON.parse(JSON.stringify(passport));
+    tamperedPassport.subject.settledCount = 99;
+    const tamperedVerify = verifyRepaymentPassport(tamperedPassport, { hmacKey: shieldKey, issuerPublicKey: shieldPubB64 });
+    ok('an inflated settled-count claim fails passport verification', tamperedVerify.passportOk === false && tamperedVerify.status === 'TAMPERED');
+    ok(
+      'one settled step of the passport spot-audits against the root seal',
+      auditReceiptSample(passport, { indices: [0, 2], issuerPublicKey: shieldPubB64 }).verdict === 'SAMPLE_OK'
+    );
+    let emptyThrew = false;
+    try {
+      buildRepaymentPassport({ borrowerUid: 'u', borrowerUsername: 'x', settlements: [], key: shieldKey, signer: shieldSigner });
+    } catch {
+      emptyThrew = true;
+    }
+    ok('a passport cannot be issued with no settled history', emptyThrew === true);
+
+    const shieldAnon = await req('/api/finance/shield/passport', { method: 'POST', body: {} });
+    ok('issuing a passport requires a session (401)', shieldAnon.status === 401);
+    const shieldUser = await signIn('shield_passport_user');
+    const shieldEmpty = await req('/api/finance/shield/passport', { method: 'POST', cookie: shieldUser.cookie, body: {} });
+    ok(
+      'a borrower with no settlements gets a precise 422, not an empty credential',
+      shieldEmpty.status === 422 && shieldEmpty.json?.code === 'NO_SETTLED_HISTORY',
+      `got ${shieldEmpty.status} ${JSON.stringify(shieldEmpty.json)}`
+    );
   }
 
   section('Release assets (signed checksums + SBOM)');
