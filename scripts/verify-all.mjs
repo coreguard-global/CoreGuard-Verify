@@ -25,6 +25,7 @@ import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluate
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
 import { evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
+import { getPiPriceUsd, resetPiPriceCache } from '../server/pi-price.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3803,6 +3804,55 @@ const main = async () => {
       'the app shows grouped installments and the credit-line rationale',
       sanadSource.includes('My installments') && sanadSource.includes('/api/bnpl/mine') && sanadSource.includes('Your limit:'),
       'see web/src/pages/SanadPage.tsx'
+    );
+  }
+
+  section('Widget auto-registration, live OKX price, partners wall');
+  {
+    const widgetLive = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
+    ok(
+      'the widget auto-registers its host partner and can fetch the live price',
+      widgetLive.includes('/api/partners/widget/register') && widgetLive.includes('sendBeacon') && widgetLive.includes('/api/bnpl/price'),
+      'see web/public/sdk/cg-bnpl-widget.js'
+    );
+    const regBody = { name: 'Test Mall', url: 'https://mall.example.com', merchantId: 'mall-test-1', primaryColor: '#FF8A00' };
+    const reg1 = await req('/api/partners/widget/register', { method: 'POST', body: regBody });
+    const reg2 = await req('/api/partners/widget/register', { method: 'POST', body: regBody });
+    ok(
+      'widget registration records the partner once and dedupes remounts',
+      reg1.status === 200 && reg1.json?.registered === true && reg1.json?.newPartner === true && reg2.json?.newPartner === false && reg1.json?.id === reg2.json?.id,
+      `got ${reg1.status}/${reg2.status}`
+    );
+    const regBad = await req('/api/partners/widget/register', { method: 'POST', body: { name: 'Bad Color Co', primaryColor: '#zzz' } });
+    ok('a malformed brand color is refused (422)', regBad.status === 422);
+    const wall = await req('/api/partners/wall');
+    ok(
+      'the public wall lists the auto-registered partner unverified',
+      wall.status === 200 && (wall.json?.partners || []).some((w) => w.name === 'Test Mall' && w.verified === false),
+      `got ${wall.status}`
+    );
+    resetPiPriceCache();
+    const fakeOk = async () => ({ ok: true, json: async () => ({ code: '0', data: [{ instId: 'PI-USDT', last: '0.0485' }] }) });
+    const livePrice = await getPiPriceUsd({ fetchImpl: fakeOk, now: 1000000 });
+    ok('the OKX ticker parses into a trusted reference price', livePrice.priceUsd === '0.0485' && livePrice.source === 'OKX' && livePrice.stale === false);
+    const failingFetch = async () => {
+      throw new Error('network down');
+    };
+    const cachedPrice = await getPiPriceUsd({ fetchImpl: failingFetch, now: 1001000 });
+    resetPiPriceCache();
+    let coldThrew = false;
+    try {
+      await getPiPriceUsd({ fetchImpl: failingFetch, now: 2000000 });
+    } catch (err) {
+      coldThrew = err?.code === 'PRICE_UNAVAILABLE';
+    }
+    ok('price failure falls back to honest stale cache, then fails closed', cachedPrice.stale === false && cachedPrice.cached === true && coldThrew === true);
+    const priceHttp = await req('/api/bnpl/price');
+    ok(
+      'the live price endpoint answers honestly (fresh price or explicit unavailability)',
+      (priceHttp.status === 200 && /^[\d.]+$/.test(priceHttp.json?.priceUsd || '') && String(priceHttp.json?.source || '').startsWith('OKX')) ||
+        (priceHttp.status === 502 && priceHttp.json?.code === 'PRICE_UNAVAILABLE'),
+      `got ${priceHttp.status} ${JSON.stringify(priceHttp.json)}`
     );
   }
 

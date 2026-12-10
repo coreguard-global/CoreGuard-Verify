@@ -1,6 +1,6 @@
 /* Partner landing: slogan, plans, calculator, risk disclosure, application. */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
 import { api, fmtPi, toast } from '../lib/api';
 import { buildSchedule, PLAN_PRESETS } from '../lib/finance';
@@ -46,6 +46,19 @@ export default function PartnerPage() {
   const [beneficialOwner, setBeneficialOwner] = useState('');
   const [sanctionsOk, setSanctionsOk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [wallPartners, setWallPartners] = useState<Array<{ name: string; url: string | null; logoUrl: string | null; primaryColor: string | null; registeredAt: string }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    api<{ partners: typeof wallPartners }>('/api/partners/wall')
+      .then((res) => {
+        if (alive) setWallPartners(res.partners || []);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const preset = PLAN_PRESETS.find((p) => p.id === presetId) || PLAN_PRESETS[3];
   const schedule = useMemo(() => {
@@ -143,6 +156,26 @@ export default function PartnerPage() {
               Brands, factories, malls, apps and merchants — inside Pi, beyond Pi, anywhere: your logo here, your
               offer here, settled in Pi.
             </p>
+            {wallPartners.length > 0 && (
+              <div className="grid grid-3 mt-14">
+                {wallPartners.map((wp) => (
+                  <div className="card card-tight" key={`${wp.name}:${wp.registeredAt}`}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      {wp.logoUrl ? (
+                        <img src={wp.logoUrl} alt="" width={36} height={36} style={{ borderRadius: 10, objectFit: 'cover' }} />
+                      ) : (
+                        <span className="pill pill-orange" style={wp.primaryColor ? { background: wp.primaryColor } : undefined}>
+                          {String(wp.name || '?').slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <h3 style={{ fontSize: 15 }}>{wp.name}</h3>
+                    </div>
+                    <p className="small muted mt-8">Accepts Pi · BNPL via CoreGuard</p>
+                    {wp.url && <p className="tiny dim mt-8">{wp.url}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="grid grid-3 mt-14">
               <div className="card card-tight">
                 <h3 style={{ fontSize: 15 }}>Malls & retail stores</h3>

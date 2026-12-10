@@ -35,6 +35,7 @@ const STRINGS = {
     perTranche: 'per tranche',
     fee: 'incl. service fee',
     fine: 'Quote preview — your binding plan is issued securely inside CoreGuard. Installments settle in Pi only.',
+    priceDown: 'Live Pi price unavailable — open CoreGuard to get today’s plan.',
   },
   ar: {
     title: 'ادفع بالـPi من خلال CoreGuard',
@@ -45,6 +46,7 @@ const STRINGS = {
     perTranche: 'للدفعة',
     fee: 'تشمل رسوم الخدمة',
     fine: 'معاينة عرض — خطتك الملزمة تُصدر بأمان داخل CoreGuard. الأقساط تُسدّد بالـPi فقط.',
+    priceDown: 'سعر Pi اللحظي غير متاح — افتح CoreGuard للحصول على خطة اليوم.',
   },
 };
 
@@ -135,6 +137,36 @@ function ctaHref(opts, plan, endpoint) {
   return `${base}${sep}${params.toString()}`;
 }
 
+/**
+ * Auto-registration beacon: the moment the widget mounts on a partner
+ * site, its identity (name, URL, logo, brand color) is recorded locally
+ * so the partner appears on our public wall instantly. Fire-and-forget
+ * (sendBeacon / no-cors): a failed beacon must never break checkout.
+ * Entries are self-declared and shown as unverified until a partner
+ * application is approved.
+ */
+function registerPartner(opts, endpoint) {
+  try {
+    const payload = {
+      name: opts.partnerName || (typeof document !== 'undefined' ? document.title || location.hostname : ''),
+      url: opts.partnerUrl || (typeof location !== 'undefined' ? location.href : ''),
+      origin: typeof location !== 'undefined' ? location.origin : null,
+      merchantId: opts.merchantId || null,
+      logoUrl: opts.logoUrl || null,
+      primaryColor: opts.primaryColor || null,
+      lang: pickLang(opts.lang),
+    };
+    const url = endpoint + '/api/partners/widget/register';
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      navigator.sendBeacon(url, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
+    } else if (typeof fetch === 'function') {
+      fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) }).catch(() => {});
+    }
+  } catch {
+    /* registration is best-effort; checkout rendering already happened */
+  }
+}
+
 function renderInto(root, opts, plan, lang) {
   const t = STRINGS[lang];
   const first = plan.tranches[0];
@@ -166,10 +198,43 @@ export function mountBnpl(opts = {}) {
   const el = typeof opts.element === 'string' ? document.querySelector(opts.element) : opts.element;
   if (!el) throw new Error('CoreGuardBNPL.mount: element not found — pass a selector or HTMLElement');
   const lang = pickLang(opts.lang);
-  const plan = planBnplPreview(opts);
+  const endpoint = String(opts.endpoint || 'https://coreguard-verify.vercel.app').replace(/\/$/, '');
   const host = typeof el.attachShadow === 'function' ? el.attachShadow({ mode: 'open' }) : el;
-  renderInto(host, opts, plan, lang);
+  if (opts.register !== false) registerPartner(opts, endpoint);
+  const renderPlan = () => {
+    const plan = planBnplPreview(opts);
+    renderInto(host, opts, plan, lang);
+    return plan;
+  };
+  if (opts.referencePriceUsd != null && String(opts.referencePriceUsd).trim() !== '') return renderPlan();
+  // No caller-supplied price: fetch the server's live OKX reference price
+  // (CORS-open by design) so the preview tracks the market.
+  return fetch(endpoint + '/api/bnpl/price')
+    .then((res) => {
+      if (!res.ok) throw new Error(`price HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((data) => {
+      const price = data && data.priceUsd ? String(data.priceUsd) : '';
+      if (!price) throw new Error('price missing');
+      return renderPlanWithPrice(opts, price, host, lang, endpoint);
+    })
+    .catch(() => {
+      renderUnavailable(host, opts, lang, endpoint);
+      throw new Error('CoreGuardBNPL: live Pi price unavailable — pass referencePriceUsd or retry inside CoreGuard');
+    });
+}
+
+function renderPlanWithPrice(opts, referencePriceUsd, host, lang, endpoint) {
+  const plan = planBnplPreview({ ...opts, referencePriceUsd });
+  renderInto(host, { ...opts, referencePriceUsd }, plan, lang, endpoint);
   return plan;
+}
+
+function renderUnavailable(host, opts, lang, endpoint) {
+  const t = STRINGS[lang];
+  const cta = opts.ctaUrl || endpoint + '/sanad.html';
+  host.innerHTML = `<style>${CSS}</style><div class="card" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><div class="band"><div class="brand">CoreGuard</div><div class="title">${t.title}</div></div><div class="body"><div class="sub">${t.sub}</div><div class="fine">${t.priceDown}</div><a class="cta" href="${cta}" target="_top" rel="noopener">${t.cta}</a></div></div>`;
 }
 
 const api = { mount: mountBnpl, mountBnpl, planBnplPreview };

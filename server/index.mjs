@@ -46,6 +46,7 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { getPiPriceUsd } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -1429,6 +1430,7 @@ function rateKind(method, pathname) {
   // reads and proof verification stay in the read bucket, proof building
   // (a signature operation) is a write.
   if (pathname === '/api/proof/build') return method === 'GET' ? 'read' : 'write';
+  if (pathname === '/api/partners/widget/register') return method === 'GET' ? 'read' : 'write';
   if (pathname.startsWith('/api/assurance')) {
     if (method === 'GET' || pathname === '/api/assurance/verify') return 'read';
     return 'money';
@@ -2635,6 +2637,7 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     id: facilityId,
     borrowerUid: ctx.session.uid,
     borrowerUsername: ctx.session.username,
+    payerWallet: ctx.session.walletAddress || ctx.session.wallet_address || null,
     purpose,
     totalPi: Math.round(amountPi * 100) / 100,
     tranches,
@@ -2758,14 +2761,135 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
   });
 });
 
+// Live Pi reference price (OKX public ticker), public & CORS-readable so
+// embeddable widgets and partner apps can quote against the same number
+// the server uses. Fail-closed: 502 PRICE_UNAVAILABLE when no fresh or
+// cached value exists — never an invented price.
+route('GET', '/api/bnpl/price', async (req, res) => {
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  try {
+    const live = await getPiPriceUsd();
+    json(res, 200, {
+      pair: 'PI/USDT',
+      priceUsd: live.priceUsd,
+      source: live.source,
+      fetchedAt: new Date(live.fetchedAt).toISOString(),
+      stale: live.stale,
+    }, cors);
+  } catch (err) {
+    json(res, 502, { error: err.message, code: 'PRICE_UNAVAILABLE' }, cors);
+  }
+});
+
+// Widget auto-registration: when a partner site mounts the BNPL widget it
+// beacons its identity here (name, URL, logo, brand color). Entries are
+// self-declared and labelled verified:false until a real partner
+// application is approved — recorded instantly, never presented as vetted.
+route('POST', '/api/partners/widget/register', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  const name = String(body.name || '').trim().slice(0, 80);
+  if (!name) return json(res, 422, { error: 'partner name is required', code: 'INVALID_PARTNER' });
+  let url = null;
+  if (body.url) {
+    try {
+      const parsed = new URL(String(body.url));
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('bad protocol');
+      url = parsed.origin;
+    } catch {
+      return json(res, 422, { error: 'url must be an http(s) URL', code: 'INVALID_PARTNER' });
+    }
+  }
+  let logoUrl = null;
+  if (body.logoUrl) {
+    try {
+      const parsedLogo = new URL(String(body.logoUrl).slice(0, 300));
+      if (!['http:', 'https:'].includes(parsedLogo.protocol)) throw new Error('bad protocol');
+      logoUrl = parsedLogo.href;
+    } catch {
+      return json(res, 422, { error: 'logoUrl must be an http(s) URL', code: 'INVALID_PARTNER' });
+    }
+  }
+  const primaryColorRaw = body.primaryColor ? String(body.primaryColor).trim() : null;
+  if (primaryColorRaw && !/^#[0-9a-fA-F]{6}$/.test(primaryColorRaw)) {
+    return json(res, 422, { error: 'primaryColor must be a #rrggbb hex color', code: 'INVALID_PARTNER' });
+  }
+  const merchantId = body.merchantId ? String(body.merchantId).trim().slice(0, 80) : null;
+  const origin = body.origin ? String(body.origin).trim().slice(0, 300) : null;
+  const key = merchantId || origin || url || name.toLowerCase();
+  db().partnerWidgets = db().partnerWidgets || [];
+  const nowIso = new Date().toISOString();
+  let rec = db().partnerWidgets.find((w) => w.key === key);
+  const isNew = !rec;
+  if (rec) {
+    rec.name = name || rec.name;
+    if (url) rec.url = url;
+    if (logoUrl) rec.logoUrl = logoUrl;
+    if (primaryColorRaw) rec.primaryColor = primaryColorRaw;
+    rec.lastSeenAt = nowIso;
+    rec.mounts = (rec.mounts || 0) + 1;
+  } else {
+    rec = {
+      id: newId('partner'),
+      key,
+      name,
+      url,
+      origin,
+      merchantId,
+      logoUrl,
+      primaryColor: primaryColorRaw,
+      lang: body.lang ? String(body.lang).trim().slice(0, 8) : null,
+      registeredAt: nowIso,
+      lastSeenAt: nowIso,
+      mounts: 1,
+      verified: false,
+    };
+    db().partnerWidgets.unshift(rec);
+  }
+  save();
+  json(res, 200, { registered: true, newPartner: isNew, id: rec.id, verified: false });
+});
+
+// Public partners wall data: widget-registered partners (self-declared,
+// verified:false until an application is approved) for the marketing wall.
+route('GET', '/api/partners/wall', async (req, res) => {
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  const partners = (db().partnerWidgets || []).slice(0, 100).map((w) => ({
+    name: w.name,
+    url: w.url,
+    logoUrl: w.logoUrl,
+    primaryColor: w.primaryColor,
+    registeredAt: w.registeredAt,
+    verified: false,
+  }));
+  json(res, 200, { partners, count: partners.length }, cors);
+});
+
 route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
   try {
+    // Reference-price authority: server env (trusted feed) wins; otherwise
+    // the live OKX price when the caller supplies none; a client-declared
+    // price is only a fallback for demos and is labelled as such.
+    let referencePriceUsd;
+    let priceSource;
+    let priceFetchedAt = null;
+    if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
+      referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
+      priceSource = 'SERVER_ENV';
+    } else if (body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '') {
+      referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, undefined);
+      priceSource = 'CLIENT_DECLARED';
+    } else {
+      const live = await getPiPriceUsd();
+      referencePriceUsd = live.priceUsd;
+      priceSource = live.stale ? 'OKX_CACHE_STALE' : 'OKX_LIVE';
+      priceFetchedAt = new Date(live.fetchedAt).toISOString();
+    }
     const plan = planBnpl({
       amountUsd: body.amountUsd,
       tranches: body.tranches,
-      referencePriceUsd: resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD),
+      referencePriceUsd,
       bandPct: body.bandPct,
       feeBps: body.feeBps,
       reserveSharePctOfFee: body.reserveSharePctOfFee,
@@ -2796,9 +2920,10 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             reserveBalanceUsd: reserveUsd,
           })
         : null;
-    json(res, 200, { plan, origination, preview, creditLine, currency: 'PI' });
+    json(res, 200, { plan, origination, preview, creditLine, priceSource, priceFetchedAt, currency: 'PI' });
   } catch (err) {
-    json(res, 422, { error: err.message, code: 'INVALID_BNPL' });
+    const unavailable = err?.code === 'PRICE_UNAVAILABLE';
+    json(res, unavailable ? 502 : 422, { error: err.message, code: unavailable ? 'PRICE_UNAVAILABLE' : 'INVALID_BNPL' });
   }
 });
 
