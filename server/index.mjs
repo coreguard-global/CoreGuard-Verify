@@ -44,6 +44,7 @@ import {
 } from './assurance.mjs';
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
+import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -2659,6 +2660,31 @@ route('GET', '/api/finance/mine', async (req, res, ctx) => {
 // optional requested amount. Issued only from settled evidence — a borrower
 // with no settled tranche/installment yet gets a precise 422, not an empty
 // credential. Indicative only: no funds are disbursed by CoreGuard.
+// Partner Pi settlement quote: Pi is the only settlement rail on this
+// platform. Volume and reliability come from the caller's settled receipts
+// (server-derived via computeProfile), never from client-declared figures.
+// The partner's payoutPreference is recorded as their private off-platform
+// instruction label only — conversion, if any, happens outside CoreGuard.
+route('POST', '/api/partners/settle/quote', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  if (body.amountPi == null) return json(res, 422, { error: 'amountPi is required' });
+  const profile = computeProfile(ctx.session.username);
+  let quote;
+  try {
+    quote = quotePartnerSettlement({
+      partnerId: ctx.session.uid,
+      amountPi: String(body.amountPi),
+      acceptedPiVolumePi: String(profile.storeVolumePi || 0),
+      settledPayments: profile.settledPayments || 0,
+      payoutPreference: body.payoutPreference || 'PI',
+    });
+  } catch (err) {
+    return json(res, 422, { error: err.message, code: 'INVALID_SETTLEMENT' });
+  }
+  json(res, 200, quote);
+});
+
 route('POST', '/api/finance/shield/passport', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const settlements = [];

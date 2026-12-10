@@ -683,6 +683,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 400: err('Attestation required') },
       },
     },
+    '/api/partners/settle/quote': {
+      post: {
+        summary: 'Quote a partner settlement in Pi only: tier terms from settled Pi volume plus a settlement instruction (payoutPreference is the partner\u2019s private off-platform label)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['amountPi'], additionalProperties: true, properties: { amountPi: { type: 'string' }, payoutPreference: { type: 'string' } } }),
+        responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid settlement parameters') },
+      },
+    },
     '/api/finance/shield/passport': {
       post: {
         summary: 'Issue the caller\u2019s repayment passport (signed receipt over verified settlements) plus deterministic RepaymentShield terms; 422 with no settled history',
