@@ -218,7 +218,8 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
-              <h2>Financing where nobody pays on trust alone</h2>
+              <span className="pill pill-orange">Buy Now, Pay Later · Pi only</span>
+              <h2 style={{ marginTop: 12 }}>Financing where nobody pays on trust alone</h2>
               <p>
                 Circles, installments and partner settlement run on the same receipts: obligations are
                 collateral-complete before money moves, and uncertainty is labelled instead of hidden.
@@ -292,154 +293,165 @@ export default function HomePage() {
               </p>
             </div>
             <div className="grid grid-3">
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'سَنَد' : 'SANAD'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'سَنَد' : 'SANAD'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Buy now, documented by receipt</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">ROADMAP</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'صكّ' : 'SAKK'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'صكّ' : 'SAKK'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">The prepaid Pi card, issued with licensed partners</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'سوق' : 'SOUQ'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'سوق' : 'SOUQ'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">The Pi marketplace with instant cashback</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/store.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'هدية' : 'HADIA'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'هدية' : 'HADIA'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Gift cards with receipt-grade provenance</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/store.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'سلف' : 'SALAF'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'سلف' : 'SALAF'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Turn settled invoices into advances</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'قرض' : 'QARD'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'قرض' : 'QARD'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Loans priced from settled evidence</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'زين' : 'ZAYN'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'زين' : 'ZAYN'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Luxury, travel and homes — collateral-complete</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/store.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'طريق' : 'TARIQ'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'طريق' : 'TARIQ'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Your car, financed on verified evidence</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">ROADMAP</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'نماء' : 'NAMAA'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'نماء' : 'NAMAA'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Growth products with licensed partners</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'ميزان' : 'MIZAN'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'ميزان' : 'MIZAN'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Payroll and partner settlement in Pi</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
                     Explore
                   </a>
                 </div>
               </div>
-              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
-                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card showcase-card">
+                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
+                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                  <div className="showcase-top">
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'دورة' : 'DAWRA'}</div>
+                  <div className="showcase-name">{lang === 'ar' ? 'دورة' : 'DAWRA'}</div>
                 </div>
-                <div style={{ padding: '0 18px 18px' }}>
+                <div className="showcase-body">
                   <p className="small muted mt-8">Circles where every turn is collateral-complete</p>
                   <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
                     Explore
