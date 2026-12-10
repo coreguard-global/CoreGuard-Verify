@@ -566,6 +566,65 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 404: err('Receipt not found') },
       },
     },
+    '/api/assurance': {
+      get: {
+        summary: 'Recent cg-assurance/1 cases (state, verdict, amount) — the five linked elements are recomputed by verifiers',
+        responses: { 200: json(free) },
+      },
+    },
+    '/api/assurance/authorize': {
+      post: {
+        summary: 'Authorize an intent: seals intent_commitment, policy decision and nonce into one durable case (idempotent)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['intentId', 'paymentId'], properties: { intentId: { type: 'string' }, paymentId: { type: 'string' } } }),
+        responses: { 200: json(free), 201: json(free), 401: err('Session required'), 403: err('Another Pioneer\'s authorization'), 404: err('Intent or invoice not found'), 422: err('Intent cannot be formed'), 409: err('Nonce or idempotency conflict') },
+      },
+    },
+    '/api/assurance/execute': {
+      post: {
+        summary: 'Execute the authorized intent exactly once; a changed amount, payee or nonce is refused before the adapter runs',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['caseId'], properties: { caseId: { type: 'string' } } }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Another Pioneer\'s case'), 404: err('Case not found'), 409: err('Execution refused (INPUT_MISMATCH, AUTHORIZATION_INVALID, CASE_NOT_AUTHORIZED)') },
+      },
+    },
+    '/api/assurance/settle': {
+      post: {
+        summary: 'Complete settlement through the Pi adapter, verify the platform observation and seal the verdict (UNKNOWN stays pending)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['caseId'], additionalProperties: true, properties: { caseId: { type: 'string' }, txid: { type: 'string' } } }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Another Pioneer\'s case'), 404: err('Case not found'), 409: err('Settlement refused (TXID_MISMATCH, no txid)') },
+      },
+    },
+    '/api/assurance/verify': {
+      post: {
+        summary: 'Recompute a case without trusting stored digests; returns valid/verdict/state/failures',
+        requestBody: body({ type: 'object', additionalProperties: true, description: '{case} or {caseId}' }),
+        responses: { 200: json(free), 404: err('Case not found') },
+      },
+    },
+    '/api/assurance/{caseId}': {
+      get: {
+        summary: 'One assurance case and its independent verification',
+        parameters: [param('caseId', 'Assurance case id')],
+        responses: { 200: json(free), 404: err('Case not found') },
+      },
+    },
+    '/api/proof/build': {
+      post: {
+        summary: 'Sign a cg-proof/1 Merkle inclusion proof over evidence items (receipts and assurance cases by default)',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', additionalProperties: true, description: 'Optional {items:[{id,type,digest}]}; defaults to recent receipts and cases' }),
+        responses: { 201: json(free), 401: err('Session required'), 422: err('No evidence items or malformed item') },
+      },
+    },
+    '/api/proof/verify': {
+      post: {
+        summary: 'Verify a cg-proof/1 proof: every item, inclusion path, Merkle root and pinned signature',
+        requestBody: body({ type: 'object', required: ['proof'], properties: { proof: free } }),
+        responses: { 200: json(free), 400: err('Proof required') },
+      },
+    },
     '/api/stats': {
       get: { summary: 'Receipt counts by verdict and paid total', responses: { 200: json(free) } },
     },

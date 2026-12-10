@@ -36,6 +36,17 @@ import { buildReceipt as buildReceiptRaw, verifyReceipt } from './receipts.mjs';
 import { canonical, canonicalV1 } from './canonical.mjs';
 import { createPiTransport } from './pi.mjs';
 import {
+  authorizeCase as authorizeAssuranceCase,
+  executeCase as executeAssuranceCase,
+  settleCase as settleAssuranceCase,
+  verifyAssuranceCase,
+  sha256hex as assuranceSha256,
+} from './assurance.mjs';
+import { createMemoryAssuranceStore, createSqliteAssuranceStore } from './assurance-store.mjs';
+import { createPiPaymentAdapter } from './pi-adapter.mjs';
+import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
+import { createPaymentIntent } from '../piar1/packages/core/src/intent.js';
+import {
   addReceipt,
   allReceipts,
   evidenceFileBytes,
@@ -134,6 +145,7 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const pi = createPiTransport(process.env);
 const VERSION = '0.1.0';
+const ASSURANCE_PROTOCOL = 'cg-assurance/1';
 
 // Per-issuer receipt HMAC key (schema v2).
 //
@@ -3952,6 +3964,237 @@ route('POST', '/api/verify/receipt', async (req, res, ctx) => {
   if (!receipt) return json(res, 404, { error: 'receipt not found — pass receiptId or a receipt object' });
   const result = verifySeal(receipt);
   json(res, 200, { status: result.status, checks: result.checks, receiptId: result.receiptId, verdict: result.verdict });
+});
+
+/* ------------------------------------------------- unified execution assurance
+   cg-assurance/1 links intent, authorization, execution, settlement and the
+   final verdict. The five elements are recomputed by every verifier; these
+   routes are the server-side lane over the same primitives the suite tests. */
+
+let assuranceStore = null;
+function getAssuranceStore() {
+  if (assuranceStore) return assuranceStore;
+  try {
+    assuranceStore = createSqliteAssuranceStore();
+  } catch (err) {
+    // Node 20 has no node:sqlite. Keep the endpoint usable, but say in the log
+    // that this process is not durable instead of pretending it is.
+    console.warn(`ASSURANCE: durable store unavailable (${err.message}); using memory store`);
+    assuranceStore = createMemoryAssuranceStore();
+  }
+  return assuranceStore;
+}
+
+function assuranceIssuerKeys() {
+  return [keypair('issuer').publicKey, ...issuerKeyHistory().map((key) => key.spki)];
+}
+
+function assuranceAllowlist() {
+  // The adapter's allowlist is the set of wallets this deployment actually owns,
+  // never whatever destination happens to be inside a case. A tampered case
+  // therefore cannot widen its own execution target.
+  const wallets = new Set([db().wallet, APP_WALLET].filter(Boolean));
+  for (const tenant of tenants()) if (tenant.wallet) wallets.add(tenant.wallet);
+  return [...wallets];
+}
+
+function assuranceAdapterFor() {
+  return createPiPaymentAdapter({
+    transport: pi,
+    appWallet: db().wallet,
+    allowlist: assuranceAllowlist(),
+    maxAmountPi: process.env.PI_ASSURANCE_MAX_PI || '100',
+  });
+}
+
+function assuranceCaseFor(ctx, caseId) {
+  const caseDoc = getAssuranceStore().get(caseId);
+  if (!caseDoc) return { error: { status: 404, body: { error: 'assurance case not found' } } };
+  if (!ctx.session || ctx.session.uid !== caseDoc.actor.uid) {
+    return { error: { status: 403, body: { error: 'this assurance case belongs to another Pioneer' } } };
+  }
+  return { caseDoc };
+}
+
+route('GET', '/api/assurance', async (req, res, ctx) => {
+  const cases = getAssuranceStore()
+    .list()
+    .slice(0, 50)
+    .map((doc) => ({
+      caseId: doc.caseId,
+      operation: doc.operation,
+      state: doc.state,
+      verdict: doc.verification_result?.verdict || null,
+      actor: doc.actor.username,
+      amount: doc.intent.amount,
+      createdAt: doc.created_at,
+      updatedAt: doc.updated_at,
+    }));
+  json(res, 200, { protocol: ASSURANCE_PROTOCOL, cases });
+});
+
+route('POST', '/api/assurance/authorize', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { intentId, paymentId } = ctx.body || {};
+  const intent = db().intents.find((i) => i.id === intentId);
+  if (!intent) return json(res, 404, { error: 'authorization intent not found' });
+  if (intent.uid !== ctx.session.uid) return json(res, 403, { error: 'this authorization belongs to another Pioneer' });
+  if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
+  const invoice = db().invoices.find((i) => i.id === intent.invoiceId);
+  if (!invoice) return json(res, 404, { error: 'invoice not found' });
+
+  let piarIntent;
+  try {
+    piarIntent = createPaymentIntent({
+      network: pi.network === 'mainnet' ? 'pinet:mainnet' : 'pinet:testnet',
+      paymentId,
+      amount: String(intent.amountPi),
+      destination: intent.payee,
+      memo: invoice.id,
+    });
+  } catch (err) {
+    return json(res, 422, { error: `cannot form a valid payment intent: ${err.message}` });
+  }
+
+  const decision = evaluateAuthorization({
+    intent,
+    invoice,
+    paymentId,
+    uid: ctx.session.uid,
+    appWallet: intent.payee || db().wallet,
+    usedNonces: db().nonces,
+    settledInvoiceIds: settledInvoiceIds(),
+    seenPaymentIds: seenPaymentIds(),
+    now: now(),
+  });
+
+  const idempotencyKey = assuranceSha256(canonical({ operation: 'pi.payment', intentId, paymentId }));
+  const { case: caseDoc, replay } = authorizeAssuranceCase({
+    actor: { uid: ctx.session.uid, username: ctx.session.username, kind: 'human' },
+    intent: piarIntent,
+    policy: decision,
+    nonce: intent.nonce,
+    idempotencyKey,
+    signer: keypair('issuer'),
+    store: getAssuranceStore(),
+  });
+  event('assurance.authorized', { caseId: caseDoc.caseId, verdict: decision.verdict, paymentId });
+  json(res, replay ? 200 : 201, {
+    case: caseDoc,
+    verdict: decision.verdict,
+    reason: decision.reason,
+    checks: decision.checks,
+    idempotent: replay,
+  });
+});
+
+route('POST', '/api/assurance/execute', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { caseId } = ctx.body || {};
+  const found = assuranceCaseFor(ctx, caseId);
+  if (found.error) return json(res, found.error.status, found.error.body);
+  try {
+    const result = await executeAssuranceCase({
+      caseDoc: found.caseDoc,
+      input: found.caseDoc.intent,
+      adapter: assuranceAdapterFor(),
+      issuerPublicKeys: assuranceIssuerKeys(),
+      store: getAssuranceStore(),
+    });
+    event('assurance.executed', { caseId: found.caseDoc.caseId, executed: result.executed, pending: result.pending });
+    json(res, 200, { case: result.case, executed: result.executed, pending: result.pending, idempotent: !!result.replay });
+  } catch (err) {
+    json(res, err.status || 409, { error: err.message, code: err.code || 'EXECUTION_REFUSED', detail: err.detail || null });
+  }
+});
+
+route('POST', '/api/assurance/settle', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const { caseId, txid } = ctx.body || {};
+  const found = assuranceCaseFor(ctx, caseId);
+  if (found.error) return json(res, found.error.status, found.error.body);
+  let observation;
+  try {
+    const adapter = assuranceAdapterFor();
+    ({ observation } = await adapter.settle({ caseId: found.caseDoc.caseId, intent: found.caseDoc.intent, txid }));
+  } catch (err) {
+    return json(res, err.status || 409, { error: err.message, code: err.code || 'SETTLEMENT_REFUSED' });
+  }
+  const result = settleAssuranceCase({
+    caseDoc: found.caseDoc,
+    observation,
+    signer: keypair('issuer'),
+    store: getAssuranceStore(),
+  });
+  event('assurance.settled', { caseId: found.caseDoc.caseId, verdict: result.verdict, settled: result.settled });
+  json(res, 200, { case: result.case, verdict: result.verdict, settled: result.settled });
+});
+
+route('POST', '/api/assurance/verify', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  const caseDoc = body.case || (body.caseId ? getAssuranceStore().get(body.caseId) : null);
+  if (!caseDoc) return json(res, 404, { error: 'case not found — pass caseId or a case object' });
+  const result = verifyAssuranceCase(caseDoc, { issuerPublicKeys: assuranceIssuerKeys() });
+  json(res, 200, result);
+});
+
+route('GET', '/api/assurance/:caseId', async (req, res, ctx) => {
+  const caseDoc = getAssuranceStore().get(ctx.params.caseId);
+  if (!caseDoc) return json(res, 404, { error: 'assurance case not found' });
+  json(res, 200, { case: caseDoc, verification: verifyAssuranceCase(caseDoc, { issuerPublicKeys: assuranceIssuerKeys() }) });
+});
+
+/* --------------------------------------------------------------- proof backend
+   cg-proof/1 signs a Merkle root over evidence items. It proves inclusion and
+   authenticity of evidence, not correctness of an execution. */
+
+route('POST', '/api/proof/build', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  // A caller may name evidence, but may never supply the digest: the server
+  // resolves every id against its own store. Otherwise this route would be an
+  // oracle that signs arbitrary claims with the issuer key.
+  let items;
+  if (Array.isArray(body.items)) {
+    items = [];
+    for (const requested of body.items) {
+      const id = String(requested?.id || '');
+      const type = String(requested?.type || '');
+      if (type === 'receipt') {
+        const receipt = findReceiptById(id);
+        if (!receipt) return json(res, 404, { error: `receipt ${id} not found` });
+        items.push({ id: receipt.receiptId, type: 'receipt', digest: receipt.chainHead });
+      } else if (type === 'assurance') {
+        const doc = getAssuranceStore().get(id);
+        if (!doc) return json(res, 404, { error: `assurance case ${id} not found` });
+        items.push({ id: doc.caseId, type: 'assurance', digest: assuranceSha256(canonical(doc)) });
+      } else {
+        return json(res, 422, { error: `unknown evidence type ${JSON.stringify(type)}; use receipt or assurance` });
+      }
+    }
+  } else {
+    const receipts = allReceipts()
+      .slice(-10)
+      .map((receipt) => ({ id: receipt.receiptId, type: 'receipt', digest: receipt.chainHead }));
+    const cases = getAssuranceStore()
+      .list()
+      .slice(0, 10)
+      .map((doc) => ({ id: doc.caseId, type: 'assurance', digest: assuranceSha256(canonical(doc)) }));
+    items = [...receipts, ...cases];
+  }
+  if (!items.length) return json(res, 422, { error: 'no evidence items to prove' });
+  try {
+    const proof = buildEvidenceProof({ items, signer: keypair('issuer') });
+    json(res, 201, { proof });
+  } catch (err) {
+    json(res, 422, { error: err.message });
+  }
+});
+
+route('POST', '/api/proof/verify', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  if (!body.proof) return json(res, 400, { error: 'proof is required' });
+  json(res, 200, verifyEvidenceProof(body.proof, { pinnedIssuers: assuranceIssuerKeys() }));
 });
 
 // Counters are per tenant: a merchant dashboard must not be able to infer another

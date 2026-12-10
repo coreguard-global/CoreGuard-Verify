@@ -2054,6 +2054,77 @@ const main = async () => {
     ok('with no rollback the refusal is explicit, never COMMITTED', simErr.record.outcome === 'OUTPUT_MISMATCH' && simErr.record.rollbackAvailable === false);
   }
 
+  section('Unified execution assurance over HTTP (cg-assurance/1)');
+  {
+    const seller = await signIn('assurance_http_seller');
+    const outsider = await signIn('assurance_http_outsider');
+    const item = await req('/api/store/items', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { title: 'Assurance HTTP', description: 'flow', amountPi: 3, kind: 'text', secret: 'ASSURANCE-SECRET' },
+    });
+    const invoiceId = item.json?.invoiceId;
+    const intentRes = await req('/api/intents', { method: 'POST', cookie: seller.cookie, body: { invoiceId } });
+    const intentId = intentRes.json?.intent?.id;
+    const paymentId = 'sbx_assure_' + Date.now();
+    const authorized = await req('/api/assurance/authorize', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { intentId, paymentId },
+    });
+    const caseId = authorized.json?.case?.caseId;
+    ok('the HTTP assurance route authorizes a real Pi intent', authorized.status === 201 && authorized.json?.verdict === 'ALLOW' && Boolean(caseId));
+    const outsiderExec = await req('/api/assurance/execute', { method: 'POST', cookie: outsider.cookie, body: { caseId } });
+    ok('another Pioneer cannot execute the case (403)', outsiderExec.status === 403);
+    const executed = await req('/api/assurance/execute', { method: 'POST', cookie: seller.cookie, body: { caseId } });
+    ok('the HTTP route executes the authorized intent once', executed.json?.executed === true && executed.json?.case?.state === 'EXECUTED');
+    const replayExec = await req('/api/assurance/execute', { method: 'POST', cookie: seller.cookie, body: { caseId } });
+    ok('a repeated HTTP execute is an idempotent replay', replayExec.status === 200 && replayExec.json?.idempotent === true && replayExec.json?.executed === false);
+    const settled = await req('/api/assurance/settle', { method: 'POST', cookie: seller.cookie, body: { caseId } });
+    ok('the HTTP route settles and reports ALLOW', settled.json?.verdict === 'ALLOW' && settled.json?.settled === true && settled.json?.case?.state === 'SETTLED');
+    const verified = await req('/api/assurance/verify', { method: 'POST', body: { caseId } });
+    ok('the case verifies over HTTP with the published key', verified.json?.valid === true && verified.json?.settled === true, JSON.stringify(verified.json?.failures));
+    const publicCase = await req('/api/assurance/' + encodeURIComponent(caseId));
+    ok('the case is readable by id', publicCase.status === 200 && publicCase.json?.case?.caseId === caseId);
+    const forgedCallback = await req('/api/assurance/settle', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { caseId, txid: 'f'.repeat(64) },
+    });
+    ok('a forged settlement txid is refused over HTTP', forgedCallback.status === 409 && forgedCallback.json?.code === 'TXID_MISMATCH');
+    const missingCase = await req('/api/assurance/case_does_not_exist');
+    ok('an unknown assurance case is 404', missingCase.status === 404);
+    const proof = await req('/api/proof/build', { method: 'POST', cookie: seller.cookie, body: {} });
+    ok('the proof backend builds a signed inclusion proof', proof.status === 201 && proof.json?.proof?.proofVerdict === 'PROVEN' && proof.json?.proof?.count >= 1);
+    const proofCheck = await req('/api/proof/verify', { method: 'POST', body: { proof: proof.json?.proof } });
+    ok('the proof verifies against the published key', proofCheck.json?.verdict === 'PROVEN' && proofCheck.json?.valid === true, JSON.stringify(proofCheck.json?.failures));
+    const tamperedProof = JSON.parse(JSON.stringify(proof.json?.proof || {}));
+    if (tamperedProof?.items?.[0]) tamperedProof.items[0].digest = '0'.repeat(64);
+    const tamperedCheck = await req('/api/proof/verify', { method: 'POST', body: { proof: tamperedProof } });
+    ok('an edited proof is NOT_PROVEN', tamperedCheck.json?.verdict === 'NOT_PROVEN');
+    const namedProof = await req('/api/proof/build', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { items: [{ id: caseId, type: 'assurance', digest: '0'.repeat(64) }] },
+    });
+    ok(
+      'the proof backend resolves a named case to the stored digest',
+      namedProof.status === 201 && namedProof.json?.proof?.count === 1
+    );
+    const fabricatedProof = await req('/api/proof/build', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { items: [{ id: 'rcpt_does_not_exist', type: 'receipt', digest: '0'.repeat(64) }] },
+    });
+    ok('the proof backend refuses to sign an unknown evidence id', fabricatedProof.status === 404);
+    const unknownType = await req('/api/proof/build', {
+      method: 'POST',
+      cookie: seller.cookie,
+      body: { items: [{ id: caseId, type: 'not-a-thing' }] },
+    });
+    ok('the proof backend refuses an unknown evidence type', unknownType.status === 422);
+  }
+
   section('Proxy trust');
   const pxDir = mkdtempSync(join(tmpdir(), 'cg-proxy-'));
   const pxPort = safePort(3400 + (process.pid % 400));

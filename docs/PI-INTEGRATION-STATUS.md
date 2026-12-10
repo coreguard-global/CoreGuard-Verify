@@ -1,0 +1,84 @@
+# Pi Integration Status
+
+**As of:** 2026-12-10 (v0.45.4)
+**Supersedes:** the `NOT_BUILT` / `not proven` labels in
+`docs/PI-INTEGRATION-ARCHITECTURE.md`, `docs/PI-NEXT-GAP-AUDIT.md` and
+`docs/PI-NEXT-MVP-ACCEPTANCE-CRITERIA.md` **for the items listed below**.
+Those documents remain as the historical plan; they are no longer a truthful
+description of the code in this repository.
+
+The rule for this table is the one the older audit used: code status and
+execution status are separate axes. `BUILT` means the code exists and the local
+suite exercises it. `LIVE` means a real Pi Browser/device session produced the
+evidence. They are not the same label.
+
+## What is built and exercised
+
+| capability | code | execution evidence | remaining external gate |
+| --- | --- | --- | --- |
+| Pi identity (`/v2/me`, session cookie) | `server/pi.mjs`, `/api/session`, `/api/me` | sandbox identity + live-token path; session, expiry, CSRF and logout tested | a real Pi Browser sign-in on the deployed domain |
+| Pi payment transport (approve, complete, cancel, read-back) | `server/pi.mjs` | deterministic sandbox ledger; live calls share the same four methods | `PI_API_KEY` and a real payment session |
+| Payment lifecycle (`authorize`, `complete`, `resume`, `cancel`) | `server/index.mjs` | `npm run verify` — allow/block/unknown, replay, resume, cancel, settled-cancel refusal | live device confirmation |
+| PIAR/1 intent + offline verifier | `piar1/` | its own package suite, conformance vectors, offline CLI | none for offline verification |
+| Policy engine | `server/policy.mjs` | `ALLOW`/`BLOCK`/`UNKNOWN`, amount, payee, replay, session checks | none |
+| Sealed evidence receipts | `server/receipts.mjs`, `scripts/verify-receipt.mjs` | `cg-pi-receipt/2` chain + Merkle + Ed25519; v1 still verifies; tamper rejection | none |
+| Durable nonce / idempotency | `server/assurance-store.mjs` | SQLite `UNIQUE(actor,nonce)`, `BEGIN IMMEDIATE`, concurrent-writer race test, append-only triggers | none |
+| Unified assurance case | `server/assurance.mjs`, `scripts/verify-assurance-case.mjs` | authorize → execute → settle, five linked elements, independent verifier | none for sandbox; live observation still external |
+| Pi Payment Adapter | `server/pi-adapter.mjs` | allowlist, amount ceiling, duplicate/forged callback, transport failure | live Platform observation |
+| Evidence proof backend | `server/proof-backend.mjs`, `scripts/verify-proof.mjs` | signed Merkle inclusion proof, tamper rejection | none; **not ZK** |
+| Evidence anchor + witness | `server/index.mjs`, `scripts/verify-all.mjs` | daily signed Merkle anchor, witness publish and tamper refusal | an external witness operator for production |
+| Store, invoices, products, entitlements | `/api/store/*`, `/api/invoices`, `/api/intents` | `npm run verify`, `npm run smoke` | merchant onboarding / real customers |
+| x402 Pi scheme | `x402/` | package suite, sandbox settlement, live Horizon verification path | live x402 traffic |
+| Merchant attestations and subscriptions | `server/attestation.mjs`, `server/subscription.mjs` | issue + verify + tamper refusal, fail-closed entitlement | merchant adoption |
+| AI-agent scopes | `server/assurance.mjs` | operation, amount and destination scopes enforced; blocked case cannot execute | an external agent deployment |
+| Attack lab and seven public pages | `/api/attack/*`, `web/` | `npm run verify`, `npm run check:p5`, `npm run smoke` | none |
+
+## What is still not built or not proven
+
+These are the honest remainders. None of them is hidden behind a green check.
+
+1. **Live Pi mainnet payment.** The live transport is implemented, but this
+   repository has no recorded mainnet payment with a real Pioneer and a real
+   `PI_API_KEY`. Sandbox evidence is not live evidence.
+2. **Live Pi OAuth redirect.** `PI_OAUTH_CLIENT_ID` is configured in Vercel, but
+   the redirect URI `https://coreguard-verify.vercel.app/app.html` must be
+   registered in the Pi Developer Portal. That is an external account action.
+3. **Deployed Soroban contract.** None. `cg-guard` is an off-chain primitive;
+   the Pi path does not use Soroban settlement semantics.
+4. **Zero-knowledge proof system.** None in this path. `cg-proof/1` is a signed
+   Merkle inclusion proof. `zk/` is a separate research project and is not
+   claimed as part of payment verification.
+5. **External adopter or partner.** `integration=ADOPTED` still requires a named
+   external project with committed evidence. There is none.
+6. **Production safety certification / audit.** No third-party security audit and
+   no `VERIFIED = SAFE` claim.
+7. **Multi-instance assurance durability on a read-only serverless filesystem.**
+   The SQLite store is durable on a normal disk. Where the runtime has no
+   writable persistent disk or no `node:sqlite`, the server logs the downgrade
+   and uses memory, which is not durable. A production deployment should point
+   `PI_DATA_DIR` at persistent storage or use the Postgres backend.
+
+## Claim boundaries
+
+- `VERIFIED != SAFE`, `PASS != SAFE`, `UNKNOWN != success`.
+- A valid receipt, case or proof proves integrity of that record, not that a
+  payment was safe or that an external network settled it.
+- The authorization seal is an Ed25519 attestation by the CoreGuard issuer key
+  after Pi identity verification. It is not a signature from a user-held private
+  key; Pi Auth does not provide one.
+- Settlement is checked against the Pi Platform API observation. It is not a Pi
+  consensus light client and does not intercept the Pi protocol.
+- The 12 adversarial tests prove the behaviours they name, in sandbox. They do
+  not prove the absence of every other attack.
+
+## Reproduce
+
+```
+npm run verify              # 514 end-to-end checks against a local sandbox server
+npm run verify:assurance    # 45 checks incl. the 12 adversarial scenarios
+npm run check:p5            # 94 checks
+npm run smoke               # 134 checks
+npm run verify:postgres     # 32 checks (needs pg + pglite)
+node scripts/verify-assurance-case.mjs case.json --key <base64 SPKI>
+node scripts/verify-proof.mjs proof.json --key <base64 SPKI>
+```

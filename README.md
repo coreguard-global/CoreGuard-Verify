@@ -464,6 +464,8 @@ verifiable during rotation.
 - `docs/CODE-REVIEW.md` — what was wrong, what was fixed, what is deliberately accepted.
 - `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.
 - `docs/CG-GUARD.md` — guarded operations: input binding, single execution, output binding, durable log and independent verifier.
+- `docs/UNIFIED-ASSURANCE.md` — `cg-assurance/1`: the five linked elements, the state machine, durable nonces, the Pi adapter, `cg-proof/1` and the twelve adversarial scenarios.
+- `docs/PI-INTEGRATION-STATUS.md` — per-capability code/execution status, superseding the stale `NOT_BUILT` labels; lists the external gates that remain.
 - `docs/OPERATIONS.md` — configuration, retention, storage backends, proxy, secrets, logs and metrics.
 - `docs/OFFICIAL-SURFACES.md` — every Pi / OpenMind / FABRIC / RoboPay / x402 surface with its literal state.
 - `docs/LOVABLE-DASHBOARD.md` — the Lovable + Supabase dashboard spec, screens and RLS model.
@@ -481,13 +483,16 @@ verifiable during rotation.
 ```
 server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
            receipts.mjs (chain + Ed25519/HMAC seal) · pi.mjs (live/sandbox transport) ·
+           assurance.mjs + assurance-store.mjs (cg-assurance/1, durable nonces) ·
+           pi-adapter.mjs (allowlisted Pi execution) · proof-backend.mjs (cg-proof/1) ·
            store.mjs (mutable bookkeeping) · evidence.mjs (append-only evidence) ·
            storage.mjs (JSON/SQLite + lease) · kms.mjs (key providers) · paths.mjs ·
            lock.mjs (single writer) · log.mjs (structured logs) · piar1.mjs (bridge)
 web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
            vite build output lands in public/ (pages, design system, brand assets,
            embed-badge.js, sdk/pi-verify.mjs)
-scripts/   verify-all.mjs (277 end-to-end checks) · verify-receipt.mjs (standalone verifier) ·
+scripts/   verify-all.mjs (514 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
+           verify-receipt.mjs · verify-assurance-case.mjs · verify-proof.mjs (standalone verifiers) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
 supabase/  dashboard read model migration with row-level security

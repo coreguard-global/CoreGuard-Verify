@@ -1,5 +1,15 @@
 # Pi Next Technical & Product Gap Audit (read-only)
 
+> **Superseded for the built capabilities (2026-12-10).** This document records
+> the pre-implementation gap analysis. Pi identity, server-side payment
+> lifecycle, PIAR/1, sealed receipts, replay protection, durable nonces,
+> `cg-assurance/1`, and the signed `cg-proof/1` evidence backend are now built
+> and exercised by the local suite. The remaining gaps — live Pi mainnet proof,
+> a deployed Soroban contract, ZK, an external adopter and a third-party audit —
+> are listed in `docs/PI-INTEGRATION-STATUS.md`. Treat the `NOT_BUILT` labels
+> below as historical, not current.
+
+
 **Status:** read-only discovery. Not a production/conformance claim.
 
 ## Key question
