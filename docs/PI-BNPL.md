@@ -1,0 +1,83 @@
+# Pi BNPL collar — Buy Now, Pay Later in Pi, without anyone eating the volatility
+
+**Status:** engine built and exercised (`server/pi-bnpl.mjs`,
+`POST /api/bnpl/quote`). Indicative plans only: disbursement is by a
+licensed lending partner; every installment itself settles in Pi only.
+
+## The problem this solves
+
+Pi is volatile. A $100 item is 100 Pi at $1/Pi, 2,000 Pi at $0.05, or 10 Pi
+at $10. Any BNPL design must answer, in advance and in writing:
+
+- the **buyer** pays installments — in Pi, so a price crash can multiply
+  their Pi obligation many-fold;
+- the **merchant** expects $100 of value — a Pi-fixed plan can deliver
+  $6.25 of value after a crash;
+- the **intermediary/platform** collects a fee — on a plan whose economics
+  just inverted.
+
+Fixing the Pi amount sacrifices the merchant. Fixing the fiat value
+sacrifices the buyer. Pretending nobody sacrifices anything sacrifices the
+platform silently until it breaks. The collar instead **allocates** the
+variance explicitly, zone by zone:
+
+## The mechanism
+
+The obligation is denominated in **value** (USD-equivalent micro-units),
+anchored at a recorded origination reference price `P0`, repaid in N equal
+value tranches. Each settlement computes the Pi due at the *effective*
+price — the spot price clamped to the collar band `[P0·(1−band),
+P0·(1+band)]`, default band 20%:
+
+| zone | buyer pays (Pi) | merchant receives (value) | reserve moves |
+| --- | --- | --- | --- |
+| Inside band | floats: `ceil(value / spot)` | full tranche value | untouched |
+| Crash below floor | **capped** at `value / floorPrice` — the maximum Pi known at signing | topped up to `(1−band)` of value from reserve | pays the shortfall; residue beyond reserve is **reported** as residual exposure |
+| Moon above cap | **capped benefit** at `value / capPrice` | full tranche value (never the windfall) | collects the surplus spot value — countercyclical funding |
+
+Worked tranche ($100 value, P0 = $1, band 20%):
+
+- $1.00 spot → buyer 100 Pi, merchant $100, reserve untouched.
+- $0.90 spot → buyer 111.1111112 Pi, merchant $100, reserve untouched.
+- $0.05 spot → buyer capped at 125 Pi (their signing-day maximum),
+  merchant receives $6.25 spot + $73.75 reserve top-up = **$80 floor honored**.
+- $10 spot → buyer 83.3333334 Pi, merchant receives exactly $100, and the
+  $733.33 surplus value flows into the reserve to fund future crashes.
+
+## Funding and the circuit breaker
+
+- Merchant discount (default 250 bps of value) splits: 30% to the
+  Volatility Reserve, 70% platform net. Moon surpluses credit the reserve
+  in value terms; crash top-ups draw it down.
+- `evaluateOrigination` gates new plans on reserve ratio vs. open value:
+  ≥10% HEALTHY, 5–10% THIN (accept, flagged), <5% **PAUSED** — the system
+  stops writing new exposure into a crash instead of compounding it.
+
+## Who this is for
+
+Any seller of products or services — Pi-native apps, Web2/Web3 apps,
+malls, merchants, companies, entities — that accepts Pi settlement on this
+platform: they are paid full value at origination (by the lending partner,
+through Pi rails), pay a known discount, and gain a repayment stream whose
+volatility is contractually shared instead of dumped on them. Buyers know
+their worst-case Pi obligation on day one, in writing, from the plan
+itself (`maxPiAtFloor` per tranche). The platform earns its fee and a
+reserve that grows precisely when times are good.
+
+## The honest bound (stated on the product, not buried)
+
+No fee-funded reserve can insure a systemic near-total collapse of the
+settlement asset across the whole book. The collar bounds and prices
+volatility for survivable moves, mutualizes the tails through the reserve
+in ordinary stresses, reports residual exposure to the micro-unit when the
+reserve is exhausted, and pauses origination before the tail can grow.
+Anyone promising more than that is not describing a financial product.
+
+## Verification
+
+- `npm run verify` — BNPL collar section: plan schedule and fee split,
+  same-price/crash/moon/inside-band settlements with exact stroop math,
+  thin-reserve residual reporting, origination circuit-breaker states,
+  refusal of invalid inputs, HTTP quote gates (401/422/200).
+- `POST /api/bnpl/quote` — session-gated; optional `priceNowUsd` previews
+  the first tranche's settlement against the current reserve.
