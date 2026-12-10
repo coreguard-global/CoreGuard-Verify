@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
 import { ChecksTable, ReceiptBlock, Stamp } from '../components/bits';
+import SignInGate from '../components/SignInGate';
 import { api, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
 import { handleOAuthRedirect, initPiForMode, loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import type { Intent, Invoice, PublicConfig, Receipt, SessionUser, VerdictResult } from '../lib/types';
@@ -27,6 +28,7 @@ export default function PayPage() {
   const ctxCfg = useConfig();
   const [cfg, setCfg] = useState<PublicConfig | null>(ctxCfg);
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [booted, setBooted] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [steps, setSteps] = useState<Record<string, StepState>>(initialSteps);
@@ -149,7 +151,7 @@ export default function PayPage() {
       // it is verified server-side against GET /v2/me before a session exists.
       const u = await signInWithPi({
         cfg: activeCfg,
-        scopes: ['username', 'payments'],
+        scopes: ['username', 'payments', 'wallet_address'],
         onIncomplete: onIncompletePayment,
       });
       applyUser(u);
@@ -386,6 +388,7 @@ export default function PayPage() {
         if (oauthUser) {
           applyUser(oauthUser);
           toast(`Signed in as ${oauthUser.username}`, 'ok');
+          setBooted(true);
           return;
         }
         const me = await api<{ user: SessionUser | null }>('/api/me');
@@ -399,8 +402,10 @@ export default function PayPage() {
           // opening) and starts real Pi authentication immediately.
           await signIn();
         }
+        setBooted(true);
       } catch {
         /* signed-out state stands */
+        setBooted(true);
       }
     })();
     return () => {
@@ -428,6 +433,13 @@ export default function PayPage() {
 
   return (
     <PageChrome>
+      {booted && !user && (
+        <SignInGate
+          signingIn={signingIn}
+          showBrowserHint={cfg?.mode === 'live' && !piBridgeLikely()}
+          onSignIn={() => void signIn()}
+        />
+      )}
       <main id="main" className="page">
         <div className="wrap">
           <div className="page-hd">

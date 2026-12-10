@@ -697,6 +697,15 @@ export const AR: Record<string, string> = {
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
   'Explore': 'اكتشف',
+  'Sign in with Pi': 'سجّل الدخول بـPi',
+  'CoreGuard is requesting to sign you in with Pi:': 'يطلب CoreGuard تسجيل دخولك بـPi:',
+  'Auth: Authenticate you on this app with your Pi account': 'المصادقة: مصادقتك في هذا التطبيق بحساب Pi الخاص بك',
+  'Username: Your Pi username': 'اسم المستخدم: اسم مستخدم Pi الخاص بك',
+  'Wallet address: Your wallet address': 'عنوان المحفظة: عنوان محفظتك',
+  'Signing in…': 'جارٍ تسجيل الدخول…',
+  'Open this app inside Pi Browser to continue securely with Pi.': 'افتح هذا التطبيق داخل متصفح Pi للمتابعة بأمان عبر Pi.',
+  'Authorization runs through the official Pi SDK inside Pi Browser. CoreGuard never sees your password or seed phrase.':
+    'يتم التفويض عبر Pi SDK الرسمي داخل متصفح Pi. CoreGuard لا يرى كلمة مرورك أو عبارة الاسترداد أبدًا.',
   'Real value is sustainable daily use, not price': 'القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر',
   'Pi approval window expired before signing completed. Tap Pay again to create a new payment — nothing will be charged twice.':
     'انتهت نافذة موافقة Pi قبل اكتمال التوقيع. اضغط Pay again لإنشاء دفعة جديدة — لن يُخصم شيء مرتين.',
