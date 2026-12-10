@@ -1,6 +1,7 @@
 // @ts-nocheck — Spanish dictionary pack. English remains the source text;
 // missing keys fall back to English by design (see i18n.ts).
 export const ES: Record<string, string> = {
+  'Value comes from daily use': 'El valor viene del uso diario',
   Home: 'Inicio',
   'Pay & Verify': 'Pagar y verificar',
   Store: 'Tienda',

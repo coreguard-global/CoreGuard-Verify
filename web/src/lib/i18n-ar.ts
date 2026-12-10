@@ -3,6 +3,7 @@
 /* Arabic dictionary (AR) + rich blocks (AR_HTML). English is the source. */
 
 export const AR: Record<string, string> = {
+  'Value comes from daily use': 'القيمة تأتي من الاستخدام اليومي',
   /* ---------------------------------------------------------------- chrome */
   'CoreGuard Pi Verify — verifiable receipts for Pi payments': 'CoreGuard Pi Verify — إيصالات قابلة للتحقق لمدفوعات Pi',
   'Pay & Verify — CoreGuard Pi Verify': 'الدفع والتحقق — CoreGuard Pi Verify',

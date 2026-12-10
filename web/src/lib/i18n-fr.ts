@@ -1,6 +1,7 @@
 // @ts-nocheck — French dictionary pack. English remains the source text;
 // keys not present here fall back to English by design (see i18n.ts).
 export const FR: Record<string, string> = {
+  'Value comes from daily use': 'La valeur vient de l\'usage quotidien',
   Home: 'Accueil',
   'Pay & Verify': 'Payer et vérifier',
   Store: 'Boutique',

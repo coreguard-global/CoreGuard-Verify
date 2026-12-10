@@ -1,6 +1,6 @@
 /* Site chrome: header, footers, toasts, config context, mode chip. */
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadConfig } from '../lib/session';
 import { currentLang, onLangChange, setLang, type Lang } from '../lib/i18n';
 import type { PublicConfig } from '../lib/types';
@@ -76,6 +76,8 @@ const LANG_OPTIONS: Array<{ code: Lang; native: string; short: string }> = [
 export function LangSwitch() {
   const [lang, setLangState] = useState(currentLang);
   const [open, setOpen] = useState(false);
+  const [panelLeft, setPanelLeft] = useState<number | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // The i18n module boots as 'en' and applies the stored language after
   // mount; resync from the notification so the button can never claim
@@ -101,6 +103,28 @@ export function LangSwitch() {
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
+
+  // Clamp the panel inside the viewport by measuring the real geometry:
+  // on wrapped mobile headers the button can sit at either edge, and any
+  // fixed logical/physical anchoring overflows one of them.
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelLeft(null);
+      return;
+    }
+    const measure = () => {
+      const menu = ref.current;
+      const panel = panelRef.current;
+      if (!menu || !panel) return;
+      const mr = menu.getBoundingClientRect();
+      const pw = panel.offsetWidth || 232;
+      const desired = Math.min(Math.max(mr.right - pw, 12), window.innerWidth - pw - 12);
+      setPanelLeft(desired - mr.left);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [open, lang]);
 
   const current = LANG_OPTIONS.find((l) => l.code === lang) || LANG_OPTIONS[0];
   const pick = (code: Lang) => {
@@ -131,7 +155,13 @@ export function LangSwitch() {
         </span>
       </button>
       {open && (
-        <div className="lang-panel" role="listbox" aria-label={lang === 'ar' ? 'اللغة' : 'Language'}>
+        <div
+          className="lang-panel"
+          role="listbox"
+          aria-label={lang === 'ar' ? 'اللغة' : 'Language'}
+          ref={panelRef}
+          style={panelLeft != null ? { left: `${panelLeft}px`, right: 'auto' } : undefined}
+        >
           {LANG_OPTIONS.map((l) => (
             <button
               key={l.code}
@@ -292,6 +322,29 @@ export function ToastHost() {
 }
 
 /** Full page chrome for a standard content page. */
+/**
+ * Brand splash shown on first load and on internal navigation. Orange
+ * brand gradient (never black), shield mark, and the daily-use phrase in
+ * the active language (translated via the dictionaries like all prose).
+ */
+function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
+  if (!visible) return null;
+  return (
+    <div className={`splash${leaving ? ' splash-leaving' : ''}`} aria-hidden="true">
+      <div className="splash-in">
+        <img className="splash-logo" src="/assets/brand/shield.png" alt="" width={92} height={92} />
+        <div className="splash-word">
+          Core<span>Guard</span>
+        </div>
+        <div className="splash-phrase">Value comes from daily use</div>
+        <div className="splash-bar">
+          <span />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PageChrome({
   children,
   footer = 'base',
@@ -301,6 +354,43 @@ export function PageChrome({
   footer?: 'base' | 'full' | 'line' | 'none';
   extraLinks?: Array<{ href: string; label: string }>;
 }) {
+  const [splash, setSplash] = useState(true);
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    const t1 = setTimeout(() => setLeaving(true), 620);
+    const t2 = setTimeout(() => setSplash(false), 980);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
+
+  // Internal navigations get the branded transition: intercept plain
+  // same-origin anchor clicks (never modified/middle clicks, downloads,
+  // new-tab links, or in-page anchors), show the splash, then navigate.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (!href.startsWith('/') || href.startsWith('//') || href.startsWith('/#')) return;
+      if (a.hasAttribute('download') || (a.target && a.target !== '_self')) return;
+      const url = new URL(a.href);
+      if (url.origin !== location.origin) return;
+      if (url.pathname === location.pathname && url.hash) return;
+      e.preventDefault();
+      setSplash(true);
+      setLeaving(false);
+      setTimeout(() => {
+        location.href = url.pathname + url.search + url.hash;
+      }, 460);
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
+
   return (
     <ConfigProvider>
       <a className="skip-link" href="#main">
@@ -311,6 +401,7 @@ export function PageChrome({
       {footer === 'base' && <FooterBase />}
       {footer === 'full' && <FooterFull />}
       <ToastHost />
+      <Splash visible={splash} leaving={leaving} />
     </ConfigProvider>
   );
 }
