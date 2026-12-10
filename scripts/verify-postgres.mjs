@@ -66,7 +66,7 @@ async function req(base, path, { method = 'GET', body, headers = {} } = {}) {
   } catch {
     json = null;
   }
-  return { status: res.status, json, text };
+  return { status: res.status, json, text, headers: res.headers };
 }
 
 function startServer(port, env) {
@@ -346,6 +346,49 @@ const main = async () => {
         receiptsAfter >= receiptsBefore + 2,
         `${receiptsBefore} -> ${receiptsAfter}`
       );
+      // Assurance cases live in the same shared Postgres: a case authorized
+      // on instance A executes on instance B and verifies back on A.
+      const assuranceSession = await req(base, '/api/session', {
+        method: 'POST',
+        body: { accessToken: 'sandbox.assurance_pg_user' },
+      });
+      const assuranceCookie = assuranceSession.headers.get('set-cookie')?.split(';')[0] || '';
+      const assuranceItem = await req(base, '/api/store/items', {
+        method: 'POST',
+        headers: { Cookie: assuranceCookie },
+        body: { title: 'Assurance PG', description: 'flow', amountPi: 3, kind: 'text', secret: 'PG-SECRET' },
+      });
+      const pgIntent = await req(base, '/api/intents', {
+        method: 'POST',
+        headers: { Cookie: assuranceCookie },
+        body: { invoiceId: assuranceItem.json?.invoiceId },
+      });
+      const pgAuthorized = await req(base, '/api/assurance/authorize', {
+        method: 'POST',
+        headers: { Cookie: assuranceCookie },
+        body: { intentId: pgIntent.json?.intent?.id, paymentId: 'sbx_pg_assure_1' },
+      });
+      const pgCaseId = pgAuthorized.json?.case?.caseId;
+      ok('assurance authorizes on the first Postgres instance', pgAuthorized.status === 201 && Boolean(pgCaseId), `got ${pgAuthorized.status}`);
+      const pgExecuted = await req(base2, '/api/assurance/execute', {
+        method: 'POST',
+        headers: { Cookie: assuranceCookie },
+        body: { caseId: pgCaseId },
+      });
+      ok('the case executes on the second instance (shared Postgres store)', pgExecuted.json?.executed === true, `got ${pgExecuted.status}`);
+      // Settlement completes on the executing instance: in sandbox the Pi
+      // transport ledger is per-process, while in live mode it is the shared
+      // Platform API. The assurance *case* is the shared part (Postgres), and
+      // the verification below reads it back from the other instance.
+      const pgSettled = await req(base2, '/api/assurance/settle', {
+        method: 'POST',
+        headers: { Cookie: assuranceCookie },
+        body: { caseId: pgCaseId },
+      });
+      ok('settlement completes on the executing instance', pgSettled.json?.settled === true && pgSettled.json?.case?.state === 'SETTLED', `got ${pgSettled.status}`);
+      const pgVerified = await req(base, '/api/assurance/verify', { method: 'POST', body: { caseId: pgCaseId } });
+      ok('the settled case verifies on the first instance', pgVerified.json?.valid === true && pgVerified.json?.settled === true, JSON.stringify(pgVerified.json?.failures));
+
       await stopServer(aaSecond);
     } finally {
       rmDirBestEffort(aaDirA);

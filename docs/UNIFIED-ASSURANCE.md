@@ -71,6 +71,17 @@ no SQLite, the server logs the downgrade and uses an in-memory store. That
 fallback is explicitly **not durable** and is unsuitable for a multi-instance
 deployment.
 
+When the main storage backend is Postgres (`PI_STORE=postgres`), assurance
+cases live in Postgres instead (`assurance_cases` + append-only
+`assurance_events`), with the same `UNIQUE(actor, nonce)` and
+`UNIQUE(idempotency_key)` constraints enforced by the database. Reads are
+read-through: the database row is the reference, so a case authorized on one
+instance can be executed and settled by another, and a stale process-local
+cache can never resurrect an old state into a transition. This matters on
+serverless hosts, where the local filesystem is ephemeral and an in-memory
+or local-file store would lose cases between cold starts. The cross-instance
+flow is exercised end-to-end by `npm run verify:postgres`.
+
 ## Pi Payment Adapter and Soroban Guard are different paths
 
 `server/pi-adapter.mjs` is the Pi execution path:
@@ -157,6 +168,14 @@ validity is not payment success.
     one is `VALID`;
 12. verification without the original server — the standalone case, receipt and
     proof verifiers accept valid files and refuse edited ones.
+
+The suite also ends with an exhaustive tamper-mutation section: 32
+mutations (verdict flips, zeroed digests, truncated seals, grafted
+executions, reordered/removed events and steps, swapped proof leaves)
+across the case, the receipt and the proof — every one must be refused.
+This section found a real bug during development (truncating the last
+event was not detected); the verification result now binds the event-chain
+head, and the mutation stays as a regression test.
 
 ## What this does not claim
 
