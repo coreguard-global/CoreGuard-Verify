@@ -491,7 +491,7 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
 web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
            vite build output lands in public/ (pages, design system, brand assets,
            embed-badge.js, sdk/pi-verify.mjs)
-scripts/   verify-all.mjs (518 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
+scripts/   verify-all.mjs (520 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
            verify-receipt.mjs · verify-assurance-case.mjs · verify-proof.mjs (standalone verifiers) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)
