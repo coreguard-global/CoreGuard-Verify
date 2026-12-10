@@ -169,6 +169,36 @@ const main = async () => {
     const statsBefore = await req(base, '/api/stats');
     ok('the API counts it', statsBefore.json?.receipts === 1 && statsBefore.json?.evidenceFormat === 'postgres/1', JSON.stringify(statsBefore.json));
 
+    const stored = receiptId ? (await pool.query('SELECT json FROM receipts WHERE receipt_id = $1', [receiptId])).rows[0] : null;
+    const storedReceipt = stored ? JSON.parse(stored.json) : null;
+    ok(
+      'a Postgres receipt carries schema v2 and a Merkle root',
+      storedReceipt?.schemaVersion === 'cg-pi-receipt/2' && /^[0-9a-f]{64}$/.test(storedReceipt?.merkle?.root || ''),
+      storedReceipt?.schemaVersion
+    );
+
+    section('Append-only triggers (Postgres)');
+    const triggerNames = (
+      await pool.query("SELECT tgname FROM pg_trigger WHERE tgrelid = 'receipts'::regclass AND NOT tgisinternal")
+    ).rows.map((row) => row.tgname);
+    ok('the receipts table has an append-only trigger', triggerNames.includes('receipts_append_only_guard'), triggerNames.join(','));
+    let pgUpdateRefused = false;
+    let pgDeleteRefused = false;
+    try {
+      await pool.query("UPDATE receipts SET json = '{}' WHERE receipt_id = $1", [receiptId]);
+    } catch (err) {
+      pgUpdateRefused = /append-only/i.test(String(err.message));
+    }
+    try {
+      await pool.query('DELETE FROM receipts WHERE receipt_id = $1', [receiptId]);
+    } catch (err) {
+      pgDeleteRefused = /append-only/i.test(String(err.message));
+    }
+    const intact = receiptId ? (await pool.query('SELECT json FROM receipts WHERE receipt_id = $1', [receiptId])).rows[0] : null;
+    ok('Postgres refuses a direct UPDATE of sealed evidence', pgUpdateRefused);
+    ok('Postgres refuses a direct DELETE of sealed evidence', pgDeleteRefused);
+    ok('the refused writes left the receipt byte-identical', intact?.json === stored?.json);
+
     section('Restart keeps state');
     await stopServer(child);
     child = null;

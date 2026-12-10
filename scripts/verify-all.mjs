@@ -11,13 +11,17 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
+import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
+import { canonical, canonicalV1 } from '../server/canonical.mjs';
+import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceipt } from '../server/receipts.mjs';
+import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
+import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createWitnessHandler } from '../server/witness.mjs';
 import { normalizeState } from '../server/store.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
@@ -1773,6 +1777,197 @@ const main = async () => {
     rmSync(bulkDir, { recursive: true, force: true });
   }
 
+  section('Canonical encoding (W1: total and injective)');
+  {
+    const throws = (fn) => {
+      try {
+        fn();
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    ok('undefined in an object is refused, not silently dropped', throws(() => canonical({ a: undefined, b: 1 })));
+    ok('a function value is refused, not stringified', throws(() => canonical({ a: () => 1 })));
+    ok('NaN is refused, not aliased to null', throws(() => canonical({ a: NaN })));
+    ok('Infinity is refused', throws(() => canonical({ a: Infinity })));
+    ok('a Date is refused instead of calling toJSON implicitly', throws(() => canonical({ a: new Date() })));
+    ok('a boolean has its own tag', canonical({ a: true }) === '{"a":b:1}' && canonical({ a: false }) === '{"a":b:0}');
+    ok('true, 1, "1" and null are four distinct encodings', new Set([canonical(true), canonical(1), canonical('1'), canonical(null)]).size === 4);
+    ok('1 and 1.0 are the same JS number and encode identically', canonical(1) === canonical(1.0));
+    ok('-0 is distinct from +0', canonical(-0) !== canonical(0));
+    ok('sorted keys make key order irrelevant', canonical({ b: 2, a: [1, 'x'] }) === canonical({ a: [1, 'x'], b: 2 }));
+    ok('the old encoder really did alias undefined (why v2 exists)', canonicalV1({ a: undefined, b: 1 }) === canonicalV1({ b: 1 }));
+    ok('the digest of distinct payloads differs', canonical(1) !== canonical(true) && canonical({ a: 1 }) !== canonical({ a: '1' }));
+  }
+
+  section('Merkle step inclusion (W3: O(log n) proofs)');
+  {
+    const commitments = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'].map((value) => canonical({ value }));
+    const tree = buildTree(commitments);
+    ok('a five-leaf tree builds four levels', tree.levels.length === 4);
+    const proof = inclusionProof(tree.levels, 3);
+    ok('an inclusion proof is logarithmic in size', proof.length === 3);
+    ok('the proof recomputes the root', verifyInclusion({ root: tree.root, leafHash: tree.levels[0][3], proof }) === true);
+    ok('a proof for another leaf does not verify', verifyInclusion({ root: tree.root, leafHash: tree.levels[0][2], proof }) === false);
+    const oddProof = inclusionProof(tree.levels, 0);
+    ok('a proof for a leaf never verifies against the wrong root', verifyInclusion({ root: 'f'.repeat(64), leafHash: tree.levels[0][0], proof: oddProof }) === false);
+  }
+
+  {
+    const sample = (await req('/api/attack/amount_tamper', { method: 'POST' })).json;
+    const full = sample?.receipt || (await req(`/api/receipts/${encodeURIComponent(sample?.receiptId || '')}`)).json?.receipt;
+    ok('an issued receipt carries schema v2 and a Merkle root', full?.schemaVersion === 'cg-pi-receipt/2' && /^[0-9a-f]{64}$/.test(full?.merkle?.root || ''), full?.schemaVersion);
+    ok('every step has an inclusion proof entry', full?.merkle?.proofs?.length === full?.steps?.length);
+    ok('every step proves its inclusion in O(log n)', (full?.steps || []).every((_step, index) => verifyStepInclusion(full, index)));
+    const tamperedStep = JSON.parse(JSON.stringify(full));
+    tamperedStep.steps[1].payload = { rewritten: true };
+    ok('a rewritten step no longer proves inclusion', verifyStepInclusion(tamperedStep, 1) === false);
+    const tamperedRoot = JSON.parse(JSON.stringify(full));
+    tamperedRoot.merkle.root = '0'.repeat(64);
+    const rootCheck = await req('/api/verify/receipt', { method: 'POST', body: { receipt: tamperedRoot } });
+    ok('a swapped Merkle root is reported TAMPERED', rootCheck.json?.status === 'TAMPERED', rootCheck.json?.status);
+    const tamperedCheck = JSON.parse(JSON.stringify(full));
+    tamperedCheck.checks[0].detail = 'a different story';
+    const checkProof = await req('/api/verify/receipt', { method: 'POST', body: { receipt: tamperedCheck } });
+    ok('editing a check detail breaks the sealed header', checkProof.json?.status === 'TAMPERED', checkProof.json?.status);
+    const tamperedChecksDigest = JSON.parse(JSON.stringify(full));
+    tamperedChecksDigest.checksDigest = '0'.repeat(64);
+    const digestProof = await req('/api/verify/receipt', { method: 'POST', body: { receipt: tamperedChecksDigest } });
+    ok('editing only the checks digest is detected', digestProof.json?.status === 'TAMPERED', digestProof.json?.status);
+    const tamperedTime = JSON.parse(JSON.stringify(full));
+    tamperedTime.issuedAt = '2000-01-01T00:00:00.000Z';
+    const timeProof = await req('/api/verify/receipt', { method: 'POST', body: { receipt: tamperedTime } });
+    ok('backdating issuedAt breaks the sealed header', timeProof.json?.status === 'TAMPERED', timeProof.json?.status);
+    const clean = await req('/api/verify/receipt', { method: 'POST', body: { receipt: full } });
+    ok('the untouched receipt verifies VALID server-side', clean.json?.status === 'VALID', JSON.stringify(clean.json?.checks?.filter((c) => !c.pass)));
+
+    // The standalone verifier is the real independence test: no CoreGuard code,
+    // no session, only canonical JSON + sha256 + the published key.
+    const verifierFile = join(mkdtempSync(join(tmpdir(), 'cg-verifier-')), 'receipt.json');
+    writeFileSync(verifierFile, JSON.stringify(full));
+    const verifyRun = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-receipt.mjs'), verifierFile], {
+      encoding: 'utf8',
+      env: { ...process.env, BASE: undefined },
+    });
+    ok('the standalone verifier accepts the receipt', verifyRun.status === 0 && /merkle\s+OK/.test(verifyRun.stdout), (verifyRun.stdout || verifyRun.stderr || '').slice(-300));
+    const tamperedFile = join(verifierFile + '.tampered');
+    writeFileSync(tamperedFile, JSON.stringify(tamperedCheck));
+    const verifyTampered = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-receipt.mjs'), tamperedFile], { encoding: 'utf8' });
+    ok('the standalone verifier refuses an edited receipt', verifyTampered.status !== 0 && /NOT ACCEPTED/.test(verifyTampered.stdout + verifyTampered.stderr));
+    rmSync(verifierFile, { force: true });
+    rmSync(tamperedFile, { force: true });
+  }
+
+  section('Schema v1 receipts still verify (no forced upgrade)');
+  {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const publicKeyB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    const subject = { receiptId: 'rcpt_legacy_1', paymentId: 'pi_pay_legacy', amountPi: 1 };
+    const steps = [{ seq: 1, kind: 'intent', at: '2026-01-01T00:00:00.000Z' }];
+    let head = createHash('sha256').update('cg-pi-receipt/1|' + canonicalV1({ subject, network: 'testnet', mode: 'sandbox', verdict: 'ALLOW' })).digest('hex');
+    for (const step of steps) head = createHash('sha256').update(head + '|' + canonicalV1(step)).digest('hex');
+    const legacy = {
+      schemaVersion: 'cg-pi-receipt/1',
+      receiptId: subject.receiptId,
+      subject,
+      network: 'testnet',
+      mode: 'sandbox',
+      verdict: 'ALLOW',
+      reason: 'legacy fixture',
+      checks: [{ id: 'x', pass: true }],
+      steps,
+      chainHead: head,
+      signature: 'legacy-hmac-placeholder',
+      seal: { alg: 'ed25519', publicKey: publicKeyB64, value: cryptoSign(null, Buffer.from(`cg-pi-receipt/1|${head}|ALLOW`), privateKey).toString('base64') },
+    };
+    const verdict = verifyReceipt(legacy, { issuerPublicKey: publicKeyB64 });
+    ok('a v1 receipt verifies with the v1 encoder and message', verdict.status === 'VALID', JSON.stringify(verdict.checks.filter((c) => !c.pass)));
+    ok('the verifier reports the schema it actually checked', verdict.schemaVersion === 'cg-pi-receipt/1');
+    const flipped = { ...legacy, verdict: 'BLOCK' };
+    ok('a v1 receipt with a flipped verdict is TAMPERED', verifyReceipt(flipped, { issuerPublicKey: publicKeyB64 }).status === 'TAMPERED');
+    const hmacOnly = { ...legacy, seal: null };
+    hmacOnly.signature = createHmac('sha256', 'legacy-root-key').update(`cg-pi-receipt/1|${head}|ALLOW`).digest('hex');
+    const hmacVerdict = verifyReceipt(hmacOnly, { hmacKeyLegacy: 'legacy-root-key' });
+    ok('a v1 HMAC-only receipt still verifies with the legacy key', hmacVerdict.status === 'VALID', JSON.stringify(hmacVerdict.checks.filter((c) => !c.pass)));
+  }
+
+  section('Profile fingerprint covers the whole profile (W4)');
+  {
+    const exportRes = await req('/api/profile/sandbox_pioneer/export');
+    const bodyJson = exportRes.json || {};
+    const recomputedFull = createHash('sha256').update(canonical(bodyJson.profile)).digest('hex');
+    ok('the export names the full-profile fingerprint version', bodyJson.fingerprintVersion === 'cg-profile/2-full', bodyJson.fingerprintVersion);
+    ok('the full fingerprint hashes the whole profile, not a subset', bodyJson.fingerprint === recomputedFull, `${bodyJson.fingerprint} vs ${recomputedFull}`);
+    ok('the portable core fingerprint is published alongside', /^[0-9a-f]{64}$/.test(bodyJson.coreFingerprint || '') && bodyJson.coreFingerprint !== bodyJson.fingerprint);
+    const fullCheck = await req('/api/profile/verify-export', { method: 'POST', body: { username: 'sandbox_pioneer', fingerprint: bodyJson.fingerprint } });
+    ok('the full fingerprint validates', fullCheck.json?.validNow === true && fullCheck.json?.matched === 'full');
+    const coreCheck = await req('/api/profile/verify-export', { method: 'POST', body: { username: 'sandbox_pioneer', coreFingerprint: bodyJson.coreFingerprint } });
+    ok('a portable-core check is reported as core-only, not full', coreCheck.json?.validNow === true && coreCheck.json?.matched === 'core', JSON.stringify(coreCheck.json));
+    const legacyCheck = await req('/api/profile/verify-export', { method: 'POST', body: { username: 'sandbox_pioneer', fingerprint: bodyJson.legacyCoreFingerprint } });
+    ok('a pre-v0.45.2 core-only export is accepted and labelled core-legacy', legacyCheck.json?.validNow === true && legacyCheck.json?.matched === 'core-legacy', JSON.stringify(legacyCheck.json));
+    const wrongCheck = await req('/api/profile/verify-export', { method: 'POST', body: { username: 'sandbox_pioneer', fingerprint: 'a'.repeat(64) } });
+    ok('a wrong fingerprint does not validate', wrongCheck.json?.validNow === false);
+  }
+
+  section('Per-issuer HMAC key (W5)');
+  {
+    const keyInfo = await req('/api/issuer-key');
+    ok('the issuer-key document states the per-issuer HMAC policy', keyInfo.json?.hmac?.scheme === 'per-issuer-key' && keyInfo.json?.hmac?.published === false, JSON.stringify(keyInfo.json?.hmac));
+    const sample = await req('/api/attack/replay', { method: 'POST' });
+    const receipt = sample.json?.receipt || (await req(`/api/receipts/${encodeURIComponent(sample.json?.receiptId || '')}`)).json?.receipt;
+    ok('the receipt seal names the issuer key generation', receipt?.seal?.kid === keyInfo.json?.kid, `${receipt?.seal?.kid} vs ${keyInfo.json?.kid}`);
+    const base = { subject: { receiptId: 'rcpt_w5' }, steps: [{ kind: 'x' }], checks: [{ id: 'x', pass: true }], verdict: 'ALLOW', reason: 'x', network: 'testnet', mode: 'sandbox' };
+    const signer = { publicKey: keyInfo.json.publicKey, sign: () => Buffer.from('sig') };
+    const one = buildEvidenceReceipt({ ...base, key: createHash('sha256').update('issuer-one').digest('hex'), signer });
+    const two = buildEvidenceReceipt({ ...base, key: createHash('sha256').update('issuer-two').digest('hex'), signer });
+    ok('the same evidence under two issuer keys gets two different HMAC seals', one.signature !== two.signature);
+    ok('both receipts commit the same Merkle root; only the key and time differ', one.merkle.root === two.merkle.root);
+  }
+
+  section('cg-guard: input binding, atomic commit, output binding');
+  {
+    const store = createMemoryGuardStore();
+    const guard = createGuard({ store, now: () => '2026-12-10T00:00:00.000Z' });
+    const approved = inputCommitment({ actor: 'agent', operation: 'pay', nonce: 1, input: { amountPi: 5, payee: 'GPAYEE' } });
+    let executed = 0;
+    const committed = await guard.run({
+      actor: 'agent',
+      operation: 'pay',
+      input: { amountPi: 5, payee: 'GPAYEE' },
+      expectInput: approved,
+      execute: ({ nonce }) => {
+        executed += 1;
+        return { output: { paid: true, nonce, amountPi: 5 } };
+      },
+    });
+    ok('an approved input executes once and commits', committed.outcome === 'COMMITTED' && executed === 1);
+    ok('the committed record chains input to output', committed.preHash === approved && /^[0-9a-f]{64}$/.test(committed.postHash));
+    const stale = await guard
+      .run({ actor: 'agent', operation: 'pay', input: { amountPi: 500, payee: 'GOTHER' }, expectInput: approved, execute: () => ({ output: { paid: true } }) })
+      .catch((err) => err);
+    ok('an old approval cannot authorise a different input', stale.code === 'INPUT_MISMATCH' && executed === 1);
+    let rolled = false;
+    const mismatch = await guard
+      .run({
+        actor: 'agent',
+        operation: 'pay',
+        input: { amountPi: 7, payee: 'GPAYEE' },
+        expectOutput: '0'.repeat(64),
+        execute: () => ({ output: { paid: true, amountPi: 7 }, rollback: () => { rolled = true; } }),
+      })
+      .catch((err) => err);
+    ok('a post-condition mismatch rolls back and is recorded', mismatch.code === 'OUTPUT_MISMATCH' && mismatch.record.outcome === 'ROLLED_BACK' && rolled === true);
+    const logCheck = verifyGuardLog(store.records());
+    ok('the guard log verifies end to end', logCheck.valid === true && logCheck.records === 2, JSON.stringify(logCheck.failures));
+    const spliced = JSON.parse(JSON.stringify(store.records()));
+    spliced[0].input.amountPi = 555;
+    ok('editing a committed input breaks the log', verifyGuardLog(spliced).valid === false);
+    const reordered = JSON.parse(JSON.stringify(store.records()));
+    reordered.reverse();
+    ok('reordering records breaks the chain', verifyGuardLog(reordered).valid === false);
+  }
+
   section('Proxy trust');
   const pxDir = mkdtempSync(join(tmpdir(), 'cg-proxy-'));
   const pxPort = safePort(3400 + (process.pid % 400));
@@ -2073,6 +2268,26 @@ const main = async () => {
       const sqOne = (await req('/api/receipts', { base: sqBase })).json?.receipts?.[0];
       const sqById = await req(`/api/receipts/${encodeURIComponent(sqOne?.receiptId || 'none')}`, { base: sqBase });
       ok('a SQLite receipt is readable by id', sqById.status === 200 && sqById.json?.receipt?.receiptId === sqOne?.receiptId);
+
+      const { DatabaseSync } = await import('node:sqlite');
+      const direct = new DatabaseSync(join(sqDir, 'store.db'));
+      let updateRefused = false;
+      let deleteRefused = false;
+      try {
+        direct.exec("UPDATE receipts SET json = '{}' WHERE seq = 1");
+      } catch (err) {
+        updateRefused = /append-only/i.test(String(err.message));
+      }
+      try {
+        direct.exec('DELETE FROM receipts WHERE seq = 1');
+      } catch (err) {
+        deleteRefused = /append-only/i.test(String(err.message));
+      }
+      const rowCount = direct.prepare('SELECT COUNT(*) AS n FROM receipts').get().n;
+      direct.close();
+      ok('SQLite refuses a direct UPDATE of sealed evidence', updateRefused);
+      ok('SQLite refuses a direct DELETE of sealed evidence', deleteRefused);
+      ok('the refused writes left every row intact', Number(rowCount) === sqBefore.json?.receipts, `${rowCount} vs ${sqBefore.json?.receipts}`);
     } finally {
       await stopServer(sqChild);
       rmSync(sqDir, { recursive: true, force: true });
