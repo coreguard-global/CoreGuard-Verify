@@ -171,6 +171,34 @@ Facility creation also records the borrower's verified wallet
 evidence. It is a record for reconciliation, not custody: each
 installment is still a Pioneer-approved Pi payment.
 
+## Smart-contract rail: interim subscription rail now, dedicated escrow next
+
+Two rails, one math:
+
+- **Interim (today): the Pi Subscription service.** Installments can ride
+  the existing Pi subscription contract model that PiRC2/PiNetwork
+  SmartContracts already ships: the buyer pre-approves a token allowance
+  once (via the official SDK's subscription service), and per-tranche
+  pulls execute against it on schedule. Cancellation/revocation is
+  possible in that model — which is precisely why it is interim: our
+  evidence layer records every outcome (settled, grace, evidenced
+  default), the shield freezes further credit on overdue balances, and
+  the passport carries the record everywhere.
+- **Dedicated (this repo): `contracts/pi-bnpl-escrow`** — a Soroban
+  contract implementing the identical collar settlement on-chain:
+  value-denominated plans, band-clamped effective pricing, merchant
+  floor top-ups from a reserve address, moon surpluses credited to that
+  reserve, drift-free scheduling, evidenced default past grace, batch
+  processing with failure isolation. 8/8 unit tests pass; WASM builds
+  at 38,420 bytes. Companion proposals are in review:
+  PiRC3 specification (PiNetwork/PiRC#416) and the reference contract
+  PR (PiNetwork/SmartContracts#19).
+
+The dedicated contract does not magic away the last tail risk (allowance
+revocation, reserve exhaustion in a systemic collapse) — it makes both
+*legible on-chain* instead of silent, which is what makes the interim
+rail safe to operate in the open.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,
