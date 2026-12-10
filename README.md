@@ -16,6 +16,33 @@ PiOS listing request: [pi-apps/PiOS#374](https://github.com/pi-apps/PiOS/pull/37
 npm start          # http://localhost:3000  (zero dependencies, Node 20+)
 ```
 
+## Verify it yourself — no trust required
+
+Don't take this page's word for anything. Everything claimed here is
+reproducible by a stranger with Node 20+, no account and no CoreGuard
+server:
+
+```bash
+npm run verify            # full end-to-end suite (prints its own pass count)
+npm run verify:assurance  # the 12 adversarial scenarios + proof backend
+node scripts/verify-receipt.mjs receipt.json
+node scripts/verify-assurance-case.mjs case.json
+node scripts/verify-proof.mjs proof.json
+```
+
+- Live (testnet) app: https://coreguard-verify.vercel.app — checks run
+  against it in CI on every push
+  ([workflow](https://github.com/coreguard-global/CoreGuard-Verify/actions/workflows/verify.yml)).
+- Signed releases (checksums + SBOM + signature):
+  https://github.com/coreguard-global/CoreGuard-Verify/releases/latest
+- Every previous `NOT_BUILT` / `NOT_PROVEN` label, answered row by row:
+  `docs/ASSURANCE-ACCEPTANCE.md`. The community critique (claims 1–6,
+  weaknesses W1–W4, improvements 1–5), answered item by item:
+  `docs/CRITIQUE-RESPONSE.md`.
+
+If a claim below is wrong, the commands above will say so in minutes —
+that's the point of publishing them first.
+
 If `PI_API_KEY` is present the app talks to the real Pi Platform API. Without it the app runs a
 deterministic **sandbox** ledger, labels itself `SANDBOX` in the UI, and moves no funds.
 
