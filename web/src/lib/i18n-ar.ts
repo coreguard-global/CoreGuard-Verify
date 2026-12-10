@@ -696,6 +696,12 @@ export const AR: Record<string, string> = {
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
   'Explore': 'اكتشف',
+  'Real value is sustainable daily use, not price': 'القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر',
+  'Pi approval window expired before signing completed. Tap Pay again to create a new payment — nothing will be charged twice.':
+    'انتهت نافذة موافقة Pi قبل اكتمال التوقيع. اضغط Pay again لإنشاء دفعة جديدة — لن يُخصم شيء مرتين.',
+  'Digital acknowledgment': 'إقرار رقمي',
+  'Savings circle ·': 'جمعية تحويش ·',
+  'Family circle — 10 Pi a month': 'تحويش عائلي — 10 Pi شهريًا',
   'Settlement always leaves the platform in Pi. As settled Pi volume grows, fees step down from 250 to 120 bps, consumer cashback rises, and settlement turns priority. Conversion afterwards is the partner\'s own private choice, outside CoreGuard.':
     'التسوية تغادر المنصة دائمًا بالـPi. وكلما نما حجم الـPi المسدّد انخفضت الرسوم من 250 إلى 120 نقطة أساس، وازداد الكاش باك للمستهلك، وأصبحت التسوية ذات أولوية. والتحويل بعد ذلك اختيار خاص بالشريك خارج CoreGuard.',
   'Sign in with Pi (browser)': 'سجّل الدخول بـPi (المتصفح)',
@@ -709,7 +715,7 @@ export const AR: Record<string, string> = {
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as
    HTML because translating the text nodes separately would move the markup. */
 export const AR_HTML: Record<string, string> = {
-  'home.hero.title': 'كل دفعة Pi،<br><span class="accent">بإيصال يثبت<br>نفسه.</span>',
+  'home.hero.title': 'سلّفت حد Pi؟ خُد سَنَد.<br><span class="accent">رجّعهولك؟ السند يتقفل بإيصال</span>',
   'home.lede':
     'يقف CoreGuard Verify بين الرائد ومحفظة التاجر. يوافق الخادم على الدفعة مقابل قائمة أسعار منشورة، وتستقرها السلسلة، ويُختَم التسلسل كله في <strong>إيصال دليل</strong> — يستطيع أي أحد إعادة التحقق منه دون الثقة بنا.',
   'home.statement':

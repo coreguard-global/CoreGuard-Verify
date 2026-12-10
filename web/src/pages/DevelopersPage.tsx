@@ -351,7 +351,7 @@ app.post('/api/payments/complete', async (req, res) => {
                   <span className="pill pill-orange">pilot</span>
                 </div>
                 <p className="small" style={{ color: 'var(--orange-hi)', fontWeight: 600 }}>
-                  القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر
+                  Real value is sustainable daily use, not price
                 </p>
                 <p className="tiny dim mt-8">
                   Real value is sustainable daily use, not price. Pioneers pay, borrow on sanads, save in circles

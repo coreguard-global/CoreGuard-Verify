@@ -295,7 +295,7 @@ export default function SanadPage() {
           {ackText && (
             <section className="card" style={{ marginBottom: 22 }}>
               <div className="card-hd">
-                <h3>Digital acknowledgment — إقرار رقمي</h3>
+                <h3>Digital acknowledgment</h3>
                 <button className="btn btn-ghost btn-sm" onClick={() => setAckText(null)}>
                   Close
                 </button>

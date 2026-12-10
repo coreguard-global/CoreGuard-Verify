@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
 import { api } from '../lib/api';
+import { currentLang, onLangChange } from '../lib/i18n';
 
 const EXAMPLE_LINES: Array<{ k: string; v: React.ReactNode }> = [
   { k: 'receipt  ', v: 'rcpt_9f2c41a8e0b7' },
@@ -29,6 +30,11 @@ const FLOW: Array<{ t: string; s: string }> = [
 
 export default function HomePage() {
   const [stats, setStats] = useState<Record<string, number | string> | null>(null);
+  const [lang, setLangState] = useState(currentLang);
+  useEffect(() => {
+    setLangState(currentLang());
+    return onLangChange((l) => setLangState(l));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -57,10 +63,10 @@ export default function HomePage() {
                 <span className="dot" />
                 SANAD · by CoreGuard <ModeChip prefix />
               </span>
-              <h1 className="display">
-                سلّفت حد Pi؟ خُد سَنَد.
+              <h1 className="display" data-i18n-html="home.hero.title">
+                Lent someone Pi? Take a sanad.
                 <br />
-                <span className="accent">رجّعهولك؟ السند يتقفل بإيصال</span>
+                <span className="accent">Repaid? The sanad closes with a receipt.</span>
               </h1>
               <p className="lede">
                 Sanad is the documented promise between Pioneers: who owes what, by when — acknowledged by both
@@ -289,10 +295,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SANAD</span>
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>سَنَد</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'سَنَد' : 'SANAD'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Buy now, documented by receipt</p>
@@ -304,10 +309,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SAKK</span>
                     <span className="pill pill-orange">ROADMAP</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>صكّ</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'صكّ' : 'SAKK'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">The prepaid Pi card, issued with licensed partners</p>
@@ -319,10 +323,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SOUQ</span>
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>سوق</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'سوق' : 'SOUQ'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">The Pi marketplace with instant cashback</p>
@@ -334,10 +337,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>HADIA</span>
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>هدية</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'هدية' : 'HADIA'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Gift cards with receipt-grade provenance</p>
@@ -349,10 +351,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SALAF</span>
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>سلف</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'سلف' : 'SALAF'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Turn settled invoices into advances</p>
@@ -364,10 +365,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>QARD</span>
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>قرض</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'قرض' : 'QARD'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Loans priced from settled evidence</p>
@@ -379,10 +379,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>ZAYN</span>
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>زين</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'زين' : 'ZAYN'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Luxury, travel and homes — collateral-complete</p>
@@ -394,10 +393,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>TARIQ</span>
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>طريق</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'طريق' : 'TARIQ'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Your car, financed on verified evidence</p>
@@ -409,10 +407,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>NAMAA</span>
                     <span className="pill pill-orange">ROADMAP</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>نماء</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'نماء' : 'NAMAA'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Growth products with licensed partners</p>
@@ -424,10 +421,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>MIZAN</span>
                     <span className="pill pill-orange">PARTNER</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>ميزان</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'ميزان' : 'MIZAN'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Payroll and partner settlement in Pi</p>
@@ -439,10 +435,9 @@ export default function HomePage() {
               <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
                 <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>DAWRA</span>
                     <span className="pill pill-orange">BUILT</span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>دورة</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>{lang === 'ar' ? 'دورة' : 'DAWRA'}</div>
                 </div>
                 <div style={{ padding: '0 18px 18px' }}>
                   <p className="small muted mt-8">Circles where every turn is collateral-complete</p>
@@ -562,7 +557,7 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
-              <h2>القيمة الحقيقية في الاستخدام اليومي المستدام، وليست في السعر</h2>
+              <h2>Real value is sustainable daily use, not price</h2>
               <p>
                 For merchants, malls, apps and companies — inside Pi&rsquo;s ecosystem or beyond it: your
                 customers become Pioneers who pay, borrow on sanads, save in circles and donate, all denominated
