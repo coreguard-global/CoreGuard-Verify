@@ -3736,6 +3736,12 @@ const main = async () => {
   section('BNPL widget + my installments (partner embed surface)');
   {
     const widgetSource = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
+    const readmeTop2 = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    ok(
+      'the BNPL card preview is visible at the top of the README and the widget self-versions',
+      readmeTop2.includes('docs/assets/bnpl-card.svg') && widgetSource.includes('WIDGET_VERSION') && widgetSource.includes("'1.1.0'"),
+      'see README.md and web/public/sdk/cg-bnpl-widget.js'
+    );
     ok(
       'the embeddable BNPL widget carries our brand in English and Arabic',
       widgetSource.includes('CoreGuardBNPL') &&

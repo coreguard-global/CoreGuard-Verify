@@ -25,6 +25,14 @@
  * plan is issued after official Pi sign-in.
  */
 
+/**
+ * Widget version. Hosts load this file from our URL (never a vendored
+ * copy), so every embedder automatically receives improvements and fixes
+ * on their next page load — pinning ?v= is supported for hosts that want
+ * a frozen version, at their own risk of going stale.
+ */
+export const WIDGET_VERSION = '1.1.0';
+
 const STRINGS = {
   en: {
     title: 'Pay with Pi through CoreGuard',
@@ -237,6 +245,6 @@ function renderUnavailable(host, opts, lang, endpoint) {
   host.innerHTML = `<style>${CSS}</style><div class="card" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><div class="band"><div class="brand">CoreGuard</div><div class="title">${t.title}</div></div><div class="body"><div class="sub">${t.sub}</div><div class="fine">${t.priceDown}</div><a class="cta" href="${cta}" target="_top" rel="noopener">${t.cta}</a></div></div>`;
 }
 
-const api = { mount: mountBnpl, mountBnpl, planBnplPreview };
+const api = { mount: mountBnpl, mountBnpl, planBnplPreview, version: WIDGET_VERSION };
 if (typeof window !== 'undefined') window.CoreGuardBNPL = api;
 export default api;
