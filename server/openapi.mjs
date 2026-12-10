@@ -675,6 +675,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 400: err('Attestation required') },
       },
     },
+    '/api/finance/shield/passport': {
+      post: {
+        summary: 'Issue the caller\u2019s repayment passport (signed receipt over verified settlements) plus deterministic RepaymentShield terms; 422 with no settled history',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', additionalProperties: true, description: 'Optional {amountPi, guarantorStakePi} to price shield terms against' }),
+        responses: { 201: json(free), 401: err('Session required'), 422: err('No settled history yet') },
+      },
+    },
     '/api/subscriptions/me': {
       get: {
         summary: 'CoreGuard Verify Pro status for the signed-in tenant owner (trial or paid entitlement, fail-closed)',

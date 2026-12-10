@@ -42,6 +42,7 @@ import {
   verifyAssuranceCase,
   sha256hex as assuranceSha256,
 } from './assurance.mjs';
+import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -2650,6 +2651,82 @@ route('GET', '/api/finance/mine', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const facilities = (db().facilities || []).filter((f) => f.borrowerUid === ctx.session.uid).map(facilityView);
   json(res, 200, { facilities });
+});
+
+// RepaymentShield passport: the caller's verified settlement history as a
+// signed, offline-verifiable receipt plus deterministic shield terms for an
+// optional requested amount. Issued only from settled evidence — a borrower
+// with no settled tranche/installment yet gets a precise 422, not an empty
+// credential. Indicative only: no funds are disbursed by CoreGuard.
+route('POST', '/api/finance/shield/passport', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const settlements = [];
+  const outstandingParts = [];
+  for (const facility of db().facilities || []) {
+    if (facility.borrowerUid !== ctx.session.uid) continue;
+    for (const tranche of facility.tranches || []) {
+      if (tranche.status === 'paid') {
+        settlements.push({
+          receiptId: tranche.receiptId || `${facility.id}:${tranche.seq}`,
+          amountPi: String(tranche.amountPi),
+          settledAt: tranche.paidAt,
+          onTime: Boolean(tranche.paidAt && tranche.dueDate && Date.parse(tranche.paidAt) <= Date.parse(tranche.dueDate) + 86400000),
+        });
+      } else {
+        outstandingParts.push(String(tranche.amountPi));
+      }
+    }
+  }
+  for (const sanad of db().sanads || []) {
+    if (sanad.borrowerUid !== ctx.session.uid && !sameUsername(sanad.borrowerUsername, ctx.session.username)) continue;
+    for (const [index, installment] of (sanad.installments || []).entries()) {
+      if (installment.status === 'paid') {
+        settlements.push({
+          receiptId: installment.receiptId || sanad.repaidReceiptId || `${sanad.id}:${index + 1}`,
+          amountPi: String(installment.amountPi),
+          settledAt: installment.paidAt,
+          onTime: Boolean(installment.paidAt && installment.dueDate && Date.parse(installment.paidAt) <= Date.parse(installment.dueDate) + 86400000),
+        });
+      }
+    }
+    const unpaid = sanadView(sanad).unpaidPi;
+    if (unpaid > 0) outstandingParts.push(String(unpaid));
+  }
+  if (!settlements.length) {
+    return json(res, 422, {
+      error: 'no verified settlements yet — a repayment passport is issued after the first settled tranche or installment',
+      code: 'NO_SETTLED_HISTORY',
+    });
+  }
+  const outstandingPi = sumPiAmounts(outstandingParts);
+  const passport = buildRepaymentPassport({
+    borrowerUid: ctx.session.uid,
+    borrowerUsername: ctx.session.username,
+    settlements,
+    outstandingPi,
+    key: receiptKey(),
+    signer: keypair('issuer'),
+    network: pi.network === 'mainnet' ? 'mainnet' : 'testnet',
+    mode: pi.mode,
+  });
+  const anyOverdue = (db().sanads || []).some(
+    (san) => (san.borrowerUid === ctx.session.uid || sameUsername(san.borrowerUsername, ctx.session.username)) && sanadView(san).computedStatus === 'overdue'
+  );
+  const body = ctx.body || {};
+  const shield = computeShieldTerms({
+    settledTranches: passport.passport.settledCount,
+    onTimeStreak: passport.passport.onTimeStreak,
+    overdue: anyOverdue,
+    outstandingPi,
+    requestedPi: body.amountPi != null ? String(body.amountPi) : null,
+    guarantorStakePi: body.guarantorStakePi != null ? String(body.guarantorStakePi) : '0',
+  });
+  const verification = verifyRepaymentPassport(passport, {
+    hmacKey: receiptKey(),
+    issuerPublicKey: keypair('issuer').publicKey,
+  });
+  event('finance.passport_issued', { settledCount: passport.passport.settledCount, verification: verification.status });
+  json(res, 201, { passport, verification, shield });
 });
 
 route('GET', '/api/partners/mine', async (req, res, ctx) => {
