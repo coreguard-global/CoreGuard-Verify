@@ -20,6 +20,13 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+// Malformed input must be a refusal, not a stack trace: a verifier that
+// crashes loudly on garbage teaches callers to ignore it.
+process.on('uncaughtException', (err) => {
+  console.log(`\nNOT ACCEPTED — malformed input refused: ${err.message}`);
+  process.exit(1);
+});
+
 const SCHEMA = 'cg-pi-receipt/2';
 const SCHEMA_V1 = 'cg-pi-receipt/1';
 const MERKLE_ALG = 'cg-merkle/1';

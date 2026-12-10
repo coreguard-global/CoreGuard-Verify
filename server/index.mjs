@@ -1421,6 +1421,14 @@ function rateKind(method, pathname) {
   if (pathname === '/api/session') return method === 'GET' ? 'read' : 'session';
   if (pathname === '/api/intents' || pathname.startsWith('/api/payments/')) return 'money';
   if (pathname.startsWith('/api/x402/')) return method === 'GET' ? 'read' : 'money';
+  // Assurance authorize/execute/settle move money like /api/payments/* do;
+  // reads and proof verification stay in the read bucket, proof building
+  // (a signature operation) is a write.
+  if (pathname === '/api/proof/build') return method === 'GET' ? 'read' : 'write';
+  if (pathname.startsWith('/api/assurance')) {
+    if (method === 'GET' || pathname === '/api/assurance/verify') return 'read';
+    return 'money';
+  }
   if (pathname === '/api/merchant/claim') return 'write';
   if (pathname === '/api/invoices' || pathname.startsWith('/api/invoices/')) return method === 'GET' ? 'read' : 'write';
   return 'read';

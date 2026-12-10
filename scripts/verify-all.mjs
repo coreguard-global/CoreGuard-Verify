@@ -1426,6 +1426,26 @@ const main = async () => {
     });
     ok('a different session keeps its own payment budget', otherPayer.status === 201, `got ${otherPayer.status}`);
 
+    // Assurance authorize/execute/settle move money, so they share the
+    // per-session money budget (4): payerB already spent 1 on /api/intents,
+    // so three bogus assurance calls pass through to the handler (404) and
+    // the fourth is refused before it runs.
+    const assuranceFlood = [];
+    for (let i = 0; i < 4; i += 1) {
+      const floodRes = await req('/api/assurance/authorize', {
+        method: 'POST',
+        cookie: payerB.cookie,
+        base: rlBase,
+        body: { intentId: 'int_missing', paymentId: 'pay_missing' },
+      });
+      assuranceFlood.push(floodRes.status);
+    }
+    ok(
+      'assurance money routes share the per-session money budget',
+      assuranceFlood[0] === 404 && assuranceFlood[assuranceFlood.length - 1] === 429,
+      assuranceFlood.join(',')
+    );
+
     for (const handle of ['rate_c', 'rate_d', 'rate_e']) await signIn(handle, rlBase);
     const overSession = await signIn('rate_f', rlBase);
     ok('session creation is capped per IP', overSession.status === 429, `got ${overSession.status}`);

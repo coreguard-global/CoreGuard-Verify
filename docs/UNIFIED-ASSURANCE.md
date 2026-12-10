@@ -92,6 +92,12 @@ flow is exercised end-to-end by `npm run verify:postgres`.
 - the operation and payment id must be well formed;
 - approve and complete go through the server-side transport, never a frontend
   claim;
+- in live mode, execution re-reads the platform payment state before
+  approving: an already approved or completed payment is returned as a
+  duplicate instead of repeating the approve mutation, and a failed re-read
+  refuses approval instead of guessing (sandbox keeps its deterministic
+  simulate-then-approve path, whose transport reports pre-approval state
+  differently);
 - a duplicate callback with the same txid is idempotent; a callback whose txid
   disagrees with the platform observation is refused;
 - in sandbox, a deterministic ledger stands in for the Platform API; in live
