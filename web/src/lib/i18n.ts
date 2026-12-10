@@ -52,6 +52,29 @@ let applying = false;
 let lang: Lang = 'en';
 
 export const currentLang = (): Lang => lang;
+
+const langListeners = new Set<(l: Lang) => void>();
+/**
+ * Subscribe to applied-language changes. The module boots as 'en' and
+ * initI18n() then applies the stored/query language — components that
+ * mount before that (the language button itself) must resync from this
+ * notification instead of trusting their initial read.
+ */
+export function onLangChange(fn: (l: Lang) => void): () => void {
+  langListeners.add(fn);
+  return () => {
+    langListeners.delete(fn);
+  };
+}
+function notifyLang(): void {
+  for (const fn of langListeners) {
+    try {
+      fn(lang);
+    } catch {
+      /* a broken listener must never break language application */
+    }
+  }
+}
 const activeDict = (): LocaleDict | null => DICTS[lang] || null;
 
 export const t = (text: string): string => {
@@ -152,6 +175,8 @@ function observe(): void {
 /** Persist and reload: reload lets React re-render in the new language. */
 export function setLang(next: string): void {
   const value: Lang = (SUPPORTED as readonly string[]).includes(next) ? (next as Lang) : 'en';
+  lang = value;
+  notifyLang();
   try {
     localStorage.setItem(STORAGE_KEY, value);
   } catch {
@@ -159,7 +184,11 @@ export function setLang(next: string): void {
   }
   const url = new URL(location.href);
   url.searchParams.delete('lang');
-  location.href = url.pathname + url.search + url.hash;
+  const target = url.pathname + url.search + url.hash;
+  // Assigning the identical URL can be treated as a same-document no-op by
+  // some browsers; force a real reload so the picked language takes effect.
+  if (target === location.pathname + location.search + location.hash) location.reload();
+  else location.href = target;
 }
 
 function detect(): Lang {
@@ -186,6 +215,7 @@ function detect(): Lang {
  */
 export function initI18n(): Lang {
   lang = detect();
+  notifyLang();
   document.documentElement.lang = lang;
   document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';
   if (lang !== 'en' && document.body) {

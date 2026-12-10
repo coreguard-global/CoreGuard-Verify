@@ -776,8 +776,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .lang-panel {
   position: absolute;
   top: calc(100% + 8px);
-  inset-inline-end: 0;
+  right: 0;
+  left: auto;
   min-width: 232px;
+  max-width: calc(100vw - 24px);
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 16px;
