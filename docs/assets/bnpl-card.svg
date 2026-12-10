@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 360" role="img" aria-label="CoreGuard BNPL card preview">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFB03A"/>
+      <stop offset="0.55" stop-color="#FF8A00"/>
+      <stop offset="1" stop-color="#E85D04"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.1" r="0.9">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="872" height="352" rx="28" fill="url(#bg)"/>
+  <rect x="4" y="4" width="872" height="352" rx="28" fill="url(#glow)"/>
+  <g transform="translate(52,64)">
+    <rect x="-14" y="-14" width="148" height="168" rx="30" fill="#FFFFFF"/>
+    <path d="M60 14 L106 32 V76 C106 108 86 128 60 140 C34 128 14 108 14 76 V32 Z" fill="#0B0F14"/>
+    <path d="M60 28 L94 42 V74 C94 100 80 116 60 126 C40 116 26 100 26 74 V42 Z" fill="#FF8A00"/>
+    <text x="60" y="104" text-anchor="middle" font-family="Arial, sans-serif" font-size="52" font-weight="800" fill="#0B0F14">G</text>
+  </g>
+  <text x="232" y="108" font-family="Arial, sans-serif" font-size="46" font-weight="800" fill="#FFFFFF">Core<tspan fill="#431407">Guard</tspan></text>
+  <text x="232" y="158" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#431407">Pay with Pi through CoreGuard</text>
+  <text x="232" y="198" font-family="Arial, sans-serif" font-size="22" fill="#FFFFFF">Buy Now, Pay Later · installments in Pi only</text>
+  <text x="232" y="232" font-family="Arial, sans-serif" font-size="20" fill="#FFE9D2">4 payments · up to 125 Pi per tranche · incl. service fee</text>
+  <text x="232" y="262" font-family="Arial, sans-serif" font-size="19" fill="#FFFFFF" opacity="0.92">اشترِ الآن وادفع لاحقًا · أقساط بالـPi فقط</text>
+  <g>
+    <rect x="232" y="284" width="330" height="48" rx="24" fill="#0B0F14"/>
+    <text x="397" y="316" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF">Get my installment plan</text>
+  </g>
+  <text x="840" y="330" text-anchor="end" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#431407">BNPL</text>
+</svg>
