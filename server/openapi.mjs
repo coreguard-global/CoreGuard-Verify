@@ -712,6 +712,25 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 403: err('Restricted to the app owner') },
       },
     },
+    '/api/bnpl/price': {
+      get: {
+        summary: 'Live Pi reference price (OKX PI/USDT) with cache/stale honesty; 502 PRICE_UNAVAILABLE when no fresh or cached value exists',
+        responses: { 200: json(free), 502: err('Price unavailable') },
+      },
+    },
+    '/api/partners/widget/register': {
+      post: {
+        summary: 'Widget auto-registration beacon: records a partner identity (name/URL/logo/color) the moment the BNPL widget mounts; self-declared, verified:false until an application is approved',
+        requestBody: body({ type: 'object', required: ['name'], additionalProperties: true, description: '{name, url?, origin?, merchantId?, logoUrl?, primaryColor?, lang?}' }),
+        responses: { 200: json(free), 422: err('Invalid partner payload') },
+      },
+    },
+    '/api/partners/wall': {
+      get: {
+        summary: 'Public partners wall data: widget-registered partners (self-declared, verified:false) for the marketing wall',
+        responses: { 200: json(free) },
+      },
+    },
     '/api/bnpl/quote': {
       post: {
         summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',

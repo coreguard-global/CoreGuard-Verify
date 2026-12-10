@@ -146,6 +146,31 @@ overrides any client-supplied price at quote time
 by naming their own price. Without the env (sandbox/demo), the caller's
 declared price is used and recorded verbatim in the issued plan.
 
+## Live reference price + widget auto-registration
+
+The reference price can come from OKX's public PI/USDT ticker
+(`GET /api/bnpl/price`, 30s cache, stale-labelled fallback,
+`502 PRICE_UNAVAILABLE` fail-closed) when the caller supplies none;
+the deployment env still overrides everything. Quote responses label
+the source (`SERVER_ENV` / `OKX_LIVE` / `OKX_CACHE_STALE` /
+`CLIENT_DECLARED`) so nobody mistakes a declared price for a market one.
+The widget fetches the same endpoint when no price is passed, and on
+failure renders an honest unavailable state instead of invented numbers.
+
+Mounting the widget also beacons the host partner's identity (name,
+URL/origin, merchant id, logo, brand color) to
+`POST /api/partners/widget/register`; the server dedupes by
+merchant/origin and stamps first/last seen. `GET /api/partners/wall`
+feeds the partner page, which renders registered partners above the
+founding-category cards. Registrations are self-declared
+(`verified: false`) until a partner application is approved — instant
+visibility without inventing vetting.
+
+Facility creation also records the borrower's verified wallet
+(`payerWallet`, from the Pi session) beside the schedule as repayment
+evidence. It is a record for reconciliation, not custody: each
+installment is still a Pioneer-approved Pi payment.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

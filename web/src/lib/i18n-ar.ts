@@ -697,6 +697,7 @@ export const AR: Record<string, string> = {
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
   'Explore': 'اكتشف',
+  'Accepts Pi · BNPL via CoreGuard': 'يقبل الـPi · تقسيط عبر CoreGuard',
   'App administration': 'إدارة التطبيق',
   'Owner dashboard — visible only to eslamheshamX.': 'لوحة المالك — تظهر فقط لـ eslamheshamX.',
   'Known Pioneers': 'الرواد في الأدلة',
