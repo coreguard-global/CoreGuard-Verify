@@ -463,6 +463,7 @@ verifiable during rotation.
 - `docs/PI-CAPABILITY-MATRIX.md` — every capability with its literal state.
 - `docs/CODE-REVIEW.md` — what was wrong, what was fixed, what is deliberately accepted.
 - `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.
+- `docs/CG-GUARD.md` — guarded operations: input binding, single execution, output binding, durable log and independent verifier.
 - `docs/OPERATIONS.md` — configuration, retention, storage backends, proxy, secrets, logs and metrics.
 - `docs/OFFICIAL-SURFACES.md` — every Pi / OpenMind / FABRIC / RoboPay / x402 surface with its literal state.
 - `docs/LOVABLE-DASHBOARD.md` — the Lovable + Supabase dashboard spec, screens and RLS model.

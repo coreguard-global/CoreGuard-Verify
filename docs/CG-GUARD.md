@@ -102,6 +102,43 @@ await guard.run({
 chain link, nonce order, input/output commitments and optional seals, and
 returns `{ valid, failures, records }`.
 
+### Durable log and independent verifier
+
+`createMemoryGuardStore` is only for tests. `server/guard-store.mjs` adds a
+file-backed store that appends one canonical JSON record per line, `fsync`s the
+file before returning, drops an unacknowledged partial last line after a crash,
+and rebuilds its head and per-actor nonces from the log on start. It refuses to
+open a log that does not verify, so a tampered history cannot be extended.
+
+`scripts/verify-guard.mjs` verifies a log with **no CoreGuard code at all** — it
+re-derives the canonical encoding, every `id`, every chain link, every nonce,
+and every input/output commitment:
+
+```
+node scripts/verify-guard.mjs guard.ndjson
+node scripts/verify-guard.mjs guard.ndjson --key <base64 SPKI>
+```
+
+It exits non-zero on any disagreement. The suite spawns it against a durable
+log, then edits one record and confirms the verifier refuses it.
+
+### Slippage and simulation-to-execution
+
+The same primitive answers the two scenarios a community reviewer raised:
+
+- **A swap that settles below the approved minimum.** The approval commits the
+  input and the simulated output (`minOut`); if the executed output differs,
+  the guard records `ROLLED_BACK` (or `OUTPUT_MISMATCH`) and never `COMMITTED`.
+- **An invocation that differs from its simulation.** The simulated result is
+  committed as `expectOutput`; a divergent execution is refused and recorded as
+  `OUTPUT_MISMATCH` with `rollbackAvailable: false`, so the divergence is
+  visible instead of hidden behind a success.
+
+These are guard semantics, not a claim that a Pi payment settles on-chain: the
+guard proves what this process compared and recorded. It is the off-chain
+sibling of an on-chain wrapper, usable by any caller that needs input binding
+and single execution.
+
 ## Why not just a smart contract?
 
 For a chain-native effect, a contract wrapper is the right tool: the chain gives
@@ -139,10 +176,10 @@ as the caller's rollback function. The two are complementary, not substitutes.
   settlement evidence is still required.
 - **Rollback is caller-supplied.** If no rollback is passed, an output mismatch
   is recorded as `OUTPUT_MISMATCH` and the effect is not undone.
-- **The store is the trust boundary.** `createMemoryGuardStore` is for tests and
-  single-process tools. A durable deployment must supply a store whose `commit`
-  is atomic and append-only (a database row + nonce update in one transaction,
-  or an fsynced append-only log with a lock).
+- **The store is the trust boundary.** `createMemoryGuardStore` is for tests;
+  `createFileGuardStore` is durable for a **single writer**. Multi-process
+  writers still need an external lock or a database transaction (a row + nonce
+  update in one transaction), because a plain file has no cross-process lock.
 - **Nonces order requests, they do not make them idempotent.** A retried call
   gets the next nonce and is a new operation unless the caller reuses the same
   approved `preHash`, which then fails with `INPUT_MISMATCH`.
@@ -154,6 +191,9 @@ as the caller's rollback function. The two are complementary, not substitutes.
 
 `scripts/verify-all.mjs` proves: an approved input executes once; a stale
 approval cannot authorize a different amount; a post-condition mismatch rolls
-back and records `ROLLED_BACK`; the log verifies end to end; edited or reordered
-records are rejected. The module has no runtime dependency beyond
-`node:crypto` and `server/canonical.mjs`.
+back and records `ROLLED_BACK`; a swap below its approved minimum and an
+invocation that differs from its simulation are both refused and recorded; the
+durable store reloads the same head and nonces; the independent verifier accepts
+the log and refuses an edited record; edited or reordered in-memory records are
+rejected. The core module has no runtime dependency beyond `node:crypto` and
+`server/canonical.mjs`.

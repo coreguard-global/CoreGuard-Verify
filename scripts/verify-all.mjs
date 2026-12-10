@@ -22,6 +22,7 @@ import { canonical, canonicalV1 } from '../server/canonical.mjs';
 import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceipt } from '../server/receipts.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
+import { createFileGuardStore } from '../server/guard-store.mjs';
 import { createWitnessHandler } from '../server/witness.mjs';
 import { normalizeState } from '../server/store.mjs';
 import { createHorizonVerifier } from '../server/horizon.mjs';
@@ -1966,6 +1967,91 @@ const main = async () => {
     const reordered = JSON.parse(JSON.stringify(store.records()));
     reordered.reverse();
     ok('reordering records breaks the chain', verifyGuardLog(reordered).valid === false);
+  }
+
+  section('cg-guard durable log and independent verifier');
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'cg-guard-log-'));
+    const logPath = join(dir, 'guard.ndjson');
+    try {
+      const fileStore = createFileGuardStore({ path: logPath });
+      const fileGuard = createGuard({ store: fileStore, now: () => '2026-12-10T00:00:00.000Z' });
+      const approved = inputCommitment({ actor: 'agent_9', operation: 'settle', nonce: 1, input: { paymentId: 'pi_pay_9', amountPi: 2 } });
+      const committed = await fileGuard.run({
+        actor: 'agent_9',
+        operation: 'settle',
+        input: { paymentId: 'pi_pay_9', amountPi: 2 },
+        expectInput: approved,
+        execute: () => ({ output: { settled: true, txid: 'tx_9' } }),
+      });
+      await fileGuard
+        .run({
+          actor: 'agent_9',
+          operation: 'settle',
+          input: { paymentId: 'pi_pay_10', amountPi: 3 },
+          expectOutput: '0'.repeat(64),
+          execute: () => ({ output: { settled: true }, rollback: () => {} }),
+        })
+        .catch(() => null);
+
+      const reloaded = createFileGuardStore({ path: logPath });
+      ok('the durable store reloads the same head', reloaded.head() === reloaded.records().at(-1).id && reloaded.records()[0].id === committed.id, `${reloaded.head()} vs ${committed.id}`);
+      ok('the durable store reloads the actor nonce', reloaded.getNonce('agent_9') === 2, String(reloaded.getNonce('agent_9')));
+      ok('the durable log verifies after reload', verifyGuardLog(reloaded.records()).valid === true);
+      ok('the log carries both outcomes', reloaded.records().map((r) => r.outcome).join(',') === 'COMMITTED,ROLLED_BACK');
+
+      const cli = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-guard.mjs'), logPath], { encoding: 'utf8' });
+      ok('the independent guard verifier accepts the durable log', cli.status === 0 && /ACCEPTED/.test(cli.stdout), (cli.stdout || cli.stderr).slice(-300));
+
+      const lines = readFileSync(logPath, 'utf8').split('\n').filter(Boolean);
+      const tamperedRecords = lines.map((line) => JSON.parse(line));
+      tamperedRecords[0].input.amountPi = 200;
+      const tamperedPath = join(dir, 'guard.tampered.ndjson');
+      writeFileSync(tamperedPath, tamperedRecords.map((r) => JSON.stringify(r)).join('\n') + '\n');
+      const cliTampered = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-guard.mjs'), tamperedPath], { encoding: 'utf8' });
+      ok('the independent guard verifier refuses an edited record', cliTampered.status !== 0 && /NOT ACCEPTED/.test(cliTampered.stdout + cliTampered.stderr));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  section('cg-guard covers slippage and simulation-to-execution');
+  {
+    const swapInput = { kind: 'swap', pair: 'XLM/USDC', amountIn: 100, minOut: 95 };
+    const swapPre = inputCommitment({ actor: 'trader', operation: 'swap', nonce: 1, input: swapInput });
+    const simulatedOut = outputCommitment({ actor: 'trader', operation: 'swap', nonce: 1, preHash: swapPre, output: { out: 97 } });
+    const swapStore = createMemoryGuardStore();
+    const swapGuard = createGuard({ store: swapStore });
+    let rollback = false;
+    const swapErr = await swapGuard
+      .run({
+        actor: 'trader',
+        operation: 'swap',
+        input: swapInput,
+        expectInput: swapPre,
+        expectOutput: simulatedOut,
+        execute: () => ({ output: { out: 90 }, rollback: () => { rollback = true; } }),
+      })
+      .catch((err) => err);
+    ok('a post-swap balance below the approved simulation is rejected', swapErr.code === 'OUTPUT_MISMATCH' && rollback === true);
+    ok('the rejected swap is recorded as ROLLED_BACK, not success', swapErr.record.outcome === 'ROLLED_BACK');
+
+    const simInput = { tx: 'tx_sim', contract: 'CDEX', args: { amount: 5 } };
+    const simPre = inputCommitment({ actor: 'bot', operation: 'invoke', nonce: 1, input: simInput });
+    const simExpected = outputCommitment({ actor: 'bot', operation: 'invoke', nonce: 1, preHash: simPre, output: { result: 'ok', balance: 105 } });
+    const simGuard = createGuard({ store: createMemoryGuardStore() });
+    const simErr = await simGuard
+      .run({
+        actor: 'bot',
+        operation: 'invoke',
+        input: simInput,
+        expectInput: simPre,
+        expectOutput: simExpected,
+        execute: () => ({ output: { result: 'ok', balance: 77 } }),
+      })
+      .catch((err) => err);
+    ok('an execution that differs from simulation is refused', simErr.code === 'OUTPUT_MISMATCH');
+    ok('with no rollback the refusal is explicit, never COMMITTED', simErr.record.outcome === 'OUTPUT_MISMATCH' && simErr.record.rollbackAvailable === false);
   }
 
   section('Proxy trust');
