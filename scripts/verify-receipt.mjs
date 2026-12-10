@@ -7,37 +7,116 @@
 //
 // What it does:
 //   1. rebuilds the SHA-256 chain from the steps in the file,
-//   2. checks the Ed25519 seal against the issuer's published public key,
-//   3. reports whether the verdict is consistent with the evidence.
+//   2. checks the Merkle root and every inclusion proof (schema v2),
+//   3. checks the Ed25519 seal against the issuer's published public key,
+//   4. reports whether the verdict is consistent with the evidence.
+//
+// Old cg-pi-receipt/1 receipts are still accepted (chain + seal), because a
+// verifier that quietly stopped accepting history would be worse than one that
+// reports exactly which schema it checked.
 //
 // Exit code is 0 only when the receipt holds up.
 
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const SCHEMA = 'cg-pi-receipt/1';
+const SCHEMA = 'cg-pi-receipt/2';
+const SCHEMA_V1 = 'cg-pi-receipt/1';
+const MERKLE_ALG = 'cg-merkle/1';
 
 /* ---------------------------------------------------------------- canonical */
 
+// Total, injective canonical (must match server/canonical.mjs exactly).
 const canonical = (value) => {
+  const encode = (v) => {
+    if (v === null) return 'null';
+    const t = typeof v;
+    if (t === 'string') return JSON.stringify(v);
+    if (t === 'boolean') return v ? 'b:1' : 'b:0';
+    if (t === 'number') {
+      if (!Number.isFinite(v)) throw new TypeError('non-finite number');
+      return Object.is(v, -0) ? 'n:-0' : 'n:' + String(v);
+    }
+    if (t !== 'object') throw new TypeError(`unsupported type ${t}`);
+    if (Array.isArray(v)) return '[' + v.map(encode).join(',') + ']';
+    if (Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null) {
+      throw new TypeError('unsupported object');
+    }
+    const keys = Object.keys(v).sort();
+    for (const k of keys) {
+      if (v[k] === undefined) throw new TypeError(`undefined value for key ${JSON.stringify(k)}`);
+    }
+    return '{' + keys.map((k) => JSON.stringify(k) + ':' + encode(v[k])).join(',') + '}';
+  };
+  return encode(value);
+};
+
+// The v1 encoder, kept only for receipts issued before schema v2.
+const canonicalV1 = (value) => {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return (
-    '{' +
-    Object.keys(value)
-      .filter((k) => value[k] !== undefined)
-      .sort()
-      .map((k) => JSON.stringify(k) + ':' + canonical(value[k]))
-      .join(',') +
-    '}'
-  );
+  if (Array.isArray(value)) return '[' + value.map(canonicalV1).join(',') + ']';
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalV1(value[k])).join(',') + '}';
 };
 
 const sha256hex = (input) => createHash('sha256').update(String(input)).digest('hex');
 
+const leafHash = (index, commitment) => sha256hex(`${MERKLE_ALG}:LEAF:${index}:${commitment}`);
+const nodeHash = (left, right) => sha256hex(`${MERKLE_ALG}:NODE:${left}:${right}`);
+
+function rootFromProof(leaf, proof) {
+  if (typeof leaf !== 'string' || !/^[0-9a-f]{64}$/.test(leaf)) throw new TypeError('bad leaf');
+  if (!Array.isArray(proof)) throw new TypeError('bad proof');
+  let acc = leaf;
+  for (const step of proof) {
+    if (!step || typeof step.hash !== 'string' || !/^[0-9a-f]{64}$/.test(step.hash)) throw new TypeError('bad proof step');
+    if (step.side === 'left') acc = nodeHash(step.hash, acc);
+    else if (step.side === 'right') acc = nodeHash(acc, step.hash);
+    else throw new TypeError('bad proof side');
+  }
+  return acc;
+}
+
+function merkleRoot(leaves) {
+  if (!leaves.length) throw new TypeError('empty tree');
+  let level = leaves;
+  while (level.length > 1) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 2) {
+      const left = level[i];
+      const right = i + 1 < level.length ? level[i + 1] : left;
+      next.push(nodeHash(left, right));
+    }
+    level = next;
+  }
+  return level[0];
+}
+
+function headerOf(receipt, schema) {
+  if (schema === SCHEMA_V1) {
+    return { subject: receipt.subject, network: receipt.network, mode: receipt.mode, verdict: receipt.verdict };
+  }
+  return {
+    subject: receipt.subject,
+    network: receipt.network,
+    mode: receipt.mode,
+    verdict: receipt.verdict,
+    issuedAt: receipt.issuedAt,
+    reason: receipt.reason,
+    // Recompute from the checks in the file: a stale digest must not excuse an
+    // edited checks array.
+    checksDigest: sha256hex(canonical(receipt.checks || [])),
+    merkleRoot: receipt.merkle?.root,
+  };
+}
+
 function digestOf(receipt) {
-  let head = sha256hex(SCHEMA + '|' + canonical({ subject: receipt.subject, network: receipt.network, mode: receipt.mode, verdict: receipt.verdict }));
-  for (const step of receipt.steps) head = sha256hex(head + '|' + canonical(step));
+  const schema = receipt.schemaVersion === SCHEMA_V1 ? SCHEMA_V1 : SCHEMA;
+  const enc = schema === SCHEMA_V1 ? canonicalV1 : canonical;
+  let head = sha256hex(schema + '|' + enc(headerOf(receipt, schema)));
+  for (const step of receipt.steps) head = sha256hex(head + '|' + enc(step));
   return head;
 }
 
@@ -96,20 +175,59 @@ if (!publicKeyB64) {
 
 const problems = [];
 const lines = [];
+const schema = receipt.schemaVersion;
+const knownSchema = schema === SCHEMA || schema === SCHEMA_V1;
+const v1 = schema === SCHEMA_V1;
 
 lines.push(`receipt   ${receipt.receiptId || '—'}`);
+lines.push(`schema    ${schema || 'missing'}${knownSchema ? '' : ` (expected ${SCHEMA})`}`);
 lines.push(`issuer    ${receipt.issuer || '—'} · ${receipt.network || '?'} · ${receipt.mode || '?'}`);
 lines.push(`verdict   ${receipt.verdict || '—'}`);
 lines.push(`key from  ${keySource}`);
 
-if (receipt.schemaVersion !== SCHEMA) {
-  problems.push(`schema is ${receipt.schemaVersion || 'missing'}, expected ${SCHEMA}`);
+if (!knownSchema) {
+  problems.push(`schema is ${schema || 'missing'}, expected ${SCHEMA}`);
 }
 
-const recomputed = digestOf(receipt);
-const chainOk = recomputed === receipt.chainHead;
-lines.push(`chain     ${chainOk ? 'OK' : 'BROKEN'} ${recomputed.slice(0, 16)}…`);
-if (!chainOk) problems.push('the chain does not match the steps — the file was edited after sealing');
+let recomputed = null;
+let chainOk = false;
+try {
+  recomputed = digestOf(receipt);
+  chainOk = recomputed === receipt.chainHead;
+} catch (err) {
+  problems.push(`receipt contains a value the canonical encoder refuses: ${err.message}`);
+}
+lines.push(`chain     ${chainOk ? 'OK' : 'BROKEN'} ${String(recomputed || '').slice(0, 16)}…`);
+if (!chainOk && recomputed) problems.push('the chain does not match the steps — the file was edited after sealing');
+
+if (!v1 && knownSchema) {
+  const storedChecks = sha256hex(canonical(receipt.checks || []));
+  if (receipt.checksDigest !== storedChecks) {
+    problems.push('the checks digest does not match the checks (the header copy was edited)');
+  }
+  try {
+    const leaves = receipt.steps.map((step, index) => leafHash(index, canonical(step)));
+    const root = merkleRoot(leaves);
+    const rootOk = root === receipt.merkle?.root;
+    const countOk = receipt.merkle?.leaves === receipt.steps.length;
+    const algOk = receipt.merkle?.alg === MERKLE_ALG;
+    const proofsOk =
+      Array.isArray(receipt.merkle?.proofs) &&
+      receipt.merkle.proofs.length === receipt.steps.length &&
+      receipt.merkle.proofs.every((entry, index) => {
+        if (!entry || entry.seq !== index + 1 || entry.leaf !== leaves[index]) return false;
+        return rootFromProof(entry.leaf, entry.proof) === root;
+      });
+    const merkleOk = algOk && countOk && rootOk && proofsOk;
+    lines.push(`merkle    ${merkleOk ? 'OK' : 'BROKEN'} ${String(root).slice(0, 16)}… · ${receipt.steps.length} leaves`);
+    if (!merkleOk) problems.push('the Merkle root or its inclusion proofs do not match the sealed steps');
+  } catch (err) {
+    lines.push('merkle    BROKEN');
+    problems.push(`the Merkle structure is not verifiable: ${err.message}`);
+  }
+} else {
+  lines.push('merkle    not present (schema v1 has a linear chain only)');
+}
 
 let sealOk = false;
 if (!receipt.seal || receipt.seal.alg !== 'ed25519') {
@@ -117,7 +235,7 @@ if (!receipt.seal || receipt.seal.alg !== 'ed25519') {
 } else if (!publicKeyB64) {
   problems.push('no issuer key available to check the seal');
 } else {
-  const message = Buffer.from(`${SCHEMA}|${recomputed}|${receipt.verdict}`);
+  const message = Buffer.from(`${schema}|${recomputed}|${receipt.verdict}`);
   try {
     sealOk = verify(
       null,
@@ -128,7 +246,7 @@ if (!receipt.seal || receipt.seal.alg !== 'ed25519') {
   } catch {
     sealOk = false;
   }
-  lines.push(`seal      ${sealOk ? 'OK' : 'INVALID'} ed25519`);
+  lines.push(`seal      ${sealOk ? 'OK' : 'INVALID'} ed25519${receipt.seal.kid ? ` · ${receipt.seal.kid}` : ''}`);
   if (!sealOk) problems.push('the seal does not match the contents or the key');
 }
 
@@ -152,5 +270,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log(`\nACCEPTED — chain and seal match. VERIFIED != SAFE; UNKNOWN != success.`);
+console.log(`\nACCEPTED — chain, Merkle root and seal match. VERIFIED != SAFE; UNKNOWN != success.`);
 process.exit(0);

@@ -150,6 +150,15 @@ function sqliteDb() {
       expires_at INTEGER NOT NULL,
       updated_at TEXT NOT NULL
     );
+    -- Evidence is append-only at the storage layer, not only in application
+    -- code: a direct SQL edit or delete aborts instead of silently rewriting
+    -- history.
+    CREATE TRIGGER IF NOT EXISTS receipts_append_only_update
+      BEFORE UPDATE ON receipts
+      BEGIN SELECT RAISE(ABORT, 'receipts are append-only: UPDATE refused'); END;
+    CREATE TRIGGER IF NOT EXISTS receipts_append_only_delete
+      BEFORE DELETE ON receipts
+      BEGIN SELECT RAISE(ABORT, 'receipts are append-only: DELETE refused'); END;
   `);
   migrateInto(sqlite);
   return sqlite;
@@ -292,6 +301,21 @@ export async function initStorage() {
       count INTEGER NOT NULL,
       expires_at BIGINT NOT NULL
     );
+  `);
+  // Evidence is append-only at the storage layer. The application only ever
+  // INSERTs, but a direct SQL UPDATE/DELETE from an operator or a compromised
+  // client must fail loudly instead of silently rewriting sealed history.
+  await pgPool.query(`
+    CREATE OR REPLACE FUNCTION coreguard_receipts_append_only()
+    RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'receipts are append-only: % refused', TG_OP;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS receipts_append_only_guard ON receipts;
+    CREATE TRIGGER receipts_append_only_guard
+      BEFORE UPDATE OR DELETE ON receipts
+      FOR EACH ROW EXECUTE FUNCTION coreguard_receipts_append_only();
   `);
   await pgMigrate();
   const stateRow = await pgQuery('SELECT json, revision FROM state WHERE id = 1');

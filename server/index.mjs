@@ -33,6 +33,7 @@ import {
 } from './store.mjs';
 import { VERDICT, evaluateAuthorization, verifyExecution } from './policy.mjs';
 import { buildReceipt as buildReceiptRaw, verifyReceipt } from './receipts.mjs';
+import { canonical, canonicalV1 } from './canonical.mjs';
 import { createPiTransport } from './pi.mjs';
 import {
   addReceipt,
@@ -134,7 +135,21 @@ const HOST = process.env.HOST || '0.0.0.0';
 const pi = createPiTransport(process.env);
 const VERSION = '0.1.0';
 
-const receiptKey = () => secret('receipt');
+// Per-issuer receipt HMAC key (schema v2).
+//
+// The HMAC is a second, internal seal. Instead of one shared secret that would
+// cover every key generation, the key is derived from the *published issuer
+// key* under a root secret:
+//
+//   key = HMAC-SHA256(root, "cg-pi-receipt/2:issuer-hmac:" + issuerPublicKeyHex)
+//
+// Rotating the Ed25519 issuer key therefore rotates the HMAC key with it, one
+// key per issuer identity, and the receipt's `seal.kid` names which generation
+// sealed it. The root secret is never published; the derivation string is
+// public so an operator can reproduce the policy.
+const receiptKeyFor = (publicKeyHex) =>
+  createHmac('sha256', secret('receipt')).update(`cg-pi-receipt/2:issuer-hmac:${publicKeyHex}`).digest('hex');
+const receiptKey = () => receiptKeyFor(keypair('issuer').publicKeyHex);
 const now = () => Date.now();
 
 // x402/2 Pi payment leg. Off by default: it is additive to the existing flow.
@@ -221,6 +236,7 @@ const verifySeal = (receipt) => {
   const history = issuerKeyHistory();
   return verifyReceipt(receipt, {
     hmacKey: receiptKey(),
+    hmacKeyLegacy: secret('receipt'),
     issuerPublicKeys: [current.publicKey, ...history.map((key) => key.spki)],
   });
 };
@@ -640,7 +656,7 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
     steps.push({
       kind: 'refusal',
       at: new Date().toISOString(),
-      payload: { blocking: decision.blocking, reason: decision.reason, fundsMoved: false },
+      payload: { blocking: decision.blocking || 'policy', reason: decision.reason, fundsMoved: false },
     });
   }
 
@@ -848,7 +864,7 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     baseSteps.push({
       kind: 'refusal',
       at: new Date().toISOString(),
-      payload: { blocking: decision.blocking, reason: decision.reason, completed: false, fundsOutcome: 'held' },
+      payload: { blocking: decision.blocking || (effectiveDecision.verdict === VERDICT.UNKNOWN ? 'horizon_readback' : 'policy'), reason: decision.reason, completed: false, fundsOutcome: 'held' },
     });
   }
 
@@ -1187,7 +1203,7 @@ async function runAttack(id) {
     steps.push({
       kind: 'authorization',
       at: new Date().toISOString(),
-      payload: { verdict: decision.verdict, blocking: decision.blocking, checks: decision.checks.map((c) => ({ id: c.id, pass: c.pass })) },
+      payload: { verdict: decision.verdict, blocking: decision.blocking || 'policy', checks: decision.checks.map((c) => ({ id: c.id, pass: c.pass })) },
     });
     steps.push({
       kind: 'refusal',
@@ -1638,7 +1654,14 @@ route('GET', '/api/issuer-key', async (req, res) => {
     history: history.map((key) => ({ kid: keyId(key.hex), publicKey: key.spki, publicKeyHex: key.hex })),
     kid: keyId(current.publicKeyHex),
     fingerprint: createHmac('sha256', 'coreguard-issuer').update(current.publicKey).digest('hex').slice(0, 32),
-    usage: 'verify(null, utf8(`cg-pi-receipt/1|${chainHead}|${verdict}`), publicKey, seal.value)',
+    usage: 'verify(null, utf8(`cg-pi-receipt/2|${chainHead}|${verdict}`), publicKey, seal.value)',
+    receiptSchema: 'cg-pi-receipt/2',
+    hmac: {
+      scheme: 'per-issuer-key',
+      derivation: 'HMAC-SHA256(root, "cg-pi-receipt/2:issuer-hmac:" + issuerPublicKeyHex)',
+      published: false,
+    },
+    keys: issuerKeyHistory().map((key) => ({ kid: keyId(key.hex), publicKeyHex: key.hex, retiredAt: key.retiredAt || null })),
     rotation: 'set PI_ISSUER_PUBLIC_KEYS to the previous public keys when rotating',
   });
 });
@@ -3268,19 +3291,11 @@ route('GET', '/api/profile/:username', async (req, res, ctx) => {
   json(res, 200, computeProfile(username));
 });
 
-/** Canonical fingerprint of the portable trust core — same encoding rules
- *  as PIAR/1 canonical JSON (sorted keys, integers, money as strings), so
- *  the SDK helper reproduces it byte-for-byte anywhere. */
+/** Canonical fingerprint of the portable trust core, using the same total
+ *  encoder as receipts (server/canonical.mjs), so any partner can reproduce it
+ *  byte-for-byte from the published core. */
 function canonicalCoreJson(core) {
-  const enc = (v) =>
-    v === null
-      ? 'null'
-      : Array.isArray(v)
-        ? '[' + v.map(enc).join(',') + ']'
-        : typeof v === 'object'
-          ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + enc(v[k])).join(',') + '}'
-          : JSON.stringify(v);
-  return enc(core);
+  return canonical(core);
 }
 function profileCoreOf(p) {
   return {
@@ -3294,8 +3309,27 @@ function profileCoreOf(p) {
     counterparties: p.diversity.counterparties,
   };
 }
+const PROFILE_FINGERPRINT_VERSION = 'cg-profile/2-full';
+
+// The portable core stays available for partners that only need the trust
+// numbers, but the fingerprint pins the *whole* profile: level, every counter,
+// limits, usage, diversity, rebate balance and documentary commitments. A
+// change in any field a client can read changes the digest, so "the profile
+// validates" now means the whole object, not a hand-picked subset.
+function profileCoreFingerprint(profile) {
+  return createHash('sha256').update(canonicalCoreJson(profileCoreOf(profile))).digest('hex');
+}
+// The pre-v0.45.2 export called the core-only digest `fingerprint`. It is still
+// accepted and labelled as core-only, so an old partner export keeps verifying
+// without pretending it ever covered the full profile.
+function profileLegacyCoreFingerprint(profile) {
+  return createHash('sha256').update(canonicalV1(profileCoreOf(profile))).digest('hex');
+}
+function profileFullFingerprint(profile) {
+  return createHash('sha256').update(canonical(profile)).digest('hex');
+}
 function profileFingerprint(username) {
-  return createHash('sha256').update(canonicalCoreJson(profileCoreOf(computeProfile(username)))).digest('hex');
+  return profileFullFingerprint(computeProfile(username));
 }
 
 route('GET', '/api/profile/:username/export', async (req, res, ctx) => {
@@ -3304,9 +3338,14 @@ route('GET', '/api/profile/:username/export', async (req, res, ctx) => {
   const profile = computeProfile(username);
   json(res, 200, {
     core: profileCoreOf(profile),
-    fingerprint: profileFingerprint(username),
+    profile,
+    fingerprint: profileFullFingerprint(profile),
+    fingerprintVersion: PROFILE_FINGERPRINT_VERSION,
+    coreFingerprint: profileCoreFingerprint(profile),
+    legacyCoreFingerprint: profileLegacyCoreFingerprint(profile),
+    coreFingerprintVersion: 'cg-profile-core/2',
     issuedAt: new Date().toISOString(),
-    basis: 'settled receipts only — same core any partner can recompute',
+    basis: 'settled receipts only — the full profile is hashed, the core is a portable subset',
   });
 });
 
@@ -3314,11 +3353,39 @@ route('POST', '/api/profile/verify-export', async (req, res, ctx) => {
   const body = ctx.body || {};
   const username = String(body.username || '').trim();
   const fingerprint = String(body.fingerprint || '').trim();
-  if (!username || !/^[0-9a-f]{64}$/.test(fingerprint)) {
-    return json(res, 400, { error: 'username and a 64-char hex fingerprint are required' });
+  const coreFingerprint = String(body.coreFingerprint || '').trim();
+  const hex = /^[0-9a-f]{64}$/;
+  if (!username || (!hex.test(fingerprint) && !hex.test(coreFingerprint))) {
+    return json(res, 400, {
+      error: 'username and a 64-char hex fingerprint (full) or coreFingerprint (portable core) are required',
+    });
   }
-  const current = profileFingerprint(username);
-  json(res, 200, { validNow: current === fingerprint, fingerprint, currentFingerprint: current });
+  const profile = computeProfile(username);
+  const currentFull = profileFullFingerprint(profile);
+  const currentCore = profileCoreFingerprint(profile);
+  const currentLegacyCore = profileLegacyCoreFingerprint(profile);
+  const fullOk = hex.test(fingerprint) && currentFull === fingerprint;
+  const coreOk = hex.test(coreFingerprint) && currentCore === coreFingerprint;
+  const legacyOk = hex.test(fingerprint) && currentLegacyCore === fingerprint;
+  const matched = fullOk ? 'full' : coreOk ? 'core' : legacyOk ? 'core-legacy' : null;
+  json(res, 200, {
+    validNow: matched !== null,
+    matched,
+    fingerprintVersion: PROFILE_FINGERPRINT_VERSION,
+    fingerprint: fingerprint || null,
+    coreFingerprint: coreFingerprint || null,
+    currentFingerprint: currentFull,
+    currentCoreFingerprint: currentCore,
+    legacyCoreFingerprint: currentLegacyCore,
+    note:
+      matched === 'core'
+        ? 'the portable core matches; the full-profile digest was not supplied'
+        : matched === 'core-legacy'
+          ? 'the pre-v0.45.2 core-only digest matches; it never covered the full profile'
+          : matched === 'full'
+            ? 'the whole profile matches, field for field'
+            : 'the supplied digest does not match the profile computed from settled evidence',
+  });
 });
 
 /* ------------------------------------------------------------- charity box

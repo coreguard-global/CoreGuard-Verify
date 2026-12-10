@@ -45,7 +45,7 @@ export const OPENAPI_SPEC = {
         additionalProperties: true,
       },
       Verdict: { type: 'string', enum: ['ALLOW', 'BLOCK', 'UNKNOWN'] },
-      Receipt: { type: 'object', description: 'A sealed cg-pi-receipt/1 evidence receipt.', additionalProperties: true },
+      Receipt: { type: 'object', description: 'A sealed cg-pi-receipt/2 evidence receipt (v1 receipts still verify).', additionalProperties: true },
       SessionUser: {
         type: 'object',
         properties: {

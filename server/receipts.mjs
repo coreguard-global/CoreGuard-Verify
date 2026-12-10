@@ -5,52 +5,75 @@
 // Design rules that matter for the demo:
 //  - The chain is computed from the steps themselves, so editing any step breaks
 //    verification (this is what the attack lab proves).
-//  - The verdict is sealed together with the chain, so you cannot flip a BLOCK
-//    into an ALLOW and keep a valid stamp.
+//  - Schema v2 also commits a Merkle root over the steps, so a single step can
+//    be proven to belong to the sealed receipt in O(log n).
+//  - The verdict, the checks, the reason, the issue time and the Merkle root are
+//    all inside the sealed header: none of them can be re-labelled or edited
+//    while keeping a valid stamp.
 //  - Verification never needs CoreGuard internals: canonical JSON + sha256 +
 //    an Ed25519 signature is reproducible by any third party holding nothing but
 //    the published public key.
+//
+// Schema history:
+//  - cg-pi-receipt/1: linear chain only, non-injective canonical encoding.
+//    Still verified (read-only) so old receipts keep working.
+//  - cg-pi-receipt/2: total/injective canonical encoding, Merkle root bound into
+//    the header, checks/reason/issuedAt bound into the header, per-issuer HMAC.
 
 import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from 'node:crypto';
 
-export const SCHEMA = 'cg-pi-receipt/1';
+import { canonical, canonicalV1 } from './canonical.mjs';
+import { MERKLE_ALG, buildTree, inclusionProof, leafHash, rootFromProof } from './merkle.mjs';
 
-/** Deterministic JSON with sorted keys — the canonical form used for hashing. */
-export function canonical(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  const keys = Object.keys(value)
-    .filter((k) => value[k] !== undefined)
-    .sort();
-  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-}
+export { canonical, canonicalV1 };
+export const SCHEMA = 'cg-pi-receipt/2';
+export const SCHEMA_V1 = 'cg-pi-receipt/1';
+export const KNOWN_SCHEMAS = new Set([SCHEMA, SCHEMA_V1]);
 
 export function sha256hex(input) {
   return createHash('sha256').update(String(input)).digest('hex');
 }
 
+function headerOf(input, schema) {
+  if (Array.isArray(input)) return {};
+  if (schema === SCHEMA_V1) {
+    return { subject: input.subject, network: input.network, mode: input.mode, verdict: input.verdict };
+  }
+  // Recompute the checks digest when the checks themselves are supplied, so a
+  // verifier cannot accept an edited `checks` array against a stale digest.
+  const checksDigest = input.checks ? sha256hex(canonical(input.checks)) : input.checksDigest;
+  return {
+    subject: input.subject,
+    network: input.network,
+    mode: input.mode,
+    verdict: input.verdict,
+    issuedAt: input.issuedAt,
+    reason: input.reason,
+    checksDigest,
+    merkleRoot: input.merkle?.root ?? input.merkleRoot,
+  };
+}
+
 /**
- * head = H(prev | canonical(header)) then H(prev | canonical(step)) per step.
+ * head = H(schema | canonical(header)) then H(head | canonical(step)) per step.
  * The header covers the identity fields AND the verdict, so a receipt cannot be
  * re-labelled (different amount, payee, invoice, network or verdict) while keeping
  * a valid chain.
  */
-export function digestOf(input) {
+export function digestOf(input, schema = SCHEMA) {
   const steps = Array.isArray(input) ? input : input?.steps || [];
-  const header = Array.isArray(input)
-    ? {}
-    : { subject: input.subject, network: input.network, mode: input.mode, verdict: input.verdict };
-  let head = sha256hex(SCHEMA + '|' + canonical(header));
-  for (const step of steps) head = sha256hex(head + '|' + canonical(step));
+  const enc = schema === SCHEMA_V1 ? canonicalV1 : canonical;
+  let head = sha256hex(schema + '|' + enc(headerOf(input, schema)));
+  for (const step of steps) head = sha256hex(head + '|' + enc(step));
   return head;
 }
 
-export function seal(digest, verdict, key) {
-  return createHmac('sha256', key).update(`${SCHEMA}|${digest}|${verdict}`).digest('hex');
-}
-
 /** The exact bytes both seal types sign. */
-export const sealMessage = (digest, verdict) => `${SCHEMA}|${digest}|${verdict}`;
+export const sealMessage = (digest, verdict, schema = SCHEMA) => `${schema}|${digest}|${verdict}`;
+
+export function seal(digest, verdict, key, schema = SCHEMA) {
+  return createHmac('sha256', key).update(sealMessage(digest, verdict, schema)).digest('hex');
+}
 
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -69,8 +92,17 @@ function safeEqual(a, b) {
  * @param {string} input.reason    human readable verdict reason
  */
 export function buildReceipt({ subject, steps, checks, verdict, reason, network, mode, key, signer }) {
+  const issuedAt = new Date().toISOString();
   const sealedSteps = steps.map((step, index) => ({ seq: index + 1, ...step }));
-  const chainHead = digestOf({ subject, network, mode, verdict, steps: sealedSteps });
+  const tree = buildTree(sealedSteps.map((step) => canonical(step)));
+  const proofs = sealedSteps.map((step, index) => ({
+    seq: index + 1,
+    leaf: leafHash(index, canonical(step)),
+    proof: inclusionProof(tree.levels, index),
+  }));
+  const checksDigest = sha256hex(canonical(checks || []));
+  const merkle = { alg: MERKLE_ALG, root: tree.root, leaves: tree.leaves, proofs };
+  const chainHead = digestOf({ subject, network, mode, verdict, issuedAt, reason, checksDigest, merkle, steps: sealedSteps });
   // Ed25519: the receipt carries a signature anyone can check against the
   // published issuer key. The HMAC below stays as a second, internal seal.
   const ed = signer
@@ -83,14 +115,16 @@ export function buildReceipt({ subject, steps, checks, verdict, reason, network,
   return {
     schemaVersion: SCHEMA,
     receiptId: subject.receiptId,
-    issuedAt: new Date().toISOString(),
+    issuedAt,
     network,
     mode,
     subject,
     verdict,
     reason,
     checks,
+    checksDigest,
     steps: sealedSteps,
+    merkle,
     chainHead,
     signature: seal(chainHead, verdict, key),
     seal: ed,
@@ -101,11 +135,31 @@ export function buildReceipt({ subject, steps, checks, verdict, reason, network,
 }
 
 /**
+ * Verify one step's inclusion in the sealed Merkle root in O(log n) — no other
+ * step has to be read. The caller supplies the step as it appears in the receipt.
+ */
+export function verifyStepInclusion(receipt, index) {
+  if (!receipt || receipt.schemaVersion !== SCHEMA) return false;
+  if (!receipt.merkle || receipt.merkle.alg !== MERKLE_ALG) return false;
+  if (!Array.isArray(receipt.steps) || !Array.isArray(receipt.merkle.proofs)) return false;
+  const entry = receipt.merkle.proofs[index];
+  const step = receipt.steps[index];
+  if (!entry || !step || entry.seq !== index + 1) return false;
+  try {
+    const leaf = leafHash(index, canonical(step));
+    if (leaf !== entry.leaf) return false;
+    return rootFromProof(leaf, entry.proof) === receipt.merkle.root;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Independent verification. Returns VALID / TAMPERED / INCOMPLETE plus the
  * individual reasons, so a judge can see *why* a receipt failed.
  */
-export function verifyReceipt(receipt, { hmacKey, issuerPublicKey, issuerPublicKeys } = {}) {
-  const out = { status: 'INCOMPLETE', checks: [], receiptId: null, verdict: null };
+export function verifyReceipt(receipt, { hmacKey, hmacKeyLegacy, issuerPublicKey, issuerPublicKeys } = {}) {
+  const out = { status: 'INCOMPLETE', checks: [], receiptId: null, verdict: null, schemaVersion: null };
   // The current key plus any rotated-out keys the issuer still publishes.
   const pinned = new Set(
     [...(Array.isArray(issuerPublicKeys) ? issuerPublicKeys : []), ...(issuerPublicKey ? [issuerPublicKey] : [])].filter(Boolean)
@@ -118,30 +172,108 @@ export function verifyReceipt(receipt, { hmacKey, issuerPublicKey, issuerPublicK
 
   out.receiptId = receipt.receiptId || null;
   out.verdict = receipt.verdict || null;
+  out.schemaVersion = receipt.schemaVersion || null;
+  const schema = receipt.schemaVersion;
+  const knownSchema = KNOWN_SCHEMAS.has(schema);
+  const v1 = schema === SCHEMA_V1;
 
   out.checks.push({
     id: 'shape',
     label: 'Receipt shape',
-    pass: receipt.schemaVersion === SCHEMA,
-    detail: receipt.schemaVersion || 'missing schemaVersion',
+    pass: knownSchema,
+    detail: knownSchema ? schema : `${schema || 'missing schemaVersion'} (expected ${SCHEMA})`,
   });
 
-  const recomputed = digestOf({
-    subject: receipt.subject,
-    network: receipt.network,
-    mode: receipt.mode,
-    verdict: receipt.verdict,
-    steps: receipt.steps,
-  });
-  const chainOk = recomputed === receipt.chainHead;
-  out.checks.push({
-    id: 'chain',
-    label: 'Hash chain intact',
-    pass: chainOk,
-    detail: chainOk ? `head ${String(receipt.chainHead).slice(0, 18)}…` : 'steps were modified after sealing',
-  });
+  let recomputed = null;
+  let chainOk = false;
+  try {
+    recomputed = digestOf(
+      {
+        subject: receipt.subject,
+        network: receipt.network,
+        mode: receipt.mode,
+        verdict: receipt.verdict,
+        issuedAt: receipt.issuedAt,
+        reason: receipt.reason,
+        checks: receipt.checks,
+        checksDigest: receipt.checksDigest,
+        merkle: receipt.merkle,
+        steps: receipt.steps,
+      },
+      knownSchema ? schema : SCHEMA
+    );
+    chainOk = recomputed === receipt.chainHead;
+  } catch (err) {
+    out.checks.push({
+      id: 'chain',
+      label: 'Hash chain intact',
+      pass: false,
+      detail: `receipt contains a value the encoder refuses: ${String(err.message || err)}`,
+    });
+  }
+  if (!out.checks.some((c) => c.id === 'chain')) {
+    out.checks.push({
+      id: 'chain',
+      label: 'Hash chain intact',
+      pass: chainOk,
+      detail: chainOk ? `head ${String(receipt.chainHead).slice(0, 18)}…` : 'steps or sealed header were modified after sealing',
+    });
+  }
 
-  const message = sealMessage(recomputed, receipt.verdict);
+  // The stored checks digest is a readable convenience copy; verification
+  // recomputes it from the checks themselves, and this check proves the copy
+  // was not edited independently.
+  let checksDigestOk = true;
+  if (!v1 && knownSchema) {
+    try {
+      checksDigestOk = receipt.checksDigest === sha256hex(canonical(receipt.checks || []));
+    } catch {
+      checksDigestOk = false;
+    }
+    out.checks.push({
+      id: 'checks',
+      label: 'Checks digest matches the checks',
+      pass: checksDigestOk,
+      detail: checksDigestOk ? `${(receipt.checks || []).length} checks bound into the header` : 'checks were edited or the digest is stale',
+    });
+  }
+
+  // Merkle root + per-step inclusion proofs. Schema v1 receipts have no tree.
+  let merkleOk = v1;
+  if (!v1 && knownSchema) {
+    try {
+      const tree = buildTree(receipt.steps.map((step) => canonical(step)));
+      const leaves = tree.levels[0];
+      const rootOk = tree.root === receipt.merkle?.root;
+      const countOk = receipt.merkle?.leaves === receipt.steps.length;
+      const algOk = receipt.merkle?.alg === MERKLE_ALG;
+      const proofsOk =
+        Array.isArray(receipt.merkle?.proofs) &&
+        receipt.merkle.proofs.length === receipt.steps.length &&
+        receipt.merkle.proofs.every((entry, index) => {
+          if (!entry || entry.seq !== index + 1 || entry.leaf !== leaves[index]) return false;
+          return rootFromProof(entry.leaf, entry.proof) === receipt.merkle.root;
+        });
+      merkleOk = algOk && countOk && rootOk && proofsOk;
+      out.checks.push({
+        id: 'merkle',
+        label: 'Merkle root and inclusion proofs',
+        pass: merkleOk,
+        detail: merkleOk
+          ? `${receipt.steps.length} leaves, root ${String(tree.root).slice(0, 18)}…, every proof shape-checked`
+          : `alg=${receipt.merkle?.alg || 'missing'} leaves=${receipt.merkle?.leaves ?? 'missing'} rootMatches=${rootOk} proofs=${proofsOk}`,
+      });
+    } catch (err) {
+      out.checks.push({
+        id: 'merkle',
+        label: 'Merkle root and inclusion proofs',
+        pass: false,
+        detail: `merkle structure is not verifiable: ${String(err.message || err)}`,
+      });
+    }
+  }
+
+  const message = sealMessage(recomputed ?? '', receipt.verdict, knownSchema ? schema : SCHEMA);
   let sealedOk = false;
   let sealDetail = 'signature does not match contents';
 
@@ -162,9 +294,15 @@ export function verifyReceipt(receipt, { hmacKey, issuerPublicKey, issuerPublicK
       }
       sealDetail = sealedOk ? 'ed25519 verified against the published issuer key' : 'signature does not match contents';
     }
-  } else if (hmacKey) {
-    sealedOk = safeEqual(seal(recomputed, receipt.verdict, hmacKey), receipt.signature);
-    sealDetail = sealedOk ? 'HMAC-SHA256 verified (legacy seal)' : 'signature does not match contents';
+  } else if (hmacKey || hmacKeyLegacy) {
+    // v1 receipts were sealed with the single legacy root key; v2 receipts use
+    // the per-issuer key. Accept the matching historical key for v1 only, so a
+    // schema change never turns a valid old receipt into a false tamper report.
+    const keys = (v1 ? [hmacKeyLegacy, hmacKey] : [hmacKey]).filter(Boolean);
+    sealedOk = keys.some((candidate) =>
+      safeEqual(seal(recomputed ?? '', receipt.verdict, candidate, knownSchema ? schema : SCHEMA), receipt.signature)
+    );
+    sealDetail = sealedOk ? 'HMAC-SHA256 verified (internal seal)' : 'signature does not match contents';
   }
 
   out.checks.push({ id: 'seal', label: 'Issuer seal valid', pass: sealedOk, detail: sealDetail });
@@ -196,9 +334,8 @@ export function verifyReceipt(receipt, { hmacKey, issuerPublicKey, issuerPublicK
   // TAMPERED. "Missing signature" must never be reported as tampering, and a
   // failed check under a valid seal is a contradiction in the evidence itself.
   const sealed = !!((receipt.signature || receipt.seal) && receipt.chainHead);
-  const knownSchema = receipt.schemaVersion === SCHEMA;
   if (!sealed || !knownSchema) out.status = 'INCOMPLETE';
-  else if (!chainOk || !sealedOk) out.status = 'TAMPERED';
+  else if (!chainOk || !merkleOk || !checksDigestOk || !sealedOk) out.status = 'TAMPERED';
   else out.status = out.checks.every((c) => c.pass) ? 'VALID' : 'TAMPERED';
   return out;
 }

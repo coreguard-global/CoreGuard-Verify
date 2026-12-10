@@ -109,9 +109,13 @@ them:
 - with `PI_STORE=json` they are appended to `$PI_DATA_DIR/receipts.ndjson`, one
   complete JSON record per line, `fsync`ed before the request returns;
 - with `PI_STORE=sqlite` they are rows in the `receipts` table of
-  `$PI_DATA_DIR/store.db`, inserted under the leadership lease;
+  `$PI_DATA_DIR/store.db`, inserted under the leadership lease. `BEFORE
+  UPDATE`/`DELETE` triggers abort any direct SQL rewrite;
 - with `PI_STORE=postgres` they are rows in the `receipts` table of the shared
-  database (Supabase included), committed before the HTTP response is sent;
+  database (Supabase included), committed before the HTTP response is sent. The
+  table carries `receipts_append_only_guard`, which raises on UPDATE/DELETE; the
+  Supabase migration `20261210000100_coreguard_append_only.sql` installs it for
+  the read-model table;
 - a restart reads them back; every receipt stays readable at
   `GET /api/receipts/:id`;
 - the old bounded `store.json` array was migrated once and removed. There is no

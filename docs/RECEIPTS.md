@@ -6,14 +6,55 @@ satisfies a check meant for the other.
 
 | | Evidence receipt | PIAR/1 authorization receipt |
 | --- | --- | --- |
-| schema | `cg-pi-receipt/1` (`server/receipts.mjs`) | `PIAR/1` (`piar1/packages/core/src/receipt.js`) |
+| schema | `cg-pi-receipt/2` (`server/receipts.mjs`); `cg-pi-receipt/1` still verifies read-only | `PIAR/1` (`piar1/packages/core/src/receipt.js`) |
 | issued | during/after the payment flow | before approval, from the server-side intent |
-| binds | steps, subject, verdict, network, mode | exact payment intent (network, amount, destination, memo) or exact XDR |
+| binds | steps + subject + verdict + network + mode + issuedAt + reason + checks digest + Merkle root | exact payment intent (network, amount, destination, memo) or exact XDR |
 | verdicts | `ALLOW`, `BLOCK`, `UNKNOWN` | `PASS`, `BLOCK` |
-| key | Ed25519 issuer key + internal HMAC | pinned Ed25519 issuer key |
+| key | Ed25519 issuer key + per-issuer HMAC (derived from that key) | pinned Ed25519 issuer key |
 | verifier needs | `GET /api/issuer-key` (or a pinned copy) | the pinned issuer key, no network |
-| storage | append-only (`receipts.ndjson`, or the `receipts` table with `PI_STORE=sqlite`) | returned in the authorize reply; not stored separately |
+| storage | append-only (`receipts.ndjson`, or the `receipts` table with `PI_STORE=sqlite`/`postgres` and database-level triggers) | returned in the authorize reply; not stored separately |
 | proves execution? | only `execution` receipts, and only from platform evidence | never (`executionProof: NOT_INCLUDED`) |
+
+## Schema v2: what changed and why
+
+Schema v1 was deterministic but not *injective*: its canonical encoder dropped
+`undefined` properties, turned functions and non-JSON objects into `null`, and
+could not distinguish `-0` from `0`. Two different payloads could share a
+digest. Schema v2 replaces that encoder with a total one (`server/canonical.mjs`)
+that **throws** on unsupported values instead of silently changing them, tags
+booleans (`b:1`/`b:0`), numbers (`n:…`) and strings so types cannot collide, and
+keeps `-0` distinct. `1` and `1.0` are the same JavaScript number and therefore
+encode identically, which is correct — the original critique got that detail
+wrong, but the other aliasing paths were real and are closed.
+
+Schema v2 also:
+
+- commits the **whole header** (subject, network, mode, verdict, `issuedAt`,
+  `reason`, a digest of `checks`, and the Merkle root) into the hash chain, so a
+  timestamp, a reason, or a check detail can no longer be edited while keeping a
+  valid seal;
+- carries a **Merkle root over the steps** plus one inclusion proof per step.
+  Proving that one step belongs to the sealed receipt is O(log n) and needs no
+  other step; verifying the entire receipt still re-hashes every step, because
+  the Ed25519 seal covers the linear chain head. The O(log n) claim is about
+  inclusion proofs, not about skipping a full audit;
+- derives the internal HMAC key **per issuer key generation**:
+  `HMAC-SHA256(root, "cg-pi-receipt/2:issuer-hmac:" + issuerPublicKeyHex)`.
+  Rotating the Ed25519 key rotates the HMAC key with it; `seal.kid` names the
+  generation that sealed the receipt. The root secret is never published;
+- keeps the `cg-pi-receipt/1` verifier path, so historical receipts still verify
+  with their original encoder. A receipt is never silently upgraded.
+
+### Verified claims, stated precisely
+
+| claim | status |
+| --- | --- |
+| editing any step breaks verification | true; the chain and the Merkle proofs both change |
+| editing the verdict/amount/payee/network breaks verification | true; all are in the sealed header |
+| editing `reason`, `issuedAt` or a check detail breaks verification | true in v2 (was false in v1) |
+| one step can be proven to belong to a receipt without reading all steps | true in v2, O(log n) per step |
+| the whole receipt can be verified without reading all steps | **false** — the seal covers the chain head, so a full audit is O(n) |
+| a database row cannot be rewritten by direct SQL | true for SQLite and Postgres (triggers abort UPDATE/DELETE) |
 
 ## Evidence receipt kinds
 
@@ -85,7 +126,9 @@ curl -s -X POST http://127.0.0.1:3000/api/piar1/verify \
 
 A receipt is only meaningful together with the exact object it binds. A
 verifier that is handed an edited intent must answer `BLOCK`, and the
-verification suite proves that.
+verification suite proves that. The standalone verifier prints the chain,
+Merkle and seal checks separately and exits non-zero on any disagreement; it
+accepts both schema generations and says which one it checked.
 
 ## What a receipt never proves
 
