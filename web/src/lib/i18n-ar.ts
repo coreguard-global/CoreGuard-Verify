@@ -664,6 +664,25 @@ export const AR: Record<string, string> = {
   'Send notification': 'أرسل الإشعار',
   'Watch a rewarded ad': 'شاهد إعلانًا بمكافأة',
   'Showing ad…': 'جارٍ عرض الإعلان…',
+  'Financing where nobody pays on trust alone': 'تمويل لا يعتمد على الثقة وحدها',
+  'Circles, installments and partner settlement run on the same receipts: obligations are collateral-complete before money moves, and uncertainty is labelled instead of hidden.':
+    'الجمعيات والأقساط وتسوية الشركاء تعمل على نفس الإيصالات: الالتزامات مكتملة الضمان قبل تحرك الأموال، وعدم اليقين مُسمّى بوضوح بدل إخفائه.',
+  'Turn one locks its whole remaining debt': 'الدور الأول يقفل كامل دينه المتبقي',
+  'In a five-member circle of 100 Pi shares, position one receives the 500 Pi pot but first locks its remaining 400 Pi of obligations and keeps 150 Pi of the pot as drip retention, releasing 350 Pi now. The last position locks zero and releases in full: early turns are credit, late turns are savings.':
+    'في جمعية من خمسة أعضاء بحصص 100 Pi، صاحب الدور الأول يستلم وعاء الـ500 Pi لكنه يقفل أولاً التزاماته المتبقية البالغة 400 Pi ويُحتجز 150 Pi من وعائه كاحتياطي، فيستلم 350 Pi فورًا. والدور الأخير يقفل صفرًا ويستلم كامل المبلغ: الأدوار المبكرة ائتمان، والمتأخرة ادخار.',
+  'If a contribution is missed, coverage absorbs it in a fixed order: retained drip, then guarantor stake, then the member lock — and any residue is reported, never hidden. UNKNOWN evidence holds the member in review; it never declares a default.':
+    'وإذا فاتت مساهمة، يغطيها الضمان بترتيب ثابت: المحتجَز من الدور، ثم رهان الضامن، ثم قفل العضو — وأي متبقٍّ يُعلَن ولا يُخفى. وأدلة UNKNOWN تُبقي العضو قيد المراجعة ولا تُعلن تعثرًا أبدًا.',
+  'See assured circles': 'اكتشف الجمعيات المُحكمة',
+  'Installments that intercept income': 'أقساط تعترض الدخل قبل السحب',
+  'RepaymentShield grows limits only from settled receipts, releases the next tranche only after the previous one settles, and applies a fixed share of every verified sale to outstanding debt before the seller can withdraw the rest.':
+    'يرفع RepaymentShield الحدود من الإيصالات المسددة فقط، ولا يفتح الشريحة التالية إلا بعد تسوية السابقة، ويطبّق نسبة ثابتة من كل عملية بيع مُتحقق منها على الدين القائم قبل أن يسحب البائع الباقي.',
+  'Borrowing on evidence': 'الاقتراض بالأدلة',
+  'Partners settle in Pi — and prefer it': 'الشركاء يتقاضون بالـPi — ويطلبونه',
+  'Settlement always leaves the platform in Pi. As settled Pi volume grows, fees step down from 250 to 120 bps, consumer cashback rises, and settlement turns priority. Conversion afterwards is the partner’s own private choice, outside CoreGuard.':
+    'التسوية تغادر المنصة دائمًا بالـPi. وكلما نما حجم الـPi المسدّد انخفضت الرسوم من 250 إلى 120 نقطة أساس، وازداد الكاش باك للمستهلك، وأصبحت التسوية ذات أولوية. والتحويل بعد ذلك اختيار خاص بالشريك خارج CoreGuard.',
+  'Partner settlement terms': 'شروط تسوية الشركاء',
+  'Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the unsecured surface instead. Financing is indicative until a licensed partner disburses in your country.':
+    'حدود صادقة: لا يستطيع أي نظام أن يضمن أن الجميع سيسدد. التصميم مكتمل الضمان يُزيل السطح المكشوف بدل الوعود. والتمويل إرشادي حتى يصرفه شريك مرخّص في بلدك.',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

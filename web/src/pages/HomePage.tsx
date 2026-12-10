@@ -212,6 +212,73 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
+              <h2>Financing where nobody pays on trust alone</h2>
+              <p>
+                Circles, installments and partner settlement run on the same receipts: obligations are
+                collateral-complete before money moves, and uncertainty is labelled instead of hidden.
+              </p>
+            </div>
+            <div className="grid grid-3">
+              <div className="card">
+                <span className="pill pill-orange">CIRCLES</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Turn one locks its whole remaining debt
+                </h3>
+                <p className="small muted mt-8">
+                  In a five-member circle of 100 Pi shares, position one receives the 500 Pi pot but first locks
+                  its remaining 400 Pi of obligations and keeps 150 Pi of the pot as drip retention, releasing 350
+                  Pi now. The last position locks zero and releases in full: early turns are credit, late turns
+                  are savings.
+                </p>
+                <p className="small muted mt-8">
+                  If a contribution is missed, coverage absorbs it in a fixed order: retained drip, then guarantor
+                  stake, then the member lock — and any residue is reported, never hidden. UNKNOWN evidence holds
+                  the member in review; it never declares a default.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
+                  See assured circles
+                </a>
+              </div>
+              <div className="card">
+                <span className="pill pill-orange">SHIELD</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Installments that intercept income
+                </h3>
+                <p className="small muted mt-8">
+                  RepaymentShield grows limits only from settled receipts, releases the next tranche only after the
+                  previous one settles, and applies a fixed share of every verified sale to outstanding debt
+                  before the seller can withdraw the rest.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
+                  Borrowing on evidence
+                </a>
+              </div>
+              <div className="card">
+                <span className="pill pill-orange">PARTNERS</span>
+                <h3 className="mt-14" style={{ fontSize: 16 }}>
+                  Partners settle in Pi — and prefer it
+                </h3>
+                <p className="small muted mt-8">
+                  Settlement always leaves the platform in Pi. As settled Pi volume grows, fees step down from 250
+                  to 120 bps, consumer cashback rises, and settlement turns priority. Conversion afterwards is the
+                  partner&rsquo;s own private choice, outside CoreGuard.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
+                  Partner settlement terms
+                </a>
+              </div>
+            </div>
+            <p className="small muted mt-14">
+              Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the
+              unsecured surface instead. Financing is indicative until a licensed partner disburses in your
+              country.
+            </p>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="section-hd">
               <h2>Three answers. Never a fourth.</h2>
               <p>
                 A verification layer that can be talked into saying &ldquo;paid&rdquo; is worse than no layer at
