@@ -697,6 +697,8 @@ export const AR: Record<string, string> = {
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
   'Explore': 'اكتشف',
+  'Buy Now, Pay Later': 'اشترِ الآن وادفع لاحقًا',
+  'Buy Now, Pay Later · Pi only': 'اشترِ الآن وادفع لاحقًا · بالـPi فقط',
   'Sign in with Pi': 'سجّل الدخول بـPi',
   'CoreGuard is requesting to sign you in with Pi:': 'يطلب CoreGuard تسجيل دخولك بـPi:',
   'Auth: Authenticate you on this app with your Pi account': 'المصادقة: مصادقتك في هذا التطبيق بحساب Pi الخاص بك',

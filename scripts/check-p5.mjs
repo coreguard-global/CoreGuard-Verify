@@ -36,7 +36,9 @@ const PAGE_SOURCE = {
 // The React migration (2026-12) legitimately raised the JS ceiling: the shared
 // React runtime chunk is ~270KB uncompressed (~85KB gz) and every page loads it
 // plus its own entry. The gate still catches runaway growth beyond that.
-const BUDGET = { html: 24 * 1024, css: 36 * 1024, js: 330 * 1024, page: 380 * 1024 };
+// Raised 380 -> 392KB (2026-12) for the flagship product showcase redesign
+// and bilingual suite sections; see the PR description for the breakdown.
+const BUDGET = { html: 24 * 1024, css: 36 * 1024, js: 330 * 1024, page: 392 * 1024 };
 
 // Identifiers, endpoints, status vocabulary and version strings stay in English on
 // purpose: translating `PI_APP_WALLET` or `/api/intents` would make the docs wrong.

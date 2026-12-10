@@ -3311,6 +3311,12 @@ const main = async () => {
         layoutSource.includes("'हिन्दी'"),
       'see web/src/components/Layout.tsx LangSwitch'
     );
+    const layoutNavSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    ok(
+      'the header carries a Buy Now, Pay Later tab and the homepage shows the phrase',
+      layoutNavSource.includes("label: 'Buy Now, Pay Later'") && homeSource.includes('Buy Now, Pay Later · Pi only'),
+      'see Layout NAV_LINKS and the homepage financing section'
+    );
     const layoutFull = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const phraseEverywhere = ['i18n-ar.ts', 'i18n-fr.ts', 'i18n-es.ts', 'i18n-pt.ts', 'i18n-id.ts', 'i18n-hi.ts'].every((f) =>
       readFileSync(join(ROOT, 'web/src/lib', f), 'utf8').includes('Value comes from daily use')
