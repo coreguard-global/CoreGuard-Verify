@@ -3856,6 +3856,22 @@ const main = async () => {
     );
   }
 
+  section('Smart contract and brainstorm surface');
+  {
+    const contractLib = readFileSync(join(ROOT, 'contracts/pi-bnpl-escrow/src/lib.rs'), 'utf8');
+    ok(
+      'the BNPL escrow contract implements origination and collar settlement',
+      contractLib.includes('pub fn open_plan') && contractLib.includes('pub fn process_plan') && contractLib.includes('band_prices'),
+      'see contracts/pi-bnpl-escrow/src/lib.rs'
+    );
+    const brainstorm = readFileSync(join(ROOT, 'docs/BRAINSTORM.md'), 'utf8');
+    ok(
+      'both brainstorm ideas are documented with the live project link',
+      brainstorm.includes('6b16fffed95cfa6b6a791af3') && brainstorm.includes('Buy Now, Pay Later for Pi'),
+      'see docs/BRAINSTORM.md'
+    );
+  }
+
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
   const relSeed = join(relOut, 'issuer.seed');
