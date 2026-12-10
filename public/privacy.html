@@ -27,9 +27,37 @@
   <link rel="stylesheet" crossorigin href="/assets/Layout-D8JvUsyU.css">
 </head>
 <body>
-<div id="root"><div style="min-height:60vh;display:flex;align-items:center;justify-content:center;color:#93a1b4;font-family:system-ui,sans-serif;padding:24px;text-align:center">CoreGuard Verify — loading… / جارٍ التحميل…<br><span style="font-size:12px">If this stays blank, reload the page once. / إن استمر الفراغ أعد تحميل الصفحة مرة.</span></div></div>
+<div id="root"><div data-cg-loading style="min-height:60vh;display:flex;align-items:center;justify-content:center;color:#93a1b4;font-family:system-ui,sans-serif;padding:24px;text-align:center">CoreGuard Verify — loading… / جارٍ التحميل…<br><span style="font-size:12px">If this stays blank, reload the page once. / إن استمر الفراغ أعد تحميل الصفحة مرة.</span></div></div>
 <script>
-setTimeout(function(){var r=document.getElementById('root');if(r&&r.childElementCount===0){try{if(sessionStorage.getItem('cg_watchdog_reload'))return;sessionStorage.setItem('cg_watchdog_reload','1');}catch(e){}location.reload();}},7000);
+(function () {
+  var root = document.getElementById('root');
+  var RELOAD_KEY = 'cg_watchdog_reload';
+  function rootIsStillFallback() {
+    if (!root) return true;
+    if (root.childElementCount === 0) return true;
+    for (var i = 0; i < root.children.length; i++) {
+      if (!root.children[i].getAttribute('data-cg-loading')) return false;
+    }
+    return true;
+  }
+  function tick() {
+    if (rootIsStillFallback()) {
+      try {
+        if (sessionStorage.getItem(RELOAD_KEY)) return;
+        sessionStorage.setItem(RELOAD_KEY, '1');
+      } catch (e) {}
+      location.reload();
+      return;
+    }
+    setTimeout(tick, 1000);
+  }
+  setTimeout(tick, 7000);
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(function () {});
+}
 </script>
 
 </body>
