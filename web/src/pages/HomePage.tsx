@@ -286,49 +286,170 @@ export default function HomePage() {
               </p>
             </div>
             <div className="grid grid-3">
-              <div className="card card-tight">
-                <span className="pill pill-orange">SANAD</span>
-                <p className="small muted mt-8">Buy now, documented by receipt</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SANAD</span>
+                    <span className="pill pill-orange">BUILT</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>سَنَد</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Buy now, documented by receipt</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">SAKK</span>
-                <p className="small muted mt-8">The prepaid Pi card, issued with licensed partners</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SAKK</span>
+                    <span className="pill pill-orange">ROADMAP</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>صكّ</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">The prepaid Pi card, issued with licensed partners</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">SOUQ</span>
-                <p className="small muted mt-8">The Pi marketplace with instant cashback</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SOUQ</span>
+                    <span className="pill pill-orange">BUILT</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>سوق</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">The Pi marketplace with instant cashback</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/store.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">HADIA</span>
-                <p className="small muted mt-8">Gift cards with receipt-grade provenance</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>HADIA</span>
+                    <span className="pill pill-orange">BUILT</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>هدية</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Gift cards with receipt-grade provenance</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/store.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">SALAF</span>
-                <p className="small muted mt-8">Turn settled invoices into advances</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>SALAF</span>
+                    <span className="pill pill-orange">PARTNER</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>سلف</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Turn settled invoices into advances</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">QARD</span>
-                <p className="small muted mt-8">Loans priced from settled evidence</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>QARD</span>
+                    <span className="pill pill-orange">PARTNER</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>قرض</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Loans priced from settled evidence</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">ZAYN</span>
-                <p className="small muted mt-8">Luxury, travel and homes — collateral-complete</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>ZAYN</span>
+                    <span className="pill pill-orange">PARTNER</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>زين</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Luxury, travel and homes — collateral-complete</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/store.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">TARIQ</span>
-                <p className="small muted mt-8">Your car, financed on verified evidence</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>TARIQ</span>
+                    <span className="pill pill-orange">PARTNER</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>طريق</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Your car, financed on verified evidence</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">NAMAA</span>
-                <p className="small muted mt-8">Growth products with licensed partners</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>NAMAA</span>
+                    <span className="pill pill-orange">ROADMAP</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>نماء</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Growth products with licensed partners</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">MIZAN</span>
-                <p className="small muted mt-8">Payroll and partner settlement in Pi</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#FF8A00,#B85E00)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>MIZAN</span>
+                    <span className="pill pill-orange">PARTNER</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>ميزان</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Payroll and partner settlement in Pi</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
+                    Explore
+                  </a>
+                </div>
               </div>
-              <div className="card card-tight">
-                <span className="pill pill-orange">DAWRA</span>
-                <p className="small muted mt-8">Circles where every turn is collateral-complete</p>
+              <div className="card" style={{ overflow: 'hidden', padding: 0 }}>
+                <div style={{ padding: '20px 18px 14px', background: 'linear-gradient(135deg,#1B2430,#0B0F14)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: 1 }}>DAWRA</span>
+                    <span className="pill pill-orange">BUILT</span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#F5F7FA', marginTop: 8 }}>دورة</div>
+                </div>
+                <div style={{ padding: '0 18px 18px' }}>
+                  <p className="small muted mt-8">Circles where every turn is collateral-complete</p>
+                  <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
+                    Explore
+                  </a>
+                </div>
               </div>
             </div>
             <p className="small muted mt-14">

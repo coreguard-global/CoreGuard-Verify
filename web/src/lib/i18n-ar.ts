@@ -695,6 +695,7 @@ export const AR: Record<string, string> = {
   'Growth products with licensed partners': 'منتجات نمو مع شركاء مرخّصين',
   'Payroll and partner settlement in Pi': 'مرتبات وتسوية شركاء بالـPi',
   'Circles where every turn is collateral-complete': 'جمعيات كل دور فيها مكتمل الضمان',
+  'Explore': 'اكتشف',
   'Built on Pi rails today; cards and investment products arrive through regulated partners, country by country.':
     'مبنية على سكك الـPi اليوم؛ والبطاقات ومنتجات الاستثمار تصل عبر شركاء منظّمين، دولة بعد دولة.',
   'Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the unsecured surface instead. Financing is indicative until a licensed partner disburses in your country.':
