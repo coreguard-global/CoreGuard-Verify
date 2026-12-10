@@ -96,4 +96,37 @@ and tampering is detected either way.
 - A zero-knowledge proof system (`cg-proof/1` is signed Merkle inclusion).
 - An external adopter and a third-party audit.
 
+## E. Addendum (v0.45.11): the two stated bounds, addressed
+
+**`1 ≡ 1.0` (W1 boundary).** Value-canonical encoding still identifies
+them — correctly, for JS-value producers, because they are one number.
+For producers that sign *raw JSON text*, `canonicalJsonText` in
+`server/canonical.mjs` now preserves number lexemes: `1`, `1.0`, `1.00`
+and `1e0` are four distinct encodings, while key order and whitespace are
+normalized and strings compare by decoded value. The strict parser
+refuses malformed numbers, duplicate keys and trailing data. For values
+produced by `JSON.stringify`, lexical and value modes agree (asserted).
+Stored receipts keep value-canonical digests — their numbers were
+serialized by `JSON.stringify` at issue time, so no spelling information
+survives to recover, and pretending otherwise would be dishonest.
+
+**Full-audit O(n) (W3 boundary).** Deterministic full verification is
+Ω(n) in the input size — you cannot audit data you refuse to read — so
+that bound is information-theoretic, not an implementation flaw. What is
+now sublinear, and tested:
+
+- **Root seal + spot audit.** New receipts carry `rootSeal`, an Ed25519
+  signature directly over `{merkleRoot, checksDigest, verdict, subject}`.
+  `auditReceiptSample` verifies that seal (pinned when keys are supplied)
+  plus `verifyStepInclusion` for sampled steps: O(k log n) cryptographic
+  work for k sampled steps, `SAMPLE_OK`/`TAMPERED`/`INCOMPLETE` verdicts,
+  `sampledOnly: true`. Probabilistic scope is explicit and tested: a
+  tampered *unsampled* step passes spot audit but fails full
+  verification; a tampered sampled step or a forged root seal fails both.
+  Receipts without a root seal return `INCOMPLETE` for spot audit and
+  keep verifying fully, unchanged.
+- **Streaming evidence audit.** `auditEvidenceFile` verifies an NDJSON
+  evidence file one receipt per line in O(1) memory relative to file
+  size, pinpointing tampered lines by number.
+
 `VERIFIED != SAFE`, `PASS != SAFE`, `UNKNOWN != success`.

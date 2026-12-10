@@ -236,6 +236,32 @@ if (!v1 && knownSchema) {
   lines.push('merkle    not present (schema v1 has a linear chain only)');
 }
 
+if (!v1 && knownSchema && receipt.rootSeal) {
+  try {
+    const core = canonical({
+      v: 'cg-receipt-root-seal/1',
+      schema: SCHEMA,
+      merkleRoot: receipt.merkle?.root,
+      checksDigest: receipt.checksDigest,
+      verdict: receipt.verdict,
+      subject: receipt.subject,
+    });
+    const rsOk =
+      receipt.rootSeal.alg === 'ed25519' &&
+      (!publicKeyB64 || receipt.rootSeal.publicKey === publicKeyB64) &&
+      verify(
+        null,
+        Buffer.from(core),
+        createPublicKey({ key: Buffer.from(String(receipt.rootSeal.publicKey || ''), 'base64'), format: 'der', type: 'spki' }),
+        Buffer.from(String(receipt.rootSeal.value || ''), 'base64')
+      );
+    lines.push(`rootseal  ${rsOk ? 'OK' : 'INVALID'} ed25519`);
+    if (!rsOk) problems.push('the Merkle root seal does not match the sealed root');
+  } catch (err) {
+    problems.push(`the Merkle root seal is not verifiable: ${err.message}`);
+  }
+}
+
 let sealOk = false;
 if (!receipt.seal || receipt.seal.alg !== 'ed25519') {
   problems.push('no ed25519 seal on this receipt');

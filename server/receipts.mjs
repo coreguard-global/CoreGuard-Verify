@@ -83,6 +83,108 @@ function safeEqual(a, b) {
   return timingSafeEqual(ba, bb);
 }
 
+export const ROOT_SEAL_VERSION = 'cg-receipt-root-seal/1';
+
+/**
+ * The exact core the root seal signs: the Merkle root plus the small header
+ * fields a spot-auditor can check without reading every step. Signing the
+ * root directly (in addition to the chain head) is what makes sublinear
+ * spot-audits possible: verify this signature, then inclusion proofs for
+ * sampled steps — O(k log n) work instead of an O(n) rebuild.
+ */
+export function rootSealCore({ merkle, merkleRoot, checksDigest, verdict, subject }) {
+  return {
+    v: ROOT_SEAL_VERSION,
+    schema: SCHEMA,
+    merkleRoot: merkle?.root ?? merkleRoot,
+    checksDigest,
+    verdict,
+    subject,
+  };
+}
+
+function rootSealValid(receipt, pinned) {
+  const seal = receipt.rootSeal;
+  if (!seal) return { present: false, ok: true, pinned: false, detail: 'no root seal (pre-v0.45.11 receipt)' };
+  if (seal.alg !== 'ed25519' || typeof seal.publicKey !== 'string' || !seal.publicKey) {
+    return { present: true, ok: false, pinned: false, detail: 'root seal is malformed' };
+  }
+  const isPinned = pinned.size > 0 && pinned.has(seal.publicKey);
+  if (pinned.size > 0 && !isPinned) {
+    return { present: true, ok: false, pinned: false, detail: 'root seal signed by a key the issuer does not publish' };
+  }
+  try {
+    const ok = verify(
+      null,
+      Buffer.from(canonical(rootSealCore(receipt))),
+      createPublicKey({ key: Buffer.from(seal.publicKey, 'base64'), format: 'der', type: 'spki' }),
+      Buffer.from(String(seal.value || ''), 'base64')
+    );
+    return {
+      present: true,
+      ok,
+      pinned: isPinned,
+      detail: ok ? (isPinned ? 'ed25519 verified against the published issuer key' : 'ed25519 verified against the embedded key (unpinned)') : 'root seal signature does not match the sealed root',
+    };
+  } catch (err) {
+    return { present: true, ok: false, pinned: isPinned, detail: `root seal is not verifiable: ${String(err?.message || err)}` };
+  }
+}
+
+/** Deterministic spot-audit sample: indices ranked by sha256(seed:count:i). */
+export function sampleIndices(count, k, seed = 'coreguard-spot-audit') {
+  const total = Number.isInteger(count) && count > 0 ? count : 0;
+  const wanted = Math.max(0, Math.min(total, Number.isInteger(k) ? k : 0));
+  if (!wanted || !total) return [];
+  if (wanted >= total) return Array.from({ length: total }, (_v, i) => i);
+  return Array.from({ length: total }, (_v, i) => i)
+    .map((i) => ({ i, rank: sha256hex(`${seed}:${total}:${i}`) }))
+    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
+    .slice(0, wanted)
+    .map((entry) => entry.i)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * Probabilistic spot-audit: verify the root seal (O(1)) plus inclusion of
+ * the sampled steps (O(log n) each). A tampered *unsampled* step is not
+ * detected here — that is the documented trade-off; deterministic full
+ * verification (`verifyReceipt`) remains available and is O(n) by
+ * necessity, because auditing data you refuse to read is impossible.
+ * Returns SAMPLE_OK / TAMPERED / INCOMPLETE with sampledOnly: true.
+ */
+export function auditReceiptSample(receipt, { indices = [], issuerPublicKey, issuerPublicKeys } = {}) {
+  const out = { mode: 'spot', verdict: 'INCOMPLETE', audited: [], failures: [], sampledOnly: true, pinned: false };
+  const fail = (reason) => out.failures.push(reason);
+  if (!receipt || typeof receipt !== 'object' || receipt.schemaVersion !== SCHEMA || !Array.isArray(receipt.steps) || !receipt.subject) {
+    fail('receipt shape is not a v2 receipt with steps');
+    return out;
+  }
+  if (!receipt.rootSeal) {
+    fail('no root seal: spot audit unavailable, use full verification');
+    return out;
+  }
+  const pinned = new Set(
+    [...(Array.isArray(issuerPublicKeys) ? issuerPublicKeys : []), ...(issuerPublicKey ? [issuerPublicKey] : [])].filter(Boolean)
+  );
+  const rs = rootSealValid(receipt, pinned);
+  out.pinned = rs.pinned;
+  if (!rs.ok) fail(`root seal: ${rs.detail}`);
+  if (!receipt.merkle || receipt.merkle.alg !== MERKLE_ALG) fail('merkle structure missing');
+  const wanted = [...new Set(indices)].filter((i) => Number.isInteger(i));
+  if (!wanted.length) fail('no indices supplied to audit');
+  for (const index of wanted) {
+    if (index < 0 || index >= receipt.steps.length) {
+      fail(`index ${index} out of range`);
+      continue;
+    }
+    if (verifyStepInclusion(receipt, index)) out.audited.push(index);
+    else fail(`step ${index + 1} does not prove inclusion in the sealed root`);
+  }
+  out.verdict = out.failures.length ? 'TAMPERED' : 'SAMPLE_OK';
+  return out;
+}
+
 /**
  * @param {object} input
  * @param {object} input.subject   identity of the payment being receipted
@@ -112,6 +214,13 @@ export function buildReceipt({ subject, steps, checks, verdict, reason, network,
         value: signer.sign(Buffer.from(sealMessage(chainHead, verdict))).toString('base64'),
       }
     : null;
+  const rootSeal = signer
+    ? {
+        alg: 'ed25519',
+        publicKey: signer.publicKey,
+        value: signer.sign(Buffer.from(canonical(rootSealCore({ merkle, checksDigest, verdict, subject })))).toString('base64'),
+      }
+    : null;
   return {
     schemaVersion: SCHEMA,
     receiptId: subject.receiptId,
@@ -128,6 +237,7 @@ export function buildReceipt({ subject, steps, checks, verdict, reason, network,
     chainHead,
     signature: seal(chainHead, verdict, key),
     seal: ed,
+    rootSeal,
     issuer: 'CoreGuard Pi Verify',
     verifier: 'coreguard-pi-verify/0.1.0',
     notices: ['VERIFIED != SAFE', 'UNKNOWN != success', 'no mainnet claim'],
@@ -307,6 +417,16 @@ export function verifyReceipt(receipt, { hmacKey, hmacKeyLegacy, issuerPublicKey
 
   out.checks.push({ id: 'seal', label: 'Issuer seal valid', pass: sealedOk, detail: sealDetail });
 
+  // Optional until every issuer ships it: receipts without a root seal keep
+  // verifying on chain+merkle+seal alone; a present-but-invalid root seal is
+  // tampering, because the root it commits to was altered after signing.
+  let rootSealOk = true;
+  if (!v1 && knownSchema && receipt.rootSeal) {
+    const rs = rootSealValid(receipt, pinned);
+    rootSealOk = rs.ok;
+    out.checks.push({ id: 'rootseal', label: 'Merkle root seal', pass: rs.ok, detail: rs.detail });
+  }
+
   // A verdict has to be earned by the checks it carries: ALLOW with a failing
   // check is a lie, and so is BLOCK or UNKNOWN with nothing failing.
   const failed = (receipt.checks || []).filter((c) => !c.pass);
@@ -335,7 +455,7 @@ export function verifyReceipt(receipt, { hmacKey, hmacKeyLegacy, issuerPublicKey
   // failed check under a valid seal is a contradiction in the evidence itself.
   const sealed = !!((receipt.signature || receipt.seal) && receipt.chainHead);
   if (!sealed || !knownSchema) out.status = 'INCOMPLETE';
-  else if (!chainOk || !merkleOk || !checksDigestOk || !sealedOk) out.status = 'TAMPERED';
+  else if (!chainOk || !merkleOk || !checksDigestOk || !sealedOk || !rootSealOk) out.status = 'TAMPERED';
   else out.status = out.checks.every((c) => c.pass) ? 'VALID' : 'TAMPERED';
   return out;
 }

@@ -18,8 +18,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { issueReceipt } from '../piar1/packages/core/src/receipt.js';
-import { canonical, canonicalV1 } from '../server/canonical.mjs';
-import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceipt } from '../server/receipts.mjs';
+import { canonical, canonicalJsonText, canonicalV1 } from '../server/canonical.mjs';
+import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceipt, auditReceiptSample, sampleIndices } from '../server/receipts.mjs';
+import { auditEvidenceFile } from '../server/evidence.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3288,6 +3289,126 @@ const main = async () => {
         migrationText.includes('receipts are append-only'),
       'see server/storage.mjs and supabase/migrations/20261210000100_coreguard_append_only.sql'
     );
+  }
+
+  section('Lexical canonical mode and sublinear receipt audit (O(n) addendum)');
+  {
+    const throwsLex = (fn) => {
+      try {
+        fn();
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    ok(
+      'lexical mode distinguishes number spellings 1 / 1.0 / 1.00',
+      new Set([canonicalJsonText('{"a":1}'), canonicalJsonText('{"a":1.0}'), canonicalJsonText('{"a":1.00}')]).size === 3
+    );
+    ok('lexical mode distinguishes exponent spelling 1e0 from 1', canonicalJsonText('{"a":1e0}') !== canonicalJsonText('{"a":1}'));
+    ok(
+      'lexical mode normalizes key order and whitespace',
+      canonicalJsonText('{"b":1,"a":2}') === canonicalJsonText('{ "a" : 2 , "b" : 1 }')
+    );
+    ok(
+      'lexical mode agrees with canonical() for stringify-produced values',
+      canonicalJsonText(JSON.stringify({ a: 1, b: 'x', c: [true, null, 2.5] })) === canonical({ a: 1, b: 'x', c: [true, null, 2.5] })
+    );
+    ok(
+      'lexical mode refuses malformed JSON and duplicate keys',
+      ['{"a":01}', '{"a":1,}', '{"a":1,"a":2}', '{"a":}', '[1,2', '{"a":+1}'].every((t) => throwsLex(() => canonicalJsonText(t)))
+    );
+    ok('lexical mode decodes string escapes by value', canonicalJsonText('{"a":"\\u0041"}') === canonicalJsonText('{"a":"A"}'));
+
+    const { privateKey: spotPriv, publicKey: spotPub } = generateKeyPairSync('ed25519');
+    const spotPubB64 = spotPub.export({ type: 'spki', format: 'der' }).toString('base64');
+    const spotSigner = { publicKey: spotPubB64, sign: (b) => cryptoSign(null, b, spotPriv) };
+    const spotKey = 's'.repeat(64);
+    const spotSteps = [1, 2, 3, 4, 5].map((n) => ({ kind: `step${n}`, at: '2026-12-10T00:00:00.000Z', payload: { n } }));
+    const spotReceipt = buildEvidenceReceipt({
+      key: spotKey,
+      signer: spotSigner,
+      subject: { receiptId: 'rcpt_spot_audit', paymentId: 'pay_spot_audit', amountPi: 5 },
+      steps: spotSteps,
+      checks: [{ id: 'a', label: 'A', pass: true, detail: 'ok' }],
+      verdict: 'ALLOW',
+      reason: 'ok',
+      network: 'testnet',
+      mode: 'sandbox',
+    });
+    const spotVerifyOpts = { hmacKey: spotKey, issuerPublicKey: spotPubB64 };
+    ok('new receipts carry an Ed25519 root seal over the Merkle root', spotReceipt.rootSeal?.alg === 'ed25519' && typeof spotReceipt.rootSeal.value === 'string');
+    const spotOk = auditReceiptSample(spotReceipt, { indices: [0, 3], issuerPublicKey: spotPubB64 });
+    ok(
+      'spot audit passes sampled steps with pinned root seal',
+      spotOk.verdict === 'SAMPLE_OK' && spotOk.pinned === true && spotOk.sampledOnly === true && JSON.stringify(spotOk.audited) === '[0,3]',
+      JSON.stringify(spotOk)
+    );
+    const sampledA = sampleIndices(5, 2);
+    const sampledB = sampleIndices(5, 2);
+    ok(
+      'spot sampling is deterministic, unique and in range',
+      JSON.stringify(sampledA) === JSON.stringify(sampledB) && sampledA.length === 2 && new Set(sampledA).size === 2 && sampledA.every((i) => i >= 0 && i < 5)
+    );
+    const tamperedSampled = JSON.parse(JSON.stringify(spotReceipt));
+    tamperedSampled.steps[1].payload.n = 999;
+    ok('a tampered sampled step fails the spot audit', auditReceiptSample(tamperedSampled, { indices: [1], issuerPublicKey: spotPubB64 }).verdict === 'TAMPERED');
+    ok(
+      'an unsampled tamper passes spot audit but fails full verification (documented probabilistic scope)',
+      auditReceiptSample(tamperedSampled, { indices: [0, 3], issuerPublicKey: spotPubB64 }).verdict === 'SAMPLE_OK' &&
+        verifyReceipt(tamperedSampled, spotVerifyOpts).status === 'TAMPERED'
+    );
+    const badRootSeal = JSON.parse(JSON.stringify(spotReceipt));
+    badRootSeal.rootSeal.value = Buffer.alloc(64).toString('base64');
+    ok(
+      'a forged root seal fails both spot and full verification',
+      auditReceiptSample(badRootSeal, { indices: [0], issuerPublicKey: spotPubB64 }).verdict === 'TAMPERED' &&
+        verifyReceipt(badRootSeal, spotVerifyOpts).status === 'TAMPERED'
+    );
+    const noRootSeal = JSON.parse(JSON.stringify(spotReceipt));
+    delete noRootSeal.rootSeal;
+    ok(
+      'without a root seal, spot audit is INCOMPLETE while full verification still works',
+      auditReceiptSample(noRootSeal, { indices: [0], issuerPublicKey: spotPubB64 }).verdict === 'INCOMPLETE' &&
+        verifyReceipt(noRootSeal, spotVerifyOpts).status === 'VALID'
+    );
+
+    const streamDir = mkdtempSync(join(tmpdir(), 'cg-stream-'));
+    const streamFile = join(streamDir, 'evidence.ndjson');
+    const streamLines = [];
+    for (let i = 1; i <= 30; i += 1) {
+      streamLines.push(
+        JSON.stringify(
+          buildEvidenceReceipt({
+            key: spotKey,
+            signer: spotSigner,
+            subject: { receiptId: `rcpt_stream_${i}`, paymentId: `pay_stream_${i}`, amountPi: 1 },
+            steps: [{ kind: 'intent', at: '2026-12-10T00:00:00.000Z', payload: { n: i } }],
+            checks: [{ id: 'a', label: 'A', pass: true, detail: 'ok' }],
+            verdict: 'ALLOW',
+            reason: 'ok',
+            network: 'testnet',
+            mode: 'sandbox',
+          })
+        )
+      );
+    }
+    writeFileSync(streamFile, streamLines.join('\n') + '\n');
+    const streamVerify = (rec) => verifyReceipt(rec, spotVerifyOpts);
+    const audited = await auditEvidenceFile(streamFile, streamVerify);
+    ok('streaming audit verifies 30 receipts line by line', audited.count === 30 && audited.failures.length === 0, JSON.stringify(audited.failures.slice(0, 2)));
+    const tamperedLines = [...streamLines];
+    const rec15 = JSON.parse(tamperedLines[14]);
+    rec15.subject.amountPi = 999;
+    tamperedLines[14] = JSON.stringify(rec15);
+    writeFileSync(streamFile, tamperedLines.join('\n') + '\n');
+    const auditedBad = await auditEvidenceFile(streamFile, streamVerify);
+    ok(
+      'streaming audit pinpoints the one tampered line',
+      auditedBad.count === 30 && auditedBad.failures.length === 1 && auditedBad.failures[0].line === 15,
+      JSON.stringify(auditedBad.failures)
+    );
+    rmSync(streamDir, { recursive: true, force: true });
   }
 
   section('Release assets (signed checksums + SBOM)');
