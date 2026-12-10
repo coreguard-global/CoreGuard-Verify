@@ -2719,6 +2719,69 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
   }
 });
 
+// The borrower's own installment schedule: every facility tranche and
+// sanad installment of the caller, unified, with totals. Server-derived
+// from settled records only — a Pioneer sees exactly what is owed, when.
+route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const installments = [];
+  const outstandingParts = [];
+  for (const facility of db().facilities || []) {
+    if (facility.borrowerUid !== ctx.session.uid) continue;
+    for (const tranche of facility.tranches || []) {
+      installments.push({
+        source: 'facility',
+        refId: facility.id,
+        seq: tranche.seq,
+        amountPi: String(tranche.amountPi),
+        dueDate: tranche.dueDate,
+        status: tranche.status,
+        receiptId: tranche.receiptId || null,
+      });
+      if (tranche.status !== 'paid') outstandingParts.push(String(tranche.amountPi));
+    }
+  }
+  for (const sanad of db().sanads || []) {
+    if (sanad.borrowerUid !== ctx.session.uid && !sameUsername(sanad.borrowerUsername, ctx.session.username)) continue;
+    const list = sanad.installments && sanad.installments.length ? sanad.installments : null;
+    if (list) {
+      list.forEach((inst, i) => {
+        installments.push({
+          source: 'sanad',
+          refId: sanad.id,
+          seq: inst.seq || i + 1,
+          amountPi: String(inst.amountPi),
+          dueDate: inst.dueDate,
+          status: inst.status,
+          receiptId: inst.receiptId || sanad.repaidReceiptId || null,
+        });
+      });
+    } else {
+      installments.push({
+        source: 'sanad',
+        refId: sanad.id,
+        seq: 1,
+        amountPi: String(sanad.amountPi),
+        dueDate: sanad.dueDate || null,
+        status: sanad.status === 'repaid' ? 'paid' : 'pending',
+        receiptId: sanad.repaidReceiptId || null,
+      });
+    }
+    if (sanad.status !== 'repaid') outstandingParts.push(String(sanadView(sanad).unpaidPi));
+  }
+  installments.sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+  const pending = installments.filter((i) => i.status !== 'paid' && i.status !== 'covered');
+  json(res, 200, {
+    installments,
+    totals: {
+      count: installments.length,
+      paidCount: installments.length - pending.length,
+      outstandingPi: sumPiAmounts(outstandingParts),
+      nextDueDate: pending[0]?.dueDate || null,
+    },
+  });
+});
+
 route('POST', '/api/finance/shield/passport', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const settlements = [];

@@ -275,6 +275,26 @@ export default function HomePage() {
                 </a>
               </div>
             </div>
+            <div className="card showcase-card mt-14">
+              <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
+                <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                <div className="showcase-top">
+                  <span className="pill pill-orange">BNPL</span>
+                </div>
+                <div className="showcase-name">Buy Now, Pay Later — in Pi only</div>
+              </div>
+              <div className="showcase-body">
+                <p className="small muted mt-8">
+                  Any mall, merchant, app, company or factory — on Pi or beyond it — can offer CoreGuard
+                  installments: the customer pays in Pi tranches, the seller is paid at origination by our
+                  licensed lending partner, and volatility is shared by the collar reserve, never dumped on one
+                  party.
+                </p>
+                <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
+                  Add CoreGuard to your checkout
+                </a>
+              </div>
+            </div>
             <p className="small muted mt-14">
               Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the
               unsecured surface instead. Financing is indicative until a licensed partner disburses in your

@@ -3732,6 +3732,34 @@ const main = async () => {
     ok('a malformed BNPL quote is refused (422)', bnplBadQuote.status === 422);
   }
 
+  section('BNPL widget + my installments (partner embed surface)');
+  {
+    const widgetSource = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
+    ok(
+      'the embeddable BNPL widget carries our brand in English and Arabic',
+      widgetSource.includes('CoreGuardBNPL') &&
+        widgetSource.includes('Pay with Pi through CoreGuard') &&
+        widgetSource.includes('ادفع بالـPi من خلال CoreGuard') &&
+        widgetSource.includes('planBnplPreview'),
+      'see web/public/sdk/cg-bnpl-widget.js'
+    );
+    const mineAnon = await req('/api/bnpl/mine');
+    ok('the installment schedule requires a session (401)', mineAnon.status === 401);
+    const mineUser = await signIn('bnpl_mine_user');
+    const mine = await req('/api/bnpl/mine', { cookie: mineUser.cookie });
+    ok(
+      'a fresh Pioneer sees an empty schedule with zero outstanding',
+      mine.status === 200 && Array.isArray(mine.json?.installments) && mine.json?.totals?.outstandingPi === '0' && mine.json?.totals?.count === 0,
+      `got ${mine.status} ${JSON.stringify(mine.json?.totals)}`
+    );
+    const partnerSource = readFileSync(join(ROOT, 'web/src/pages/PartnerPage.tsx'), 'utf8');
+    ok(
+      'the partner page shows the founding partners wall by category',
+      partnerSource.includes('Founding partners wall') && partnerSource.includes('Web2 & Web3 apps') && partnerSource.includes('Factories & wholesale'),
+      'see web/src/pages/PartnerPage.tsx'
+    );
+  }
+
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
   const relSeed = join(relOut, 'issuer.seed');

@@ -1,0 +1,162 @@
+/**
+ * CoreGuard BNPL widget — the embeddable "Pay with Pi through CoreGuard" card.
+ *
+ * Any Pi app, Web2/Web3 app, store, mall, company or factory can drop this
+ * in at checkout. One branded payment-method card, in the merchant's own
+ * page language (Arabic when the host page is Arabic, English otherwise):
+ *
+ *   <script type="module">
+ *     import { mountBnpl } from 'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js';
+ *     mountBnpl({ element: '#bnpl-slot', amountUsd: '100', tranches: 4, referencePriceUsd: '1' });
+ *   </script>
+ *
+ *   <!-- or, classic script + global: -->
+ *   <script src="https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js"></script>
+ *   <script>CoreGuardBNPL.mount({ element: '#bnpl-slot', amountUsd: '100', referencePriceUsd: '1' });</script>
+ *
+ * What it is honest about: this computes the same collar plan the server
+ * issues (value-denominated tranches, band-edge Pi bounds, fee split) as a
+ * PREVIEW. The binding plan is issued server-side when the customer
+ * continues into CoreGuard and signs in with Pi (official SDK) — the widget
+ * never collects keys, passwords, or payments itself. Installments always
+ * settle in Pi only; how the partner settles afterwards is their private
+ * off-platform choice.
+ */
+
+const STRINGS = {
+  en: {
+    title: 'Pay with Pi through CoreGuard',
+    sub: 'Buy Now, Pay Later · installments in Pi only',
+    cta: 'Get my installment plan',
+    payments: 'payments',
+    upTo: 'up to',
+    perTranche: 'per tranche',
+    fee: 'incl. service fee',
+    fine: 'Quote preview — your binding plan is issued securely inside CoreGuard. Installments settle in Pi only.',
+  },
+  ar: {
+    title: 'ادفع بالـPi من خلال CoreGuard',
+    sub: 'اشترِ الآن وادفع لاحقًا · أقساط بالـPi فقط',
+    cta: 'احصل على خطة أقساطي',
+    payments: 'دفعات',
+    upTo: 'حتى',
+    perTranche: 'للدفعة',
+    fee: 'تشمل رسوم الخدمة',
+    fine: 'معاينة عرض — خطتك الملزمة تُصدر بأمان داخل CoreGuard. الأقساط تُسدّد بالـPi فقط.',
+  },
+};
+
+function pickLang(explicit) {
+  const raw = String(explicit || (typeof document !== 'undefined' ? document.documentElement.lang || '' : '')).toLowerCase();
+  return raw === 'ar' || raw.startsWith('ar') ? 'ar' : 'en';
+}
+
+/* --- decimal helpers (mirror server/pi-bnpl.mjs exactly) --- */
+const MICRO = 1000000n;
+const STROOP = 10000000n;
+const ceilDiv = (a, b) => (a + b - 1n) / b;
+
+function toMicro(value, label) {
+  const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(value ?? '').trim());
+  if (!m) throw new TypeError(`${label} must be a non-negative decimal with at most 6 fractional digits`);
+  return BigInt(m[1]) * MICRO + BigInt((m[2] || '').padEnd(6, '0'));
+}
+function fromMicro(v) {
+  const whole = v / MICRO;
+  const frac = (v % MICRO).toString().padStart(6, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
+function fromStroops(v) {
+  const whole = v / STROOP;
+  const frac = (v % STROOP).toString().padStart(7, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
+
+/**
+ * Local preview of the server plan (same collar math, no network needed):
+ * value tranches, per-tranche Pi bounds at the band edges, fee split.
+ */
+export function planBnplPreview({ amountUsd, tranches = 4, referencePriceUsd, bandPct = 20, feeBps = 250, reserveSharePctOfFee = 30 } = {}) {
+  const total = toMicro(amountUsd, 'amountUsd');
+  if (total <= 0n) throw new TypeError('amountUsd must be greater than zero');
+  const ref = toMicro(referencePriceUsd, 'referencePriceUsd');
+  if (ref <= 0n) throw new TypeError('referencePriceUsd must be greater than zero');
+  const n = Math.trunc(Number(tranches));
+  if (!Number.isFinite(n) || n < 1 || n > 60) throw new TypeError('tranches must be an integer in [1, 60]');
+  const band = BigInt(Math.trunc(Number(bandPct)));
+  const floorPrice = (ref * (100n - band)) / 100n;
+  const capPrice = (ref * (100n + band)) / 100n;
+  const base = total / BigInt(n);
+  const remainder = total % BigInt(n);
+  const schedule = [];
+  for (let i = 0; i < n; i += 1) {
+    const valueMicro = base + (BigInt(i) < remainder ? 1n : 0n);
+    schedule.push({
+      seq: i + 1,
+      valueUsd: fromMicro(valueMicro),
+      maxPiAtFloor: fromStroops(ceilDiv(valueMicro * STROOP, floorPrice)),
+      minPiAtCap: fromStroops(ceilDiv(valueMicro * STROOP, capPrice)),
+    });
+  }
+  const feeTotal = (total * BigInt(Math.trunc(Number(feeBps))) + 5000n) / 10000n;
+  const reserve = (feeTotal * BigInt(Math.trunc(Number(reserveSharePctOfFee)))) / 100n;
+  return {
+    tranches: schedule,
+    totals: { valueUsd: fromMicro(total), feeUsd: fromMicro(feeTotal), reserveContributionUsd: fromMicro(reserve) },
+  };
+}
+
+const CSS = `
+.card{font-family:Inter,system-ui,sans-serif;border:1px solid rgba(255,138,0,.35);border-radius:20px;overflow:hidden;background:#0E141B;color:#E6ECF5;max-width:420px;box-shadow:0 24px 60px -28px rgba(255,138,0,.45)}
+.band{position:relative;overflow:hidden;padding:18px;background:linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)}
+.mark{position:absolute;right:-14px;top:-10px;width:92px;height:92px;opacity:.16;transform:rotate(8deg)}
+.brand{position:relative;font-weight:800;font-size:15px;letter-spacing:.4px;color:#fff}
+.title{position:relative;font-size:20px;font-weight:800;color:#431407;margin-top:2px}
+.body{padding:14px 18px 18px;display:flex;flex-direction:column;gap:8px}
+.sub{font-size:13px;color:#93A1B4}
+.plan{font-size:15px;font-weight:700;color:#F5F7FA}
+.fine{font-size:11px;color:#78889C;line-height:1.5}
+.cta{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:15px;color:#fff;background:linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04);border-radius:999px;padding:12px 18px}
+.cta:hover{filter:brightness(1.07)}
+`;
+
+function renderInto(root, opts, plan, lang) {
+  const t = STRINGS[lang];
+  const first = plan.tranches[0];
+  const endpoint = String(opts.endpoint || 'https://coreguard-verify.vercel.app').replace(/\/$/, '');
+  root.innerHTML = `
+    <style>${CSS}</style>
+    <div class="card" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
+      <div class="band">
+        <img class="mark" src="${endpoint}/assets/brand/shield.png" alt="" aria-hidden="true" />
+        <div class="brand">CoreGuard</div>
+        <div class="title">${t.title}</div>
+      </div>
+      <div class="body">
+        <div class="sub">${t.sub}</div>
+        <div class="plan">${plan.tranches.length} ${t.payments} · ${t.upTo} ${first.maxPiAtFloor} Pi ${t.perTranche} · ${t.fee} ${plan.totals.feeUsd}</div>
+        <a class="cta" href="${opts.ctaUrl || endpoint + '/sanad.html'}" target="_top" rel="noopener">${t.cta}</a>
+        <div class="fine">${t.fine}</div>
+      </div>
+    </div>`;
+}
+
+/**
+ * Mount the branded BNPL card into a host element.
+ * opts: {element, amountUsd, referencePriceUsd, tranches?, bandPct?, feeBps?,
+ *        reserveSharePctOfFee?, lang?, endpoint?, ctaUrl?}
+ * Returns the computed preview plan.
+ */
+export function mountBnpl(opts = {}) {
+  const el = typeof opts.element === 'string' ? document.querySelector(opts.element) : opts.element;
+  if (!el) throw new Error('CoreGuardBNPL.mount: element not found — pass a selector or HTMLElement');
+  const lang = pickLang(opts.lang);
+  const plan = planBnplPreview(opts);
+  const host = typeof el.attachShadow === 'function' ? el.attachShadow({ mode: 'open' }) : el;
+  renderInto(host, opts, plan, lang);
+  return plan;
+}
+
+const api = { mount: mountBnpl, mountBnpl, planBnplPreview };
+if (typeof window !== 'undefined') window.CoreGuardBNPL = api;
+export default api;
