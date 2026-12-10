@@ -40,6 +40,14 @@ function ok(name, condition, detail = '') {
   }
 }
 
+function rmDirBestEffort(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* best effort: a concurrent writer can race the removal */
+  }
+}
+
 function section(title) {
   console.log(`\n${title}`);
 }
@@ -224,7 +232,7 @@ const main = async () => {
       `${legacyStats.json?.receipts} → ${migratedStats.json?.receipts}`
     );
     ok('the legacy JSON files are left in place', existsSync(join(legacyDir, 'store.json')) && existsSync(join(legacyDir, 'receipts.ndjson')));
-    rmSync(legacyDir, { recursive: true, force: true });
+    rmDirBestEffort(legacyDir);
 
     await stopServer(child);
     child = null;
@@ -271,8 +279,8 @@ const main = async () => {
     } finally {
       await stopServer(child);
       child = null;
-      rmSync(sharedDirA, { recursive: true, force: true });
-      rmSync(sharedDirB, { recursive: true, force: true });
+      rmDirBestEffort(sharedDirA);
+      rmDirBestEffort(sharedDirB);
     }
 
     section('Active-active multi-instance (optimistic concurrency)');
@@ -310,8 +318,8 @@ const main = async () => {
       );
       await stopServer(aaSecond);
     } finally {
-      rmSync(aaDirA, { recursive: true, force: true });
-      rmSync(aaDirB, { recursive: true, force: true });
+      rmDirBestEffort(aaDirA);
+      rmDirBestEffort(aaDirB);
     }
 
   } finally {
@@ -319,7 +327,7 @@ const main = async () => {
     await pool.end();
     await socket.stop();
     await engine.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    rmDirBestEffort(dataDir);
   }
 
   console.log(`\n${pass} checks passed, ${failures.length} failed`);
