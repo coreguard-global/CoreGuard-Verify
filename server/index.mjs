@@ -45,7 +45,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
-import { evaluateOrigination, planBnpl, settleInstallment } from './pi-bnpl.mjs';
+import { evaluateOrigination, planBnpl, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -2689,6 +2689,75 @@ route('POST', '/api/partners/settle/quote', async (req, res, ctx) => {
 // BNPL quote: value-denominated installment plan with a volatility collar.
 // Quote/preview only — disbursement is by a licensed lending partner; every
 // installment itself settles in Pi only (lib/pi-bnpl.mjs owns the math).
+// Owner-only administration overview. The username comes from the
+// server-verified Pi session (GET /v2/me), never from client input, and
+// the comparison is against the configured owner handle only. Everyone
+// else receives a flat 403 with no metrics attached.
+const ADMIN_USERNAME = String(process.env.CG_ADMIN_USERNAME || 'eslamheshamX').trim().toLowerCase();
+route('GET', '/api/admin/overview', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  // Sandbox sessions carry a 'sandbox_' username prefix; a real Pi session
+  // carries the exact Pi username from /v2/me. Normalize the prefix away so
+  // the same configured owner handle matches in both lanes.
+  const sessionHandle = String(ctx.session.username || '').trim().toLowerCase().replace(/^sandbox_/, '');
+  if (sessionHandle !== ADMIN_USERNAME) {
+    return json(res, 403, { error: 'This page is restricted to the app owner.', code: 'ADMIN_ONLY' });
+  }
+  const known = new Set();
+  const totalParts = [];
+  const outstandingByUser = new Map();
+  const addPart = (username, amountStr) => {
+    const key = String(username || '').trim().toLowerCase();
+    if (!key) return;
+    if (!outstandingByUser.has(key)) outstandingByUser.set(key, { username: String(username), parts: [], refs: new Set() });
+    outstandingByUser.get(key).parts.push(String(amountStr));
+  };
+  for (const r of allReceipts()) {
+    if (r.subject?.username) known.add(String(r.subject.username).toLowerCase());
+  }
+  for (const f of db().facilities || []) {
+    if (f.borrowerUsername) known.add(String(f.borrowerUsername).toLowerCase());
+    totalParts.push(String(f.totalPi || 0));
+    for (const t of f.tranches || []) {
+      if (t.status !== 'paid') {
+        addPart(f.borrowerUsername, t.amountPi);
+        outstandingByUser.get(String(f.borrowerUsername).toLowerCase())?.refs.add(f.id);
+      }
+    }
+  }
+  for (const sanad of db().sanads || []) {
+    if (sanad.borrowerUsername) known.add(String(sanad.borrowerUsername).toLowerCase());
+    if (sanad.lenderUsername) known.add(String(sanad.lenderUsername).toLowerCase());
+    totalParts.push(String(sanad.amountPi || 0));
+    const unpaid = sanadView(sanad).unpaidPi;
+    if (unpaid > 0 && sanad.status !== 'repaid') {
+      addPart(sanad.borrowerUsername, unpaid);
+      outstandingByUser.get(String(sanad.borrowerUsername).toLowerCase())?.refs.add(sanad.id);
+    }
+  }
+  for (const circle of db().circles || []) {
+    if (circle.organizerUsername) known.add(String(circle.organizerUsername).toLowerCase());
+    for (const m of circle.members || []) known.add(String(m).toLowerCase());
+  }
+  const people = [...outstandingByUser.values()]
+    .map((e) => ({ username: e.username, outstandingPi: sumPiAmounts(e.parts), plans: e.refs.size }))
+    .filter((e) => e.outstandingPi !== '0')
+    .sort((a, b) => Number(b.outstandingPi) - Number(a.outstandingPi))
+    .slice(0, 100);
+  json(res, 200, {
+    admin: { username: ctx.session.username },
+    metrics: {
+      knownPioneers: known.size,
+      installmentPlans: (db().facilities || []).length + (db().sanads || []).length,
+      totalInstallmentValuePi: sumPiAmounts(totalParts),
+      outstandingPi: sumPiAmounts([...outstandingByUser.values()].flatMap((e) => e.parts)),
+      peopleWithOutstanding: people.length,
+    },
+    people,
+    bnplReserveUsd: String(db().bnplReserveUsd || '0'),
+  });
+});
+
 route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
@@ -2702,6 +2771,20 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       reserveSharePctOfFee: body.reserveSharePctOfFee,
     });
     const reserveUsd = String(db().bnplReserveUsd || '0');
+    const creditProfile = computeProfile(ctx.session.username);
+    const pendingParts = [];
+    for (const f of db().facilities || []) {
+      if (f.borrowerUid !== ctx.session.uid) continue;
+      for (const t of f.tranches || []) if (t.status !== 'paid') pendingParts.push(String(t.amountPi));
+    }
+    const creditLine = computeShieldTerms({
+      settledTranches: creditProfile.settledPayments || 0,
+      onTimeStreak: creditProfile.sanads?.repaidOnTime || 0,
+      overdue: (creditProfile.sanads?.overdueNow || 0) > 0,
+      outstandingPi: sumPiAmounts(pendingParts),
+      requestedPi: usdToPiAtPrice({ valueUsd: body.amountUsd, priceUsd: body.referencePriceUsd }),
+      guarantorStakePi: body.guarantorStakePi != null ? String(body.guarantorStakePi) : '0',
+    });
     const origination = evaluateOrigination({ reserveUsd, openValueUsd: String(db().bnplOpenValueUsd || '0') });
     const preview =
       body.priceNowUsd != null
@@ -2713,7 +2796,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             reserveBalanceUsd: reserveUsd,
           })
         : null;
-    json(res, 200, { plan, origination, preview, currency: 'PI' });
+    json(res, 200, { plan, origination, preview, creditLine, currency: 'PI' });
   } catch (err) {
     json(res, 422, { error: err.message, code: 'INVALID_BNPL' });
   }
@@ -2771,8 +2854,26 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
   }
   installments.sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
   const pending = installments.filter((i) => i.status !== 'paid' && i.status !== 'covered');
+  // Grouped by source plan (each facility / sanad appears on its own), so a
+  // Pioneer paying many places sees each plan's count, balance and next due.
+  const groupsByKey = new Map();
+  for (const inst of installments) {
+    const key = `${inst.source}:${inst.refId}`;
+    if (!groupsByKey.has(key)) {
+      groupsByKey.set(key, { source: inst.source, refId: inst.refId, count: 0, outstandingPi: '0', nextDueDate: null, installments: [] });
+    }
+    const g = groupsByKey.get(key);
+    g.count += 1;
+    g.installments.push(inst);
+  }
+  const groups = [...groupsByKey.values()].map((g) => ({
+    ...g,
+    outstandingPi: sumPiAmounts(g.installments.filter((i) => i.status !== 'paid' && i.status !== 'covered').map((i) => i.amountPi)),
+    nextDueDate: g.installments.find((i) => i.status !== 'paid' && i.status !== 'covered')?.dueDate || null,
+  }));
   json(res, 200, {
     installments,
+    groups,
     totals: {
       count: installments.length,
       paidCount: installments.length - pending.length,

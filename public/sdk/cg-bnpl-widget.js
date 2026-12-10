@@ -20,7 +20,9 @@
  * continues into CoreGuard and signs in with Pi (official SDK) — the widget
  * never collects keys, passwords, or payments itself. Installments always
  * settle in Pi only; how the partner settles afterwards is their private
- * off-platform choice.
+ * off-platform choice. The CTA deep-links into the CoreGuard app
+ * (?bnpl=1&amountUsd=..&tranches=..&referencePriceUsd=..) where the binding
+ * plan is issued after official Pi sign-in.
  */
 
 const STRINGS = {
@@ -101,6 +103,7 @@ export function planBnplPreview({ amountUsd, tranches = 4, referencePriceUsd, ba
   const feeTotal = (total * BigInt(Math.trunc(Number(feeBps))) + 5000n) / 10000n;
   const reserve = (feeTotal * BigInt(Math.trunc(Number(reserveSharePctOfFee)))) / 100n;
   return {
+    referencePriceUsd: fromMicro(ref),
     tranches: schedule,
     totals: { valueUsd: fromMicro(total), feeUsd: fromMicro(feeTotal), reserveContributionUsd: fromMicro(reserve) },
   };
@@ -120,6 +123,18 @@ const CSS = `
 .cta:hover{filter:brightness(1.07)}
 `;
 
+function ctaHref(opts, plan, endpoint) {
+  const base = opts.ctaUrl || endpoint + '/sanad.html';
+  const sep = base.includes('?') ? '&' : '?';
+  const params = new URLSearchParams({
+    bnpl: '1',
+    amountUsd: String(opts.amountUsd),
+    tranches: String(plan.tranches.length),
+    referencePriceUsd: plan.referencePriceUsd || String(opts.referencePriceUsd),
+  });
+  return `${base}${sep}${params.toString()}`;
+}
+
 function renderInto(root, opts, plan, lang) {
   const t = STRINGS[lang];
   const first = plan.tranches[0];
@@ -135,7 +150,7 @@ function renderInto(root, opts, plan, lang) {
       <div class="body">
         <div class="sub">${t.sub}</div>
         <div class="plan">${plan.tranches.length} ${t.payments} · ${t.upTo} ${first.maxPiAtFloor} Pi ${t.perTranche} · ${t.fee} ${plan.totals.feeUsd}</div>
-        <a class="cta" href="${opts.ctaUrl || endpoint + '/sanad.html'}" target="_top" rel="noopener">${t.cta}</a>
+        <a class="cta" href="${ctaHref(opts, plan, endpoint)}" target="_top" rel="noopener">${t.cta}</a>
         <div class="fine">${t.fine}</div>
       </div>
     </div>`;

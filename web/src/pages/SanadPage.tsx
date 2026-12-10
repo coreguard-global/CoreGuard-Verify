@@ -118,6 +118,64 @@ export default function SanadPage() {
     }
   }, []);
 
+  const [bnplQuery, setBnplQuery] = useState<{ amountUsd: string; tranches: string; referencePriceUsd: string } | null>(null);
+  const [bnplPlan, setBnplPlan] = useState<any>(null);
+  const [bnplBusy, setBnplBusy] = useState(false);
+
+  // BNPL deep link from a partner widget: ?bnpl=1&amountUsd=..&tranches=..&referencePriceUsd=..
+  // The plan itself is always re-issued by the server after Pi sign-in;
+  // the widget only carried the customer's chosen parameters.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('bnpl') !== '1') return;
+    setBnplQuery({
+      amountUsd: q.get('amountUsd') || '',
+      tranches: q.get('tranches') || '4',
+      referencePriceUsd: q.get('referencePriceUsd') || '1',
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!bnplQuery || !user) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await api<any>('/api/bnpl/quote', {
+          method: 'POST',
+          body: { amountUsd: bnplQuery.amountUsd, tranches: Number(bnplQuery.tranches), referencePriceUsd: bnplQuery.referencePriceUsd },
+        });
+        if (alive) setBnplPlan(res.plan || null);
+      } catch {
+        if (alive) setBnplPlan(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [bnplQuery, user]);
+
+  const confirmBnpl = useCallback(async () => {
+    if (!bnplPlan) return;
+    setBnplBusy(true);
+    try {
+      const amountPi = Math.round((Number(bnplPlan.valueUsd) / Number(bnplPlan.referencePriceUsd)) * 100) / 100;
+      await api('/api/finance/facilities', {
+        method: 'POST',
+        body: { purpose: 'purchase', amountPi, tranches: bnplPlan.tranches.length },
+      });
+      toast('Installment plan created', 'ok');
+      const url = new URL(location.href);
+      for (const k of ['bnpl', 'amountUsd', 'tranches', 'referencePriceUsd']) url.searchParams.delete(k);
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+      setBnplQuery(null);
+      setBnplPlan(null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not create the plan', 'error');
+    } finally {
+      setBnplBusy(false);
+    }
+  }, [bnplPlan]);
+
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
     try {
@@ -276,6 +334,38 @@ export default function SanadPage() {
               A sanad is proof, not enforcement: it records the trust, it does not collect the debt.
             </p>
           </div>
+
+          {bnplQuery && (
+            <section className="card showcase-card" style={{ marginBottom: 22 }}>
+              <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
+                <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                <div className="showcase-top">
+                  <span className="pill pill-orange">BNPL</span>
+                </div>
+                <div className="showcase-name">Buy Now, Pay Later — in Pi only</div>
+              </div>
+              <div className="showcase-body">
+                {user && bnplPlan ? (
+                  <>
+                    <p className="small muted mt-8">
+                      {bnplPlan.tranches.length} × {bnplPlan.tranches[0].valueUsd} USD · up to {bnplPlan.tranches[0].maxPiAtFloor} Pi per
+                      tranche · fee {bnplPlan.totals.feeUsd}
+                    </p>
+                    <button type="button" className="btn btn-primary btn-block mt-14" disabled={bnplBusy} onClick={() => void confirmBnpl()}>
+                      Create my plan
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="small muted mt-8">Sign in with Pi to confirm your installment plan.</p>
+                    <button type="button" className="btn btn-primary btn-block mt-14" disabled={signingIn} onClick={() => void signIn()}>
+                      {signingIn ? 'Signing in…' : 'Sign in with Pi'}
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
 
           <div className="grid grid-3 mb-14">
             <div className="card card-tight">

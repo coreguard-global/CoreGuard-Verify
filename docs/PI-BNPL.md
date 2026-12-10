@@ -99,6 +99,44 @@ tranche and sanad installment unified, sorted by due date, with paid
 count, outstanding total (exact stroop sum), and next due date —
 server-derived from settled records, session-gated.
 
+## Checkout flow: choose anywhere, confirm inside CoreGuard
+
+The embeddable widget (`/sdk/cg-bnpl-widget.js`) computes the same collar
+plan locally as a preview and deep-links the customer's choices into the
+CoreGuard app (`?bnpl=1&amountUsd=…&tranches=…&referencePriceUsd=…`).
+Inside Pi Browser, the Pioneer signs in with the official Pi SDK (the
+native Pi consent dialog, never a lookalike), the server re-issues the
+binding plan from `/api/bnpl/quote`, and confirming creates the facility
+record — every step sealed in receipts. The binding limit rationale is
+returned on every quote as `creditLine` (tier, limit, fee, intercept,
+reasons), derived from settled evidence via the shield profile: limits
+grow with settled history, freeze on overdue obligations, and are shaped
+by guarantor coverage — so why a given Pioneer has the limit they have is
+always explainable.
+
+## My installments, grouped
+
+`GET /api/bnpl/mine` returns the caller's schedule grouped by source plan
+(each facility/sanad on its own: count, outstanding, next due) plus the
+flat list and totals. A Pioneer paying many places sees each plan
+separately and its exact remaining balance.
+
+## Owner administration
+
+`GET /api/admin/overview` and the `/admin.html` tab exist for exactly one
+Pi username — the configured owner (`CG_ADMIN_USERNAME`, default
+`eslamheshamX`) — verified server-side from the Pi session, never from a
+client claim. It reports known Pioneers (distinct usernames across
+settled evidence and promises), installment plan count and total value,
+total outstanding, and per-person outstanding balances so settlements
+with partners can be reconciled person by person. Everyone else gets a
+flat 403 with no metrics attached; the tab itself is hidden unless the
+session username matches. The default exposure doctrine still applies:
+overdue obligations freeze new terms via the shield, UNKNOWN evidence
+never becomes a default claim, and coverage order (retained → guarantor →
+lock) is what absorbs misses — the owner is never the silent payer of
+last resort by design of the earlier layers.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

@@ -213,6 +213,18 @@ export function settleInstallment({
  * is too thin relative to open BNPL value. Ratios are basis points of
  * open value: >= 10% HEALTHY, >= 5% THIN (accept, flagged), below PAUSED.
  */
+/**
+ * Convert a USD value to its Pi amount at a given price (ceil to the
+ * stroop). Used to express a value-denominated plan as an equivalent
+ * Pi-denominated facility amount at origination.
+ */
+export function usdToPiAtPrice({ valueUsd, priceUsd } = {}) {
+  const valueMicro = toMicro(valueUsd, 'valueUsd');
+  const priceMicro = toMicro(priceUsd, 'priceUsd');
+  if (priceMicro <= 0n) throw new TypeError('priceUsd must be greater than zero');
+  return fromStroops(ceilDiv(valueMicro * STROOP, priceMicro));
+}
+
 export function evaluateOrigination({ reserveUsd = '0', openValueUsd = '0' } = {}) {
   const reserve = toMicro(reserveUsd || '0', 'reserveUsd');
   const open = toMicro(openValueUsd || '0', 'openValueUsd');

@@ -51,6 +51,29 @@ deterministic **sandbox** ledger, labels itself `SANDBOX` in the UI, and moves n
 </p>
 <p align="center"><em>Intent → deterministic gate (<b>ALLOW</b> / <b>BLOCK</b> / <b>UNKNOWN</b>) → settlement → independently verifiable evidence receipt.</em></p>
 
+## Embed Buy Now, Pay Later anywhere
+
+Any mall, merchant, app, company or factory — on Pi or beyond it — adds
+CoreGuard BNPL at checkout with one snippet (English by default, Arabic
+when your page is Arabic; the binding plan is issued server-side after
+official Pi sign-in):
+
+```html
+<script type="module">
+  import { mountBnpl } from 'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js';
+  mountBnpl({ element: '#bnpl-slot', amountUsd: '100', referencePriceUsd: '1', tranches: 4 });
+</script>
+<div id="bnpl-slot"></div>
+```
+
+## App owner dashboard
+
+The owner-only administration page (`/admin.html`, tab visible solely to
+the configured owner Pi username `eslamheshamX`) shows known Pioneers,
+installment plans and totals, outstanding balances, and who currently
+owes what — server-verified, never shown to any other session. See
+`docs/PI-BNPL.md`.
+
 ## What the product does
 
 1. A Pioneer signs in with Pi; the server verifies the access token against `GET /v2/me`.
@@ -167,7 +190,7 @@ in `docs/OPERATIONS.md`.
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 596 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 601 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
 npm run verify:p3p4                              # mandates, refunds, disputes, webhooks, CSV, KPIs
@@ -522,7 +545,7 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
 web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
            vite build output lands in public/ (pages, design system, brand assets,
            embed-badge.js, sdk/pi-verify.mjs)
-scripts/   verify-all.mjs (596 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
+scripts/   verify-all.mjs (601 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
            verify-receipt.mjs · verify-assurance-case.mjs · verify-proof.mjs (standalone verifiers) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)

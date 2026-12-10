@@ -698,6 +698,20 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required') },
       },
     },
+    '/api/bnpl/mine': {
+      get: {
+        summary: 'The caller\u2019s unified installment schedule grouped by source plan (each facility/sanad on its own), with outstanding total and next due date',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/admin/overview': {
+      get: {
+        summary: 'Owner-only administration overview (configured owner Pi username): known Pioneers, installment plans, total/outstanding Pi, and who currently owes what',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Restricted to the app owner') },
+      },
+    },
     '/api/bnpl/quote': {
       post: {
         summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',

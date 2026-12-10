@@ -3760,6 +3760,38 @@ const main = async () => {
     );
   }
 
+  section('BNPL checkout deep-link, grouped installments, owner admin');
+  {
+    const widgetSource = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
+    ok(
+      'the widget deep-links its chosen plan into the CoreGuard app for confirmation',
+      widgetSource.includes('ctaHref') && widgetSource.includes("bnpl: '1'") && widgetSource.includes('amountUsd'),
+      'see web/public/sdk/cg-bnpl-widget.js'
+    );
+    const mineUser = await signIn('bnpl_groups_user');
+    const mineGrouped = await req('/api/bnpl/mine', { cookie: mineUser.cookie });
+    ok(
+      'my installments are grouped by source plan with per-group balances',
+      mineGrouped.status === 200 && Array.isArray(mineGrouped.json?.groups) && mineGrouped.json?.totals?.outstandingPi === '0',
+      `got ${mineGrouped.status} ${JSON.stringify(mineGrouped.json?.totals)}`
+    );
+    const adminAnon = await req('/api/admin/overview');
+    ok('the admin overview requires a session (401)', adminAnon.status === 401);
+    const notAdmin = await signIn('not_the_owner');
+    const adminDenied = await req('/api/admin/overview', { cookie: notAdmin.cookie });
+    ok('the admin overview refuses non-owner sessions (403)', adminDenied.status === 403 && adminDenied.json?.code === 'ADMIN_ONLY', `got ${adminDenied.status}`);
+    const adminUser = await signIn('eslamheshamX');
+    const adminOk = await req('/api/admin/overview', { cookie: adminUser.cookie });
+    ok(
+      'the owner session opens the administration overview',
+      adminOk.status === 200 &&
+        typeof adminOk.json?.metrics?.knownPioneers === 'number' &&
+        Array.isArray(adminOk.json?.people) &&
+        String(adminOk.json?.admin?.username || '').toLowerCase().replace(/^sandbox_/, '') === 'eslamheshamx',
+      `got ${adminOk.status} ${JSON.stringify(adminOk.json?.metrics || adminOk.json)}`
+    );
+  }
+
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
   const relSeed = join(relOut, 'issuer.seed');
