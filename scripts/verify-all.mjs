@@ -3301,6 +3301,16 @@ const main = async () => {
         arDict.includes('جمعيات كل دور فيها مكتمل الضمان'),
       'see docs/BRAND-ECOSYSTEM.md'
     );
+    const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    ok(
+      'the language switcher is a modern menu listing every language by its native name',
+      layoutSource.includes('lang-panel') &&
+        layoutSource.includes('aria-expanded') &&
+        layoutSource.includes("'Français'") &&
+        layoutSource.includes("'Bahasa Indonesia'") &&
+        layoutSource.includes("'हिन्दी'"),
+      'see web/src/components/Layout.tsx LangSwitch'
+    );
   }
 
   section('Lexical canonical mode and sublinear receipt audit (O(n) addendum)');
