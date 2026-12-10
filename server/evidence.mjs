@@ -9,6 +9,9 @@
 // Legacy stores that still carry `receipts: []` inside the state document are
 // migrated once: every missing receipt is appended, then the array is dropped.
 
+import { createReadStream } from 'node:fs';
+import { createInterface } from 'node:readline';
+
 import { db, save } from './store.mjs';
 import { appendReceiptRecord, evidenceBytes, readReceiptRecords } from './storage.mjs';
 
@@ -98,4 +101,42 @@ export function reloadReceipts() {
 /** Bytes of immutable evidence, for metrics. */
 export function evidenceFileBytes() {
   return evidenceBytes();
+}
+
+/**
+ * Stream-audit an NDJSON evidence file one receipt per line: O(1) memory in
+ * the size of the file (one parsed receipt at a time), O(file size) work.
+ * Full verification of every record is inherently linear in the input —
+ * you cannot deterministically audit data you refuse to read — but the
+ * memory stays bounded no matter how large the evidence file grows.
+ * `verifyFn(record)` must return an object with a `status` string.
+ */
+export async function auditEvidenceFile(filePath, verifyFn) {
+  if (typeof verifyFn !== 'function') throw new TypeError('auditEvidenceFile requires a verify function');
+  const rl = createInterface({ input: createReadStream(filePath, { encoding: 'utf8' }), crlfDelay: Infinity });
+  let count = 0;
+  const failures = [];
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    count += 1;
+    let record;
+    try {
+      record = JSON.parse(trimmed);
+    } catch (err) {
+      failures.push({ line: count, receiptId: null, detail: `unparseable line: ${String(err?.message || err)}` });
+      continue;
+    }
+    let result;
+    try {
+      result = verifyFn(record);
+    } catch (err) {
+      failures.push({ line: count, receiptId: record.receiptId || null, detail: String(err?.message || err) });
+      continue;
+    }
+    if (!result || result.status !== 'VALID') {
+      failures.push({ line: count, receiptId: record.receiptId || null, detail: result?.status || 'no verdict' });
+    }
+  }
+  return { count, failures };
 }

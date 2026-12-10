@@ -24,8 +24,14 @@ digest. Schema v2 replaces that encoder with a total one (`server/canonical.mjs`
 that **throws** on unsupported values instead of silently changing them, tags
 booleans (`b:1`/`b:0`), numbers (`n:…`) and strings so types cannot collide, and
 keeps `-0` distinct. `1` and `1.0` are the same JavaScript number and therefore
-encode identically, which is correct — the original critique got that detail
-wrong, but the other aliasing paths were real and are closed.
+encode identically in value mode, which is correct — the original critique got
+that detail wrong, but the other aliasing paths were real and are closed. For
+producers signing *raw JSON text*, `canonicalJsonText` offers lexical mode:
+number lexemes are preserved (`1`, `1.0`, `1.00`, `1e0` all differ) while key
+order, whitespace and string escapes are normalized by value; malformed JSON
+and duplicate keys are refused. Stored receipts use value mode — their numbers
+were serialized by `JSON.stringify` at issue time, leaving no original spelling
+to recover.
 
 Schema v2 also:
 
@@ -43,7 +49,17 @@ Schema v2 also:
   Rotating the Ed25519 key rotates the HMAC key with it; `seal.kid` names the
   generation that sealed the receipt. The root secret is never published;
 - keeps the `cg-pi-receipt/1` verifier path, so historical receipts still verify
-  with their original encoder. A receipt is never silently upgraded.
+  with their original encoder. A receipt is never silently upgraded;
+- carries a **`rootSeal`** (since v0.45.11): an Ed25519 signature directly over
+  `{merkleRoot, checksDigest, verdict, subject}`, on top of the chain-head seal.
+  That enables `auditReceiptSample` — verify the root seal, then inclusion
+  proofs for sampled steps only (O(k log n) for k samples, deterministic
+  `sampleIndices` sampling). It is explicitly probabilistic: an unsampled
+  tampered step passes spot audit but fails full verification, and both
+  behaviors are asserted by tests. Receipts without a root seal answer
+  `INCOMPLETE` to spot audit and verify fully as before;
+- streams flat evidence files through `auditEvidenceFile` (one receipt per line,
+  O(1) memory in file size, tampered lines pinpointed by number).
 
 ### Verified claims, stated precisely
 
@@ -53,7 +69,7 @@ Schema v2 also:
 | editing the verdict/amount/payee/network breaks verification | true; all are in the sealed header |
 | editing `reason`, `issuedAt` or a check detail breaks verification | true in v2 (was false in v1) |
 | one step can be proven to belong to a receipt without reading all steps | true in v2, O(log n) per step |
-| the whole receipt can be verified without reading all steps | **false** — the seal covers the chain head, so a full audit is O(n) |
+| the whole receipt can be verified without reading all steps | **false for deterministic full audit** — the seal covers the chain head, so full verification is O(n) by necessity; **true probabilistically** via root-seal spot audit (sampled steps only, `sampledOnly: true`) |
 | a database row cannot be rewritten by direct SQL | true for SQLite and Postgres (triggers abort UPDATE/DELETE) |
 
 ## Evidence receipt kinds
