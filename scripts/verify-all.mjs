@@ -3200,6 +3200,39 @@ const main = async () => {
     );
   }
 
+  section('Unified assurance acceptance mapping');
+  {
+    const acceptance = readFileSync(join(ROOT, 'docs/ASSURANCE-ACCEPTANCE.md'), 'utf8');
+    const elements = ['intent_commitment', 'authorization_proof', 'execution_commitment', 'settlement_evidence', 'verification_result'];
+    const missingElements = elements.filter((name) => !acceptance.includes(name));
+    ok(
+      'the acceptance map names all five linked elements, every layer and the failure policy',
+      missingElements.length === 0 &&
+        ['L1', 'L2', 'L3', 'L4', 'L5'].every((layer) => acceptance.includes(layer)) &&
+        acceptance.includes('PENDING_RECONCILIATION') &&
+        acceptance.includes('NOT_BUILT') &&
+        acceptance.includes('NOT_PROVEN') &&
+        acceptance.includes('Durable replay protection'),
+      `missing: ${missingElements.join(', ')}`
+    );
+    const scenarios = [
+      'amount after approval',
+      'recipient after approval',
+      'Forged approval from the frontend',
+      'Reusing the same authorization',
+      'same nonce',
+      'Duplicate and forged settlement callbacks',
+      'after the simulation',
+      'Connection failure',
+      'UNKNOWN instead of SUCCESS',
+      'AI agent privilege escalation',
+      'Tampering with an evidence receipt',
+      'without the original CoreGuard server',
+    ];
+    const missingScenarios = scenarios.filter((name) => !acceptance.toLowerCase().includes(name.toLowerCase()));
+    ok('the acceptance map lists all twelve adversarial scenarios', missingScenarios.length === 0, `missing: ${missingScenarios.join(', ')}`);
+  }
+
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));
   const relSeed = join(relOut, 'issuer.seed');

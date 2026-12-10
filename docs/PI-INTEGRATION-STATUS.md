@@ -74,7 +74,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 518 end-to-end checks against a local sandbox server
+npm run verify              # 520 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 45 checks incl. the 12 adversarial scenarios
 npm run check:p5            # 94 checks
 npm run smoke               # 134 checks
