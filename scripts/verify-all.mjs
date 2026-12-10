@@ -23,6 +23,7 @@ import { verifyStepInclusion, buildReceipt as buildEvidenceReceipt, verifyReceip
 import { auditEvidenceFile } from '../server/evidence.mjs';
 import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
+import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3562,6 +3563,57 @@ const main = async () => {
       circlePreview.status === 200 && circlePreview.json?.plan?.turns?.[0]?.requiredLockPi === '400' && circlePreview.json?.evaluation?.eligible === true,
       `got ${circlePreview.status}`
     );
+  }
+
+  section('Partner Pi settlement: Pi-only rail, volume tiers, consumer rebate');
+  {
+    ok(
+      'partner tiers step up with settled Pi volume',
+      computePartnerTerms({ acceptedPiVolumePi: '0' }).tier === 'community' &&
+        computePartnerTerms({ acceptedPiVolumePi: '1000' }).tier === 'growth' &&
+        computePartnerTerms({ acceptedPiVolumePi: '10000' }).tier === 'anchor'
+    );
+    const loyal = computePartnerTerms({ acceptedPiVolumePi: '10000', settledPayments: 100 });
+    ok('loyalty never pushes the fee below the 80 bps floor', loyal.feeBps === 80 && loyal.rebateBps === 250, JSON.stringify(loyal));
+    const instruction = buildSettlementInstruction({
+      partnerId: 'partner_1',
+      amountPi: '1000',
+      terms: computePartnerTerms({ acceptedPiVolumePi: '10000', settledPayments: 0 }),
+      payoutPreference: 'EGP',
+    });
+    ok(
+      'settlement leaves the platform in Pi whatever the partner prefers afterwards',
+      instruction.currency === 'PI' && instruction.payoutPreference === 'EGP' && instruction.feePi === '12' && instruction.netPi === '988' && instruction.rebatePi === '20',
+      JSON.stringify(instruction)
+    );
+    const badQuote = (fn) => {
+      try {
+        fn();
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    ok(
+      'invalid preferences and zero amounts are refused',
+      badQuote(() => buildSettlementInstruction({ partnerId: 'p', amountPi: '10', terms: computePartnerTerms({}), payoutPreference: 'US DOLLAR!' })) &&
+        badQuote(() => quotePartnerSettlement({ partnerId: 'p', amountPi: '0' }))
+    );
+    const quoteAnon = await req('/api/partners/settle/quote', { method: 'POST', body: { amountPi: '100' } });
+    ok('the settlement quote requires a session (401)', quoteAnon.status === 401);
+    const quoteUser = await signIn('partner_quote_user');
+    const quoteOk = await req('/api/partners/settle/quote', {
+      method: 'POST',
+      cookie: quoteUser.cookie,
+      body: { amountPi: '100', payoutPreference: 'EGP' },
+    });
+    ok(
+      'a fresh partner quotes at the community tier in Pi',
+      quoteOk.status === 200 && quoteOk.json?.instruction?.currency === 'PI' && quoteOk.json?.terms?.tier === 'community' && quoteOk.json?.instruction?.netPi === '97.5',
+      `got ${quoteOk.status} ${JSON.stringify(quoteOk.json?.instruction || quoteOk.json)}`
+    );
+    const quoteBad = await req('/api/partners/settle/quote', { method: 'POST', cookie: quoteUser.cookie, body: { amountPi: '0' } });
+    ok('a zero settlement quote is refused (422)', quoteBad.status === 422);
   }
 
   section('Release assets (signed checksums + SBOM)');
