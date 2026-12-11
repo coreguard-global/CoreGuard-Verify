@@ -17,7 +17,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-import { AR, AR_HTML } from '../web/src/lib/i18n.ts';
+import { AR, AR_HTML } from '../web/src/lib/i18n-ar.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy'];
@@ -40,8 +40,7 @@ const PAGE_SOURCE = {
 // and bilingual suite sections; see the PR description for the breakdown.
 // Raised 392 -> 400KB (2026-12) for the grouped header (dropdown menus,
 // mobile panel and CTA) and the organised footer; it ships on every page.
-// Raised 400 -> 410KB (2026-12) for Arabic partner-page copy in the shared dictionary.
-const BUDGET = { html: 24 * 1024, css: 36 * 1024, js: 330 * 1024, page: 410 * 1024 };
+const BUDGET = { html: 24 * 1024, css: 36 * 1024, js: 330 * 1024, page: 400 * 1024 };
 
 // Identifiers, endpoints, status vocabulary and version strings stay in English on
 // purpose: translating `PI_APP_WALLET` or `/api/intents` would make the docs wrong.

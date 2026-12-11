@@ -7,7 +7,7 @@ import '../styles.css';
 
 function I18nInit({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    initI18n();
+    void initI18n();
   }, []);
   return <>{children}</>;
 }
