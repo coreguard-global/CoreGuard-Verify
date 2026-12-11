@@ -13,6 +13,9 @@ export const AR: Record<string, string> = {
   'Developer kit — CoreGuard Pi Verify': 'حزمة المطوّر — CoreGuard Pi Verify',
   'Privacy — CoreGuard Pi Verify': 'الخصوصية — CoreGuard Pi Verify',
   Home: 'الرئيسية',
+  BNPL: 'تقسيط',
+  Trust: 'الثقة',
+  Attacks: 'الهجمات',
   'Pay & Verify': 'الدفع والتحقق',
   Merchants: 'التجّار',
   'Attack Lab': 'مختبر الهجمات',
@@ -779,6 +782,111 @@ export const AR: Record<string, string> = {
     'مبنية على سكك الـPi اليوم؛ والبطاقات ومنتجات الاستثمار تصل عبر شركاء منظّمين، دولة بعد دولة.',
   'Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the unsecured surface instead. Financing is indicative until a licensed partner disburses in your country.':
     'حدود صادقة: لا يستطيع أي نظام أن يضمن أن الجميع سيسدد. التصميم مكتمل الضمان يُزيل السطح المكشوف بدل الوعود. والتمويل إرشادي حتى يصرفه شريك مرخّص في بلدك.',
+
+  /* ------------------------------------------------------------ BNPL home */
+  'Pay later. In Pi.': 'ادفع لاحقًا. بالـPi.',
+    'One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You are designed to be paid at origination by a licensed partner. Every step is sealed in a receipt anyone can verify.':
+     'دفعة واحدة لكل مول وتاجر وتطبيق ومصنع. عميلك يدفع بالـPi على أقساط. وأنت مصمم لاستلام القيمة عند الإنشاء عبر شريك مرخّص. وكل خطوة مختومة بإيصال يستطيع أي أحد التحقق منه.',
+  'See how it works': 'شاهد كيف يعمل',
+  'Add it to your checkout': 'أضفه إلى الدفع عندك',
+  'Testnet prototype · world-readable evidence · no revenue, customers or partners claimed':
+    'نموذج تجريبي على testnet · أدلة يقرأها العالم · لا ادعاء بإيراد أو عملاء أو شركاء',
+  'Pay with Pi through CoreGuard': 'ادفع بالـPi من خلال CoreGuard',
+  'Installments in Pi only': 'أقساط بالـPi فقط',
+  'Preview only. The binding plan is issued inside CoreGuard after official Pi sign-in.':
+    'معاينة فقط. الخطة الملزمة تُصدر داخل CoreGuard بعد تسجيل الدخول الرسمي بـPi.',
+  'One checkout. Three wins.': 'دفعة واحدة. ثلاثة أرباح.',
+  'BNPL is not a loan bolted onto a shop. It is a payment rail with evidence at every step.':
+    'التقسيط ليس قرضًا مركّبًا على متجر. إنه مسار دفع بدليل في كل خطوة.',
+  'Pay in Pi, on a schedule you can see.': 'ادفع بالـPi وفق جدول تراه بوضوح.',
+  'Know your worst case before you sign. The plan shows the most Pi each tranche can ever cost.':
+    'اعرف أسوأ حالة قبل التوقيع. الخطة تعرض أقصى Pi يمكن أن تدفعه في كل قسط.',
+    'Designed to be paid at origination.': 'مصمم للدفع عند الإنشاء.',
+  'When a licensed partner is live, it pays you; the collar reserve absorbs normal volatility, not you alone.':
+     'عند وجود شريك مرخّص، يدفع لك؛ واحتياطي النطاق يمتص التقلب الطبيعي، لا أنت وحدك.',
+  'Add one snippet at checkout.': 'أضف مقتطفًا واحدًا في صفحة الدفع.',
+  'No keys, no custody, no new checkout to build. The widget previews the plan; CoreGuard issues the binding one.':
+    'لا مفاتيح، ولا حفظ أموال، ولا صفحة دفع جديدة تبنيها. الودجت يعاين الخطة وCoreGuard يصدر الملزمة.',
+  'How repayment is protected': 'كيف يُحمى السداد',
+  'Four barriers. One honest bound. A missed installment does not evaporate — it closes the next door.':
+    'أربعة حواجز. وحدّ صادق واحد. القسط الفائت لا يتبخر — بل يغلق الباب التالي.',
+  'Complete lock': 'قفل مكتمل',
+  'No new plan while anything is overdue. The next tranche never opens early.':
+    'لا خطة جديدة ما دام أي قسط متأخرًا. والقسط التالي لا يُفتح مبكرًا.',
+  'Revenue intercept': 'اعتراص الإيراد',
+  'A fixed share of every verified sale pays the debt first. The rest is released.':
+    'نسبة ثابتة من كل بيع موثّق تذهب للدين أولًا. والباقي يُحرَّر.',
+  'Guarantor first loss': 'الضامن يتحمل أول خسارة',
+  'A named guarantor covers the first loss, so the platform is not the silent payer.':
+    'ضامن محدد يغطي أول خسارة، حتى لا تكون المنصة هي الدافع الصامت.',
+  'Freeze and passport': 'تجميد وجواز سداد',
+  'Overdue terms freeze. The repayment passport carries the record to every lender, offline.':
+    'الشروط تتجمد عند التأخر. وجواز السداد ينقل السجل لكل ممول، دون اتصال.',
+  'What evasion costs': 'ماذا يكلف التهرب',
+  'Hide income': 'إخفاء الدخل',
+  'Your limit is built from settled receipts. No evidence, no growth.':
+    'حدّك مبني من إيصالات مسددة. لا دليل، لا نمو.',
+  'Skip a tranche': 'تجاوز قسط',
+  'The next tranche never opens; new terms freeze until the balance clears.':
+    'القسط التالي لا يُفتح أبدًا؛ والشروط الجديدة تتجمد حتى يُسدد الرصيد.',
+  'Spend the sale first': 'إنفاق ثمن البيع أولًا',
+  'The waterfall takes debt service off the top before you can withdraw.':
+    'الاعتراص يأخذ خدمة الدين من الأعلى قبل أن تسحب.',
+  'Start again elsewhere': 'البدء من جديد في مكان آخر',
+  'A fresh identity starts at the starter limit. The passport binds the history to your Pi uid.':
+    'الهوية الجديدة تبدأ من حد المبتدئ. والجواز يربط السجل بمعرّف Pi الخاص بك.',
+  'The price collar, in plain words': 'نطاق السعر بكلام بسيط',
+  'Your plan is priced in value, not a fixed Pi number. A 20% band shares normal volatility.':
+    'خطتك مسعّرة بالقيمة، لا برقم Pi ثابت. ونطاق 20% يوزّع التقلب الطبيعي.',
+  'Inside the band': 'داخل النطاق',
+  'You pay the market rate.': 'تدفع سعر السوق.',
+  'The seller gets full value. The reserve does not move.':
+    'التاجر يستلم القيمة كاملة. والاحتياطي لا يتحرك.',
+  'Price falls': 'السعر يهبط',
+  'You pay more Pi, capped at the floor price.': 'تدفع Pi أكثر، بحد أقصى سعر الأرضية.',
+  'The reserve tops up the seller to the floor.': 'الاحتياطي يرفع نصيب التاجر إلى الأرضية.',
+  'Price rises': 'السعر يصعد',
+  'You pay less Pi.': 'تدفع Pi أقل.',
+  'The seller still gets full value; the surplus funds the reserve.':
+    'التاجر يستلم القيمة كاملة؛ والفائض يمول الاحتياطي.',
+  'Example: a $100 plan at $1.00. If Pi falls to $0.05, the buyer pays at most 125 Pi and the reserve tops the seller up to $80. If Pi rises to $10, the buyer pays 83.33 Pi, the seller still receives $100, and the surplus funds the next crash.':
+    'مثال: خطة 100 دولار بسعر 1.00 دولار. إذا هبط Pi إلى 0.05 يدفع المشتري 125 Pi كحد أقصى ويرفع الاحتياطي نصيب التاجر إلى 80 دولارًا. وإذا صعد Pi إلى 10 يدفع المشتري 83.33 Pi ويستلم التاجر 100 دولار، والفائض يمول الهبوط التالي.',
+  'Add BNPL anywhere': 'أضف التقسيط في أي مكان',
+  'Any mall, merchant, app, company or factory adds CoreGuard BNPL with one snippet. English by default; Arabic when your page is Arabic.':
+    'أي مول أو تاجر أو تطبيق أو شركة أو مصنع يضيف تقسيط CoreGuard بمقتطف واحد. الإنجليزية افتراضيًا، والعربية عندما تكون صفحتك عربية.',
+  'Try the live widget': 'جرّب الودجت المباشر',
+  'Read the partner brief': 'اقرأ موجز الشريك',
+  'The wider Pi suite': 'منظومة Pi الأوسع',
+  'BNPL leads. The same receipt engine powers eleven Pi services: promises, store, gifts, advances, loans, cars, growth, payroll and circles.':
+    'التقسيط يقود. محرك الإيصالات نفسه يشغل أحد عشر خدمة Pi: الوعود، المتجر، الهدايا، السلف، القروض، السيارات، النمو، الرواتب، والجمعيات.',
+  'BUY NOW, PAY LATER': 'اشتر الآن وادفع لاحقًا',
+  '4 payments': '4 دفعات',
+  'up to 31.25 Pi per tranche · incl. service fee': 'حتى 31.25 Pi للقسط · تشمل رسوم الخدمة',
+  'Get my installment plan': 'احصل على خطة أقساطي',
+  'Buy now, pay later': 'اشتر الآن وادفع لاحقًا',
+  'How it works': 'كيف يعمل',
+  'Guarantees': 'الضمانات',
+  'More': 'المزيد',
+  'Open app': 'افتح التطبيق',
+  'Close menu': 'أغلق القائمة',
+  'Open menu': 'افتح القائمة',
+  'Repayment shield': 'درع السداد',
+  'How a plan is enforced': 'كيف تُنفَّذ الخطة',
+  'Sanad promises': 'وعود سند',
+  'A promise between two people': 'وعد بين شخصين',
+  'Verify receipts': 'تحقق من الإيصالات',
+  'Check the evidence yourself': 'افحص الأدلة بنفسك',
+  'Partners': 'الشركاء',
+  'Installments, without leaving Pi.': 'تقسيط دون مغادرة Pi.',
+  'Buyers pay in Pi. Partners settle in the currency they choose.':
+    'المشتري يدفع بـPi. والشريك يسوّي بالعملة التي يختارها.',
+  'Add the gateway': 'أضف البوابة',
+  'See how it works': 'شاهد كيف يعمل',
+  'Buy in Pi': 'اشترِ بـPi',
+  'Partner gateway': 'بوابة الشركاء',
+  'Apply as partner': 'تقدّم كشريك',
+  'Company': 'الشركة',
+  'NO FREE EXIT': 'لا خروج مجاني',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

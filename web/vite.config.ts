@@ -17,13 +17,35 @@ const here = fileURLToPath(new URL('.', import.meta.url));
  */
 const pages = [
   'index', 'app', 'merchant', 'attack', 'verify', 'demo',
-  'developers', 'docs', 'privacy', 'terms', 'brand', 'store', 'sanad', 'profile', 'charity', 'circle', 'partner', 'admin', 'bnpl',
+  'developers', 'docs', 'privacy', 'terms', 'brand', 'store', 'sanad', 'profile', 'charity', 'circle', 'partner', 'admin', 'bnpl', 'how-it-works', 'integrate',
 ];
+
+/**
+ * The HTML shells ship a static brand screen before the React bundle runs.
+ * It uses the same splash classes and logo as the React Splash, so a page
+ * load shows one transition screen instead of a generic "loading" page.
+ */
+function brandPreloader() {
+  const screen =
+    '<div id="root"><div class="splash splash-static" data-cg-loading>' +
+    '<div class="splash-in">' +
+    '<img class="splash-logo" src="/assets/brand/shield-fire.png" alt="" width="104" height="104">' +
+    '<div class="splash-word">Core<span>Guard</span></div>' +
+    '<div class="splash-phrase">Value comes from daily use</div>' +
+    '<div class="splash-bar"><span></span></div>' +
+    '</div></div></div>';
+  return {
+    name: 'cg-brand-preloader',
+    transformIndexHtml(html: string) {
+      return html.replace(/^.*<div id="root">.*data-cg-loading.*$/m, screen);
+    },
+  };
+}
 
 export default defineConfig({
   root: here,
   publicDir: resolve(here, 'public'),
-  plugins: [react()],
+  plugins: [react(), brandPreloader()],
   build: {
     outDir: resolve(here, '../public'),
     emptyOutDir: false,

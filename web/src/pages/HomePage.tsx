@@ -1,24 +1,9 @@
-/* Home: hero, live stats, the three verdicts, the flow, the boundaries. */
+/* Home: BNPL first — hero, value, how repayment is protected, the collar,
+ * the embed, then the verification vocabulary and the honest boundaries. */
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
 import { api } from '../lib/api';
-import { currentLang, onLangChange } from '../lib/i18n';
-
-const EXAMPLE_LINES: Array<{ k: string; v: React.ReactNode }> = [
-  { k: 'receipt  ', v: 'rcpt_9f2c41a8e0b7' },
-  { k: 'invoice  ', v: 'Verified merchant badge (1 Pi)' },
-  { k: 'payee    ', v: 'GCGUARD…TA6QX' },
-  { k: 'divider', v: null },
-  { k: '01 intent      ', v: '1.00 Pi · nonce 8c1f0a9d' },
-  { k: '02 authorization', v: <span className="v ok">ALLOW · 8/8 checks</span> },
-  { k: '03 approval    ', v: 'server · sandbox' },
-  { k: '04 execution   ', v: <span className="v ok">1.00 Pi to app wallet</span> },
-  { k: '05 settlement  ', v: 'txid sbx7a3f…91c2' },
-  { k: 'divider', v: null },
-  { k: 'chainHead', v: '4d81be…0f7a' },
-  { k: 'verdict  ', v: <span className="v ok">ALLOW</span> },
-];
 
 const FLOW: Array<{ t: string; s: string }> = [
   { t: 'Pioneer signs in with Pi', s: 'access token verified server-side against GET /v2/me' },
@@ -28,13 +13,56 @@ const FLOW: Array<{ t: string; s: string }> = [
   { t: 'Receipt sealed, verifiable by anyone', s: 'hash chain + HMAC signature · no account needed to check it' },
 ];
 
+const PROTECTIONS: Array<{ n: string; t: string; s: string }> = [
+  {
+    n: '01',
+    t: 'Complete lock',
+    s: 'No new plan while anything is overdue. The next tranche never opens early.',
+  },
+  {
+    n: '02',
+    t: 'Revenue intercept',
+    s: 'A fixed share of every verified sale pays the debt first. The rest is released.',
+  },
+  {
+    n: '03',
+    t: 'Guarantor first loss',
+    s: 'A named guarantor covers the first loss, so the platform is not the silent payer.',
+  },
+  {
+    n: '04',
+    t: 'Freeze and passport',
+    s: 'Overdue terms freeze. The repayment passport carries the record to every lender, offline.',
+  },
+];
+
+const EVASION: Array<{ a: string; r: string }> = [
+  { a: 'Hide income', r: 'Your limit is built from settled receipts. No evidence, no growth.' },
+  { a: 'Skip a tranche', r: 'The next tranche never opens; new terms freeze until the balance clears.' },
+  { a: 'Spend the sale first', r: 'The waterfall takes debt service off the top before you can withdraw.' },
+  { a: 'Start again elsewhere', r: 'A fresh identity starts at the starter limit. The passport binds the history to your Pi uid.' },
+];
+
+const COLLAR: Array<{ zone: string; buyer: string; seller: string }> = [
+  {
+    zone: 'Inside the band',
+    buyer: 'You pay the market rate.',
+    seller: 'The seller gets full value. The reserve does not move.',
+  },
+  {
+    zone: 'Price falls',
+    buyer: 'You pay more Pi, capped at the floor price.',
+    seller: 'The reserve tops up the seller to the floor.',
+  },
+  {
+    zone: 'Price rises',
+    buyer: 'You pay less Pi.',
+    seller: 'The seller still gets full value; the surplus funds the reserve.',
+  },
+];
+
 export default function HomePage() {
   const [stats, setStats] = useState<Record<string, number | string> | null>(null);
-  const [lang, setLangState] = useState(currentLang);
-  useEffect(() => {
-    setLangState(currentLang());
-    return onLangChange((l) => setLangState(l));
-  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -54,76 +82,102 @@ export default function HomePage() {
   const stat = (k: string) => (stats && k in stats ? (k === 'paidPi' ? `${stats[k]} Pi` : stats[k]) : '—');
 
   return (
-    <PageChrome footer="full" extraLinks={[{ href: '/docs.html', label: 'API Docs' }]}>
+    <PageChrome footer="full">
       <main id="main">
         <section className="hero">
           <div className="wrap hero-grid">
             <div>
               <span className="eyebrow">
                 <span className="dot" />
-                SANAD · by CoreGuard <ModeChip prefix />
+                BUY NOW, PAY LATER · IN PI <ModeChip prefix />
               </span>
-              <h1 className="display" data-i18n-html="home.hero.title">
-                Lent someone Pi? Take a sanad.
+              <h1 className="display">
+                Buy now.
                 <br />
-                <span className="accent">Repaid? The sanad closes with a receipt.</span>
+                <span className="accent">Pay later. In Pi.</span>
               </h1>
               <p className="lede">
-                Sanad is the documented promise between Pioneers: who owes what, by when — acknowledged by both
-                Pi identities, repaid in Pi, and closed only by a sealed receipt. No screenshots, no
-                &ldquo;I never received it&rdquo;. Underneath sits the same CoreGuard engine: authorization
-                before the wallet opens, fail-closed verdicts, receipts anyone can replay.
+                One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You are
+                designed to be paid at origination by a licensed partner. Every step is sealed in a receipt anyone
+                can verify.
               </p>
               <div className="hero-actions">
-                <a className="btn btn-primary btn-lg" href="/sanad.html">
-                  Create a sanad
+                <a className="btn btn-primary btn-lg" href="/bnpl.html">
+                  See how it works
                 </a>
-                <a className="btn btn-ghost btn-lg" href="/profile.html">
-                  See trust profiles
+                <a className="btn btn-ghost btn-lg" href="/partner.html">
+                  Add it to your checkout
                 </a>
               </div>
               <p className="hero-note">
-                Testnet prototype · no mainnet claim · no revenue, customers or partners claimed
+                Testnet prototype · world-readable evidence · no revenue, customers or partners claimed
               </p>
             </div>
 
-            <div className="card" style={{ padding: 18 }}>
-              <div className="flex-between mb-14">
-                <span className="tiny dim mono">EXAMPLE RECEIPT</span>
-                <span className="pill pill-allow">ALLOW</span>
+            <div
+              style={{
+                border: '1px solid rgba(255,138,0,0.4)',
+                borderRadius: 22,
+                padding: 22,
+                background: 'linear-gradient(180deg,#141c26,#0b0f14)',
+                boxShadow: '0 24px 60px -28px rgba(255,138,0,0.5)',
+                maxWidth: 430,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <img src="/assets/brand/shield.png" alt="" width={54} height={60} />
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 17, color: '#fff', letterSpacing: 0.3 }}>
+                    Core<span style={{ color: 'var(--orange)' }}>Guard</span>
+                  </div>
+                  <div
+                    style={{
+                      display: 'inline-block',
+                      marginTop: 4,
+                      fontFamily: 'var(--mono)',
+                      fontSize: 9.5,
+                      letterSpacing: '0.12em',
+                      color: 'var(--orange-hi)',
+                      border: '1px solid rgba(255,138,0,0.55)',
+                      borderRadius: 999,
+                      padding: '3px 9px',
+                    }}
+                  >
+                    BUY NOW, PAY LATER
+                  </div>
+                </div>
               </div>
-              <div className="receipt" style={{ fontSize: 11 }}>
-                {EXAMPLE_LINES.map((line, i) =>
-                  line.k === 'divider' ? (
-                    <div className="hr" key={i} />
-                  ) : (
-                    <div key={i}>
-                      <span className="k">{line.k}</span> <span className="v">{line.v}</span>
-                    </div>
-                  ),
-                )}
+              <div style={{ marginTop: 16, fontSize: 20, fontWeight: 800, color: '#fff', lineHeight: 1.25 }}>
+                Pay with Pi through CoreGuard
               </div>
-              <div className="flex-between mt-14">
-                <span className="tiny dim mono">sha256 chain · HMAC-SHA256</span>
-                <a className="tiny" href="/verify.html">
-                  verify independently →
-                </a>
+              <div style={{ marginTop: 4, fontSize: 13, color: 'var(--muted)' }}>Installments in Pi only</div>
+              <div
+                style={{
+                  margin: '14px 0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  padding: '11px 13px',
+                  border: '1px solid var(--line)',
+                  borderRadius: 12,
+                  background: 'rgba(245,247,250,0.04)',
+                  fontSize: 13,
+                  color: 'var(--text)',
+                }}
+              >
+                <strong>4 payments</strong>
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                  up to 31.25 Pi per tranche · incl. service fee
+                </span>
               </div>
+              <a className="btn btn-primary btn-block" href="/bnpl.html">
+                Get my installment plan
+              </a>
+              <p style={{ marginTop: 10, fontSize: 11, lineHeight: 1.5, color: 'var(--muted-2)' }}>
+                Preview only. The binding plan is issued inside CoreGuard after official Pi sign-in.
+              </p>
             </div>
           </div>
-
-          <figure className="hero-banner">
-            <img
-              src="/assets/brand/banner-dark.png"
-              alt="CoreGuard — Verify · Protect · Empower. Execution Integrity for a Smarter Onchain Future"
-              width={1254}
-              height={540}
-              loading="lazy"
-            />
-            <figcaption>
-              Verify · Protect · Empower — see the <a href="/brand.html">official brand identity</a>
-            </figcaption>
-          </figure>
         </section>
 
         <section className="section" style={{ paddingTop: 8 }}>
@@ -168,49 +222,99 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
-              <h2>One promise layer. Every Pioneer product.</h2>
-              <p>Sanad leads; the store, the charity box and trust profiles run on the same receipts.</p>
+              <h2>One checkout. Three wins.</h2>
+              <p>BNPL is not a loan bolted onto a shop. It is a payment rail with evidence at every step.</p>
             </div>
             <div className="grid grid-3">
               <div className="card">
-                <span className="pill pill-orange">SANAD</span>
-                <h3 className="mt-14" style={{ fontSize: 16 }}>
-                  Documented promises, repaid in Pi
+                <span className="pill pill-orange">BUYER</span>
+                <h3 className="mt-14" style={{ fontSize: 17 }}>
+                  Pay in Pi, on a schedule you can see.
                 </h3>
                 <p className="small muted mt-8">
-                  Lending between Pioneers, in one payment or in installments — acknowledged by both identities,
-                  closed only by settled receipts.
+                  Know your worst case before you sign. The plan shows the most Pi each tranche can ever cost.
                 </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
-                  Open Sanad
-                </a>
               </div>
               <div className="card">
-                <span className="pill pill-orange">STORE</span>
-                <h3 className="mt-14" style={{ fontSize: 16 }}>
-                  Pioneer storefront
+                <span className="pill pill-orange">SELLER</span>
+                <h3 className="mt-14" style={{ fontSize: 17 }}>
+                  Designed to be paid at origination.
                 </h3>
                 <p className="small muted mt-8">
-                  Sell digital items for Pi — unlock only for the buyer who paid, or spread the purchase across
-                  installments inside the seller&rsquo;s own plan.
+                  When a licensed partner is live, it pays you; the collar reserve absorbs normal volatility, not
+                  you alone.
                 </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/store.html">
-                  Visit the store
-                </a>
               </div>
               <div className="card">
-                <span className="pill pill-orange">CHARITY</span>
-                <h3 className="mt-14" style={{ fontSize: 16 }}>
-                  Charity box
+                <span className="pill pill-orange">PARTNER</span>
+                <h3 className="mt-14" style={{ fontSize: 17 }}>
+                  Add one snippet at checkout.
                 </h3>
                 <p className="small muted mt-8">
-                  Donations settle as receipts; the public ledger is recomputed from them on every view. Nobody
-                  edits the total.
+                  No keys, no custody, no new checkout to build. The widget previews the plan; CoreGuard issues
+                  the binding one.
                 </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/charity.html">
-                  Open the charity box
-                </a>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section" id="protection">
+          <div className="wrap">
+            <div className="section-hd">
+              <h2>How repayment is protected</h2>
+              <p>Four barriers. One honest bound. A missed installment does not evaporate — it closes the next door.</p>
+            </div>
+            <div className="grid grid-2">
+              {PROTECTIONS.map((p) => (
+                <div className="card" style={{ paddingTop: 20 }} key={p.n}>
+                  <span
+                    style={{
+                      display: 'block',
+                      marginBottom: 8,
+                      fontFamily: 'var(--mono)',
+                      fontSize: 11,
+                      letterSpacing: '0.14em',
+                      color: 'var(--orange-hi)',
+                    }}
+                  >
+                    {p.n}
+                  </span>
+                  <h3 style={{ fontSize: 17 }}>{p.t}</h3>
+                  <p className="small muted mt-8">{p.s}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="card mt-14">
+              <div className="card-hd">
+                <h3>What evasion costs</h3>
+                <span className="pill pill-block">NO FREE EXIT</span>
+              </div>
+              <div className="table-wrap">
+                <table className="matrix">
+                  <thead>
+                    <tr>
+                      <th>Attempt</th>
+                      <th>Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {EVASION.map((row) => (
+                      <tr key={row.a}>
+                        <td>{row.a}</td>
+                        <td>{row.r}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small muted mt-14">
+                <strong>What we do not claim.</strong> No system can guarantee that every borrower repays, and we
+                do not say it can. We make evasion expensive and visible: locks, intercepts, guarantors, freezes
+                and portable evidence. A systemic collapse or a borrower with no assets can still leave a
+                reported residual. That number is shown, never hidden.
+              </p>
             </div>
           </div>
         </section>
@@ -218,87 +322,33 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
-              <span className="pill pill-orange">Buy Now, Pay Later · Pi only</span>
-              <h2 style={{ marginTop: 12 }}>Financing where nobody pays on trust alone</h2>
-              <p>
-                Circles, installments and partner settlement run on the same receipts: obligations are
-                collateral-complete before money moves, and uncertainty is labelled instead of hidden.
-              </p>
+              <h2>The price collar, in plain words</h2>
+              <p>Your plan is priced in value, not a fixed Pi number. A 20% band shares normal volatility.</p>
             </div>
-            <div className="grid grid-3">
-              <div className="card">
-                <span className="pill pill-orange">CIRCLES</span>
-                <h3 className="mt-14" style={{ fontSize: 16 }}>
-                  Turn one locks its whole remaining debt
-                </h3>
-                <p className="small muted mt-8">
-                  In a five-member circle of 100 Pi shares, position one receives the 500 Pi pot but first locks
-                  its remaining 400 Pi of obligations and keeps 150 Pi of the pot as drip retention, releasing 350
-                  Pi now. The last position locks zero and releases in full: early turns are credit, late turns
-                  are savings.
-                </p>
-                <p className="small muted mt-8">
-                  If a contribution is missed, coverage absorbs it in a fixed order: retained drip, then guarantor
-                  stake, then the member lock — and any residue is reported, never hidden. UNKNOWN evidence holds
-                  the member in review; it never declares a default.
-                </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
-                  See assured circles
-                </a>
-              </div>
-              <div className="card">
-                <span className="pill pill-orange">SHIELD</span>
-                <h3 className="mt-14" style={{ fontSize: 16 }}>
-                  Installments that intercept income
-                </h3>
-                <p className="small muted mt-8">
-                  RepaymentShield grows limits only from settled receipts, releases the next tranche only after the
-                  previous one settles, and applies a fixed share of every verified sale to outstanding debt
-                  before the seller can withdraw the rest.
-                </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
-                  Borrowing on evidence
-                </a>
-              </div>
-              <div className="card">
-                <span className="pill pill-orange">PARTNERS</span>
-                <h3 className="mt-14" style={{ fontSize: 16 }}>
-                  Partners settle in Pi — and prefer it
-                </h3>
-                <p className="small muted mt-8">
-                  Settlement always leaves the platform in Pi. As settled Pi volume grows, fees step down from 250
-                  to 120 bps, consumer cashback rises, and settlement turns priority. Conversion afterwards is the
-                  partner&rsquo;s own private choice, outside CoreGuard.
-                </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
-                  Partner settlement terms
-                </a>
-              </div>
-            </div>
-            <div className="card showcase-card mt-14">
-              <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
-                <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                <div className="showcase-top">
-                  <span className="pill pill-orange">BNPL</span>
-                </div>
-                <div className="showcase-name">Buy Now, Pay Later — in Pi only</div>
-              </div>
-              <div className="showcase-body">
-                <p className="small muted mt-8">
-                  Any mall, merchant, app, company or factory — on Pi or beyond it — can offer CoreGuard
-                  installments: the customer pays in Pi tranches, the seller is paid at origination by our
-                  licensed lending partner, and volatility is shared by the collar reserve, never dumped on one
-                  party.
-                </p>
-                <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
-                  Add CoreGuard to your checkout
-                </a>
-              </div>
+            <div className="table-wrap">
+              <table className="matrix">
+                <thead>
+                  <tr>
+                    <th>Zone</th>
+                    <th>Buyer</th>
+                    <th>Seller</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COLLAR.map((row) => (
+                    <tr key={row.zone}>
+                      <td className="mono">{row.zone}</td>
+                      <td>{row.buyer}</td>
+                      <td>{row.seller}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <p className="small muted mt-14">
-              Honest bounds: no system can guarantee that everyone pays. Collateral-complete design removes the
-              unsecured surface instead. Financing is indicative until a licensed partner disburses in your
-              country.
+              Example: a $100 plan at $1.00. If Pi falls to $0.05, the buyer pays at most 125 Pi and the reserve
+              tops the seller up to $80. If Pi rises to $10, the buyer pays 83.33 Pi, the seller still receives
+              $100, and the surplus funds the next crash.
             </p>
           </div>
         </section>
@@ -306,183 +356,47 @@ export default function HomePage() {
         <section className="section">
           <div className="wrap">
             <div className="section-hd">
-              <h2>One alphabet for every financial moment</h2>
+              <h2>Add BNPL anywhere</h2>
               <p>
-                Eleven Pi-native services under one shield: borrow, buy, gift, advance, drive, grow and pay your
-                people — all denominated in Pi and proven by receipts.
+                Any mall, merchant, app, company or factory adds CoreGuard BNPL with one snippet. English by
+                default; Arabic when your page is Arabic.
               </p>
             </div>
-            <div className="grid grid-3">
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">BUILT</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'سَنَد' : 'SANAD'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Buy now, documented by receipt</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">ROADMAP</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'صكّ' : 'SAKK'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">The prepaid Pi card, issued with licensed partners</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">BUILT</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'سوق' : 'SOUQ'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">The Pi marketplace with instant cashback</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/store.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">BUILT</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'هدية' : 'HADIA'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Gift cards with receipt-grade provenance</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/store.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">PARTNER</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'سلف' : 'SALAF'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Turn settled invoices into advances</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">PARTNER</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'قرض' : 'QARD'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Loans priced from settled evidence</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">PARTNER</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'زين' : 'ZAYN'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Luxury, travel and homes — collateral-complete</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/store.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">PARTNER</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'طريق' : 'TARIQ'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Your car, financed on verified evidence</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/sanad.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#3A4A5E,#141C26)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">ROADMAP</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'نماء' : 'NAMAA'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Growth products with licensed partners</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">PARTNER</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'ميزان' : 'MIZAN'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Payroll and partner settlement in Pi</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/partner.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
-              <div className="card showcase-card">
-                <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#243145,#0B0F14)' }}>
-                  <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
-                  <div className="showcase-top">
-                    <span className="pill pill-orange">BUILT</span>
-                  </div>
-                  <div className="showcase-name">{lang === 'ar' ? 'دورة' : 'DAWRA'}</div>
-                </div>
-                <div className="showcase-body">
-                  <p className="small muted mt-8">Circles where every turn is collateral-complete</p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/circle.html">
-                    Explore
-                  </a>
-                </div>
-              </div>
+            <pre className="code" style={{ fontSize: 12 }}>
+              <span className="k">import</span> {'{ mountBnpl }'} <span className="k">from</span>{' '}
+              <span className="s">'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js'</span>;<br />
+              mountBnpl({'{'} element: <span className="s">'#bnpl-slot'</span>, amountUsd:{' '}
+              <span className="s">'100'</span>, referencePriceUsd: <span className="s">'1'</span>, tranches: 4{'}'});
+            </pre>
+            <div className="hero-actions mt-14">
+              <a className="btn btn-primary btn-lg" href="/bnpl.html">
+                Try the live widget
+              </a>
+              <a className="btn btn-ghost btn-lg" href="/partner.html">
+                Read the partner brief
+              </a>
             </div>
-            <p className="small muted mt-14">
-              Built on Pi rails today; cards and investment products arrive through regulated partners, country by
-              country.
-            </p>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="section-hd">
+              <h2>The wider Pi suite</h2>
+              <p>
+                BNPL leads. The same receipt engine powers eleven Pi services: promises, store, gifts,
+                advances, loans, cars, growth, payroll and circles.
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {['SANAD', 'SAKK', 'SOUQ', 'HADIA', 'SALAF', 'QARD', 'ZAYN', 'TARIQ', 'NAMAA', 'MIZAN', 'DAWRA'].map(
+                (name) => (
+                  <span className="pill pill-orange" key={name}>
+                    {name}
+                  </span>
+                ),
+              )}
+            </div>
           </div>
         </section>
 
@@ -582,27 +496,6 @@ export default function HomePage() {
                   </a>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>Real value is sustainable daily use, not price</h2>
-              <p>
-                For merchants, malls, apps and companies — inside Pi&rsquo;s ecosystem or beyond it: your
-                customers become Pioneers who pay, borrow on sanads, save in circles and donate, all denominated
-                in Pi and all proven by receipts. Partners keep the sale; CoreGuard keeps the record.
-              </p>
-            </div>
-            <div className="hero-actions">
-              <a className="btn btn-primary btn-lg" href="/developers.html#partner">
-                Partner with Sanad
-              </a>
-              <a className="btn btn-ghost btn-lg" href="/charity.html">
-                Open the charity box
-              </a>
             </div>
           </div>
         </section>

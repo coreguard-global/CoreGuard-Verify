@@ -43,26 +43,90 @@ export function ModeChip({ prefix }: { prefix?: boolean }) {
   );
 }
 
-const NAV_LINKS: Array<{ href: string; label: string }> = [
+interface NavLink {
+  href: string;
+  label: string;
+  note?: string;
+}
+
+/** Home and BNPL stay next to each other. The guarantee surfaces stay together. */
+const PRIMARY_LINKS: NavLink[] = [
   { href: '/', label: 'Home' },
-  { href: '/app.html', label: 'Pay & Verify' },
-  { href: '/sanad.html', label: 'Sanad' },
-  { href: '/store.html', label: 'Store' },
-  { href: '/bnpl.html', label: 'Buy Now, Pay Later' },
-  { href: '/charity.html', label: 'Charity' },
-  { href: '/circle.html', label: 'Circles' },
-  { href: '/profile.html', label: 'Trust profile' },
-  { href: '/merchant.html', label: 'Merchants' },
-  { href: '/attack.html', label: 'Attack Lab' },
-  { href: '/verify.html', label: 'Verify' },
+  { href: '/bnpl.html', label: 'Buy now, pay later' },
+  { href: '/how-it-works.html', label: 'How it works' },
+];
+
+const GUARANTEE_LINKS: NavLink[] = [
+  { href: '/how-it-works.html#guarantees', label: 'Repayment shield', note: 'How a plan is enforced' },
+  { href: '/sanad.html', label: 'Sanad promises', note: 'A promise between two people' },
+  { href: '/verify.html', label: 'Verify receipts', note: 'Check the evidence yourself' },
+];
+
+const MORE_LINKS: NavLink[] = [
+  { href: '/store.html', label: 'Pioneer store' },
+  { href: '/circle.html', label: 'Savings circles' },
+  { href: '/charity.html', label: 'Charity box' },
+  { href: '/merchant.html', label: 'Merchant hub' },
+  { href: '/integrate.html', label: 'Connect / llms.txt', note: 'For apps, partners and AI agents' },
   { href: '/developers.html', label: 'Developers' },
-  { href: '/partner.html', label: 'Partners' },
+  { href: '/brand.html', label: 'Brand identity' },
+  { href: '/docs.html', label: 'Docs' },
+  { href: '/profile.html', label: 'Trust profile' },
 ];
 
 function isActive(href: string): boolean {
+  const path = href.split('#')[0];
   const here = location.pathname === '/' ? '/' : location.pathname;
-  if (href === '/') return here === '/';
-  return here === href || here.startsWith(href.replace(/\.html$/, '/'));
+  if (path === '/') return here === '/';
+  return here === path || here.startsWith(path.replace(/\.html$/, '/'));
+}
+
+function NavMenu({ label, links }: { label: string; links: NavLink[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="nav-menu" ref={ref}>
+      <button
+        type="button"
+        className={`nav-menu-btn${open ? ' active' : ''}`}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{label}</span>
+        <span className="nav-caret" aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      {open && (
+        <div className="nav-panel" role="menu">
+          {links.map((l) => (
+            <a key={l.href} href={l.href} role="menuitem" onClick={() => setOpen(false)}>
+              <span>{l.label}</span>
+              {l.note && <small>{l.note}</small>}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const LANG_OPTIONS: Array<{ code: Lang; native: string; short: string }> = [
@@ -213,25 +277,82 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
       alive = false;
     };
   }, []);
-  const links = [...NAV_LINKS];
+  const [mobile, setMobile] = useState(false);
+  const more = isAdmin ? [...MORE_LINKS, { href: '/admin.html', label: 'Admin' }] : [...MORE_LINKS];
   for (const extra of extraLinks) {
-    const at = links.findIndex((l) => l.href === extra.href);
-    if (at >= 0) links[at] = extra;
-    else links.push(extra);
+    const at = more.findIndex((l) => l.href === extra.href);
+    if (at >= 0) more[at] = extra;
+    else more.push(extra);
   }
-  const allLinks = isAdmin ? [...links, { href: '/admin.html', label: 'Admin' }] : links;
+
   return (
     <header className="nav">
       <div className="wrap nav-in">
         <BrandMark />
-        <nav className="nav-links">
-          {allLinks.map((l) => (
+        <span className="nav-badge" aria-hidden="true">
+          <span /> Pi installments · testnet
+        </span>
+        <nav className="nav-main" aria-label="Main">
+          {PRIMARY_LINKS.map((l) => (
             <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})}>
               {l.label}
             </a>
           ))}
+          <NavMenu label="Guarantees" links={GUARANTEE_LINKS} />
+          <a href="/how-it-works.html#partners">Partners</a>
+          <NavMenu label="More" links={more} />
         </nav>
-        <LangSwitch />
+        <div className="nav-actions">
+          <LangSwitch />
+          <a className="btn btn-primary btn-sm nav-cta" href="/app.html">
+            Open app
+          </a>
+          <button
+            type="button"
+            className={`nav-burger${mobile ? ' open' : ''}`}
+            aria-expanded={mobile}
+            aria-controls="nav-mobile"
+            aria-label={mobile ? 'Close menu' : 'Open menu'}
+            onClick={() => setMobile((v) => !v)}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+      </div>
+      <div id="nav-mobile" className={`nav-mobile${mobile ? ' open' : ''}`}>
+        <div className="wrap">
+          <div className="nav-mobile-group">
+            {PRIMARY_LINKS.map((l) => (
+              <a key={l.href} href={l.href} onClick={() => setMobile(false)}>
+                {l.label}
+              </a>
+            ))}
+            <a href="/how-it-works.html#partners" onClick={() => setMobile(false)}>
+              Partners
+            </a>
+          </div>
+          <div className="nav-mobile-label">Guarantees</div>
+          <div className="nav-mobile-group">
+            {GUARANTEE_LINKS.map((l) => (
+              <a key={l.href} href={l.href} onClick={() => setMobile(false)}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+          <div className="nav-mobile-label">More</div>
+          <div className="nav-mobile-group">
+            {more.map((l) => (
+              <a key={l.href} href={l.href} onClick={() => setMobile(false)}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+          <a className="btn btn-primary btn-block nav-mobile-cta" href="/app.html" onClick={() => setMobile(false)}>
+            Open app
+          </a>
+        </div>
       </div>
     </header>
   );
@@ -254,41 +375,62 @@ export function FooterFull() {
   return (
     <footer className="footer">
       <div className="wrap">
-        <div className="footer-grid">
+        <div className="footer-cta">
           <div>
+            <strong>Installments, without leaving Pi.</strong>
+            <p>Buyers pay in Pi. Partners settle in the currency they choose.</p>
+          </div>
+          <div className="footer-cta-actions">
+            <a className="btn btn-primary" href="/partner.html">
+              Add the gateway
+            </a>
+            <a className="btn btn-ghost" href="/how-it-works.html">
+              See how it works
+            </a>
+          </div>
+        </div>
+        <div className="footer-grid">
+          <div className="footer-brand">
             <BrandMark />
             <p className="tagline">Verify · Protect · Empower. Execution integrity for a smarter onchain future.</p>
+            <div className="footer-badges">
+              <span>Pi only</span>
+              <span>Testnet</span>
+              <span>MIT</span>
+            </div>
           </div>
           <div>
-            <h4>Product</h4>
-            <a href="/app.html">Pay &amp; Verify</a>
+            <h4>Buy in Pi</h4>
+            <a href="/bnpl.html">Buy now, pay later</a>
+            <a href="/how-it-works.html">How it works</a>
             <a href="/store.html">Pioneer store</a>
-            <a href="/sanad.html">Sanad promises</a>
-            <a href="/charity.html">Charity box</a>
             <a href="/circle.html">Savings circles</a>
+            <a href="/charity.html">Charity box</a>
+          </div>
+          <div>
+            <h4>Guarantees</h4>
+            <a href="/how-it-works.html#guarantees">Repayment shield</a>
+            <a href="/sanad.html">Sanad promises</a>
+            <a href="/verify.html">Verify receipts</a>
             <a href="/profile.html">Trust profile</a>
-            <a href="/merchant.html">Merchant hub</a>
             <a href="/attack.html">Attack lab</a>
-            <a href="/verify.html">Receipt verifier</a>
           </div>
           <div>
-            <h4>Build</h4>
+            <h4>Partners</h4>
+            <a href="/how-it-works.html#partners">Partner gateway</a>
+            <a href="/partner.html">Apply as partner</a>
+            <a href="/merchant.html">Merchant hub</a>
             <a href="/developers.html">Integration kit</a>
-            <a href="/partner.html">Partner with Sanad</a>
             <a href="/brand.html">Brand identity</a>
-            <a href="/sdk/pi-verify.mjs">SDK source</a>
-            <a href="/developers.html#api">API reference</a>
           </div>
           <div>
-            <h4>Pi Network</h4>
-            <a href="https://developers.minepi.com/docs" target="_blank" rel="noreferrer noopener">
-              Pi docs
-            </a>
+            <h4>Company</h4>
+            <a href="/docs.html">Docs</a>
+            <a href="/privacy.html">Privacy</a>
+            <a href="/terms.html">Terms</a>
             <a href="https://minepi.com/pi-next" target="_blank" rel="noreferrer noopener">
               Pi Next
             </a>
-            <a href="/privacy.html">Privacy</a>
-            <a href="/terms.html">Terms</a>
           </div>
         </div>
         <div className="footer-base">
@@ -339,15 +481,17 @@ export function ToastHost() {
 /** Full page chrome for a standard content page. */
 /**
  * Brand splash shown on first load and on internal navigation. Orange
- * brand gradient (never black), shield mark, and the daily-use phrase in
- * the active language (translated via the dictionaries like all prose).
+ * brand gradient (never black), the hexagon logo on a white badge, and the
+ * daily-use phrase in the active language (translated like all prose).
+ * The static HTML shells render this same view before React mounts, so the
+ * app has one transition screen, not two.
  */
 function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
   if (!visible) return null;
   return (
     <div className={`splash${leaving ? ' splash-leaving' : ''}`} aria-hidden="true">
       <div className="splash-in">
-        <img className="splash-logo" src="/assets/brand/shield-mark.svg" alt="" width={92} height={92} />
+        <img className="splash-logo" src="/assets/brand/shield-fire.png" alt="" width={104} height={104} />
         <div className="splash-word">
           Core<span>Guard</span>
         </div>

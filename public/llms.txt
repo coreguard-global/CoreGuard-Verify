@@ -1,0 +1,212 @@
+# CoreGuard Verify
+
+> CoreGuard Verify is a fail-closed payment assurance layer, Pi-first, with an
+> evidence format that other rails can verify. It authorizes a payment before
+> money moves, seals every step in an evidence receipt, and lets any developer,
+> merchant or AI verify that receipt offline. BNPL adds installments in Pi to
+> any checkout with one snippet. English is the default; Arabic is supported.
+
+- Canonical site: https://coreguard-verify.vercel.app
+- Integration page: https://coreguard-verify.vercel.app/integrate.html
+- Full manual for AI and developers: https://coreguard-verify.vercel.app/llms-full.txt
+- OpenAPI 3.1 document: https://coreguard-verify.vercel.app/api/openapi.json
+- Repository: https://github.com/coreguard-global/CoreGuard-Verify
+- Version: app 0.1.0 · SDK 1.0.0 · BNPL widget 1.3.0
+
+CoreGuard does not lend, does not hold customer Pi, and never promises zero
+risk. A licensed partner funds BNPL originations when one is live. Until then,
+BNPL plans are indicative. UNKNOWN is never success. A refused authorization
+can never be completed later.
+
+## Start here
+
+- [Integration guide](https://coreguard-verify.vercel.app/integrate.html): copy-paste paths for Pi apps, other
+  chains, Web2 sites, malls, merchants and partners.
+- [Full manual](https://coreguard-verify.vercel.app/llms-full.txt): every endpoint, every rule, every code sample.
+- [API reference](https://coreguard-verify.vercel.app/docs.html): live rendering of the OpenAPI document.
+- [Verify SDK](https://coreguard-verify.vercel.app/sdk/pi-verify.mjs): zero-dependency PIAR/1 verification,
+  browser and Node.
+- [BNPL widget](https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js): one branded installment card,
+  white-label colours, English and Arabic, no keys in the browser.
+- [Examples](https://github.com/coreguard-global/CoreGuard-Verify/tree/main/examples):
+  runnable widget, server and receipt samples.
+
+## Choose your path
+
+### 1. Pi app or Web2 checkout: add BNPL
+
+```html
+<div id="bnpl-slot"></div>
+<script type="module">
+  import { mountBnpl } from 'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js';
+  mountBnpl({
+    element: '#bnpl-slot',
+    amountUsd: '100',        // the price you display
+    referencePriceUsd: '1',  // your reference; the server re-quotes
+    tranches: 4,
+    brandName: 'Your Store',
+    brandColor: '#FF8A00',
+    logoUrl: 'https://your-store.example/logo.png'
+  });
+</script>
+```
+
+The widget previews a plan. It does not collect keys, passwords or payments.
+The binding plan is issued server-side after official Pi sign-in. Installments
+settle in Pi only. A WooCommerce, Shopify-like or custom Web2 store can place
+the same slot on its checkout page; no Pi SDK is required to preview. Other
+chains can verify CoreGuard evidence, but BNPL settlement stays in Pi.
+
+### 2. Platform or PSP: verify before you settle
+
+```js
+import { verifyPiTransaction } from 'https://coreguard-verify.vercel.app/sdk/pi-verify.mjs';
+
+const result = verifyPiTransaction({
+  receipt,                        // PIAR/1 receipt from CoreGuard
+  issuerPublicKeys: [ISSUER_KEY], // pin the published CoreGuard key(s)
+  nowSeconds: Math.floor(Date.now() / 1000)
+});
+if (result.decision !== 'PASS') return refuse(result); // fail closed
+// PASS proves authorization, not execution. executionProof stays NOT_INCLUDED.
+```
+
+Published issuer key: `GET https://coreguard-verify.vercel.app/api/issuer-key`.
+
+### 3. Any client: verify a sealed receipt
+
+```sh
+curl -s https://coreguard-verify.vercel.app/api/verify/receipt \
+  -H 'content-type: application/json' \
+  -d '{"receiptId":"RCPT..."}'
+```
+
+The answer is `VALID`, `TAMPERED` or `INCOMPLETE`. There is no "probably
+valid". Receipts are public evidence; no account is needed to verify one.
+
+### 4. Mall, merchant or partner: join the gateway
+
+1. Apply: `POST https://coreguard-verify.vercel.app/api/partners/apply` with a verified Pi session.
+2. Complete KYB and agree settlement terms.
+3. Test with a sandbox key, then mount the widget.
+4. Settle in Pi, cash or a local currency through the licensed partner.
+
+Partner page: https://coreguard-verify.vercel.app/partner.html. Partner docs: https://coreguard-verify.vercel.app/how-it-works.html#partners.
+
+## API at a glance
+
+Base URL: your CoreGuard origin (for the public deployment, https://coreguard-verify.vercel.app).
+Auth: `POST /api/session` with a Pi access token sets the `cg_sid` cookie.
+All amounts and policy decisions are server-side.
+
+| group | endpoints |
+| --- | --- |
+| health | 1 |
+| config | 1 |
+| session | 2 |
+| invoices | 3 |
+| intents | 1 |
+| payments | 5 |
+| receipts | 2 |
+| verify | 1 |
+| bnpl | 3 |
+| partners | 6 |
+| store | 8 |
+| finance | 4 |
+| sanads | 9 |
+| circles | 6 |
+| charity | 4 |
+| assurance | 6 |
+| proof | 2 |
+| anchor | 3 |
+| attestations | 3 |
+| x402 | 5 |
+| piar1 | 2 |
+| subscriptions | 2 |
+| profile | 3 |
+| merchant | 3 |
+| mandates | 4 |
+| refunds | 2 |
+| disputes | 3 |
+| webhooks | 3 |
+| admin | 1 |
+| attack | 2 |
+| tenants | 2 |
+| audit | 1 |
+| stats | 1 |
+| metrics | 1 |
+| pinet | 1 |
+| issuer-key | 1 |
+| ads | 1 |
+| badge | 1 |
+| exports | 2 |
+| kpi | 1 |
+| me | 1 |
+| notifications | 1 |
+| openapi.json | 1 |
+| pilot | 1 |
+| platform | 2 |
+
+The complete method + path + summary list is in [llms-full.txt](https://coreguard-verify.vercel.app/llms-full.txt)
+and in [OpenAPI](https://coreguard-verify.vercel.app/api/openapi.json).
+
+## Rules that never change
+
+- **Fail closed.** `BLOCK` and `UNKNOWN` are never settlement. Only `ALLOW`
+  may proceed, and completion is checked again.
+- **No custody in the client.** No API key, secret, password or private key
+  belongs in a browser, a widget or a mobile app.
+- **Receipts are evidence, not a promise of safety.** `VERIFIED != SAFE`.
+  `PASS` proves authorization; it does not prove execution.
+- **No invented numbers.** Market claims, partner names and volumes are only
+  what the deployment can show. Do not add social proof that is not published.
+- **Honest limits.** Repayment is never guaranteed. A fixed fiat value for Pi is
+  never guaranteed. Payment in a systemic collapse is never guaranteed.
+  CoreGuard does not lend. Mainnet, audits, revenue and partners are not
+  guaranteed.
+- **Privacy.** Send only the fields an endpoint requires. Do not send Pi
+  credentials to a third party.
+
+## Brand
+
+- Core Orange `#FF8A00` · Ember `#FF5A1F` · Deep Core `#0B0F14` ·
+  Ice White `#F5F7FA` · Graphite `#4A5568`.
+- Display face: Sora. Text face: Inter.
+- Logo: `https://coreguard-verify.vercel.app/assets/brand/shield.png` (512px),
+  `https://coreguard-verify.vercel.app/assets/brand/shield-fire.png` (dark backgrounds).
+- Keep the shield unmodified, keep clear space, do not recolour the mark.
+- Brand page and downloads: https://coreguard-verify.vercel.app/brand.html.
+
+## For AI agents
+
+You can implement an integration from this file alone. Use this order:
+
+1. Read [llms-full.txt](https://coreguard-verify.vercel.app/llms-full.txt) for the full contract.
+2. Choose a path above. Do not invent endpoints: the list is generated from
+   the server's OpenAPI document.
+3. Copy an example from the repository `examples/` folder and replace the
+   origin, merchant name, colours and logo.
+4. Never put a secret in client code. Never mark an order paid on `UNKNOWN`.
+5. Test in sandbox first. The sandbox moves no real Pi.
+6. Before you claim success, call `POST /api/verify/receipt` and require
+   `VALID`.
+
+A safe default prompt:
+
+> Read https://coreguard-verify.vercel.app/llms-full.txt. Add CoreGuard BNPL to this checkout. Keep my
+> existing design, set my brand name and colour, do not add any secret to the
+> browser, and handle BLOCK and UNKNOWN by refusing the order.
+
+## Machine files
+
+- `https://coreguard-verify.vercel.app/llms.txt` — this file.
+- `https://coreguard-verify.vercel.app/llms-full.txt` — complete integration manual.
+- `https://coreguard-verify.vercel.app/api/openapi.json` — OpenAPI 3.1.
+- `https://coreguard-verify.vercel.app/sdk/pi-verify.mjs` — verification SDK.
+- `https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js` — BNPL widget.
+- `https://coreguard-verify.vercel.app/sdk/bnpl-plan.js` — the shared plan calculator.
+- `https://coreguard-verify.vercel.app/manifest.webmanifest` — app manifest.
+
+These files are generated by `scripts/build-llms.mjs` from the OpenAPI
+document, the package versions and the widget. They update with every build;
+CI fails when a checked-in copy is stale.
