@@ -1272,11 +1272,17 @@ const main = async () => {
   section('Language packs + KYB tiers');
   {
     const i18n = await import('../web/src/lib/i18n.ts');
+    const [esMod, ptMod, idMod, hiMod] = await Promise.all([
+      import('../web/src/lib/i18n-es.ts'),
+      import('../web/src/lib/i18n-pt.ts'),
+      import('../web/src/lib/i18n-id.ts'),
+      import('../web/src/lib/i18n-hi.ts'),
+    ]);
     ok('seven locales are wired (en/ar/fr/es/pt/id/hi)', ['en', 'ar', 'fr', 'es', 'pt', 'id', 'hi'].every((l) => i18n.SUPPORTED.includes(l)));
     ok(
       'each new pack translates the chrome strings',
-      Object.keys(i18n.ES).length >= 60 && Object.keys(i18n.PT).length >= 60 && Object.keys(i18n.ID).length >= 60 && Object.keys(i18n.HI).length >= 60,
-      `es:${Object.keys(i18n.ES).length} pt:${Object.keys(i18n.PT).length} id:${Object.keys(i18n.ID).length} hi:${Object.keys(i18n.HI).length}`,
+      Object.keys(esMod.ES).length >= 60 && Object.keys(ptMod.PT).length >= 60 && Object.keys(idMod.ID).length >= 60 && Object.keys(hiMod.HI).length >= 60,
+      `es:${Object.keys(esMod.ES).length} pt:${Object.keys(ptMod.PT).length} id:${Object.keys(idMod.ID).length} hi:${Object.keys(hiMod.HI).length}`,
     );
     ok('packs fall back safely (missing keys stay English by design)', i18n.t('definitely-not-a-key-xyz') === 'definitely-not-a-key-xyz');
 
@@ -1897,7 +1903,7 @@ const main = async () => {
     // no session, only canonical JSON + sha256 + the published key.
     const verifierFile = join(mkdtempSync(join(tmpdir(), 'cg-verifier-')), 'receipt.json');
     writeFileSync(verifierFile, JSON.stringify(full));
-    const verifyRun = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-receipt.mjs'), verifierFile], {
+    const verifyRun = spawnSync(process.execPath, [join(ROOT, 'scripts/verify-receipt.mjs'), verifierFile, '--endpoint', BASE], {
       encoding: 'utf8',
       env: { ...process.env, BASE: undefined },
     });
