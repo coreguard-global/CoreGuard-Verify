@@ -26,6 +26,7 @@ import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
 import { addUsd, evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
 import { DEFAULT_PRICE_SOURCES, getPiPriceUsd, parseGateTicker, parseKrakenTicker, parseMexcTicker, parseOkxTicker, resetPiPriceCache } from '../server/pi-price.mjs';
+import { buildSettlementInstruction as buildMerchantInstruction, computeCgPoints, verifySettlementInstruction } from '../server/merchant-settlement.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3998,6 +3999,162 @@ const main = async () => {
         creation.json?.facility?.bnplValueUsd === '40' &&
         quoteAfter.json?.origination?.reserveUsd === addUsd(reserveBefore, '0.3'),
       `before=${reserveBefore} after=${quoteAfter.json?.origination?.reserveUsd} create=${creation.status}`
+    );
+  }
+
+  section('Dual-rail settlement switch, CG Points and roadmap page');
+  {
+    const mallWallet = 'G' + 'A'.repeat(55);
+    const tenant5 = await signIn('tenant_five');
+    const prof5 = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: tenant5.cookie,
+      body: { merchantId: 'tenant-5', mallId: 'grand-mall', model: 'PLATFORM_FUNDED', payoutAsset: 'PI', payoutDestination: mallWallet },
+    });
+    ok(
+      'a tenant inside a mall registers a platform-funded profile with the 80/20 hybrid default',
+      prof5.status === 200 && prof5.json?.profile?.hybridInstantPct === 80 && prof5.json?.profile?.tenantKey === 'grand-mall/tenant-5' && prof5.json?.profile?.model === 'PLATFORM_FUNDED',
+      JSON.stringify(prof5.json).slice(0, 260)
+    );
+    const badWallet = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: tenant5.cookie,
+      body: { merchantId: 'tenant-5', mallId: 'grand-mall', model: 'PLATFORM_FUNDED', payoutAsset: 'PI', payoutDestination: 'not-a-wallet' },
+    });
+    ok('a malformed Pi payout wallet is refused (422)', badWallet.status === 422 && badWallet.json?.code === 'INVALID_SETTLEMENT_PROFILE', `got ${badWallet.status}`);
+    const tenant6 = await signIn('tenant_six');
+    const usdtDest = 'T' + 'x'.repeat(33);
+    const prof6 = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: tenant6.cookie,
+      body: { merchantId: 'tenant-6', mallId: 'grand-mall', model: 'MERCHANT_FUNDED', reserveCover: true, payoutAsset: 'USDT', payoutNetwork: 'TRON', payoutDestination: usdtDest },
+    });
+    ok(
+      'a second tenant in the same mall independently chooses merchant-funded settlement',
+      prof6.status === 200 && prof6.json?.profile?.model === 'MERCHANT_FUNDED' && prof6.json?.profile?.hybridInstantPct === 0 && prof6.json?.profile?.reserveCover === true,
+      JSON.stringify(prof6.json).slice(0, 260)
+    );
+    const intruder = await signIn('mall_intruder');
+    const hijack = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: intruder.cookie,
+      body: { merchantId: 'tenant-6', mallId: 'grand-mall', model: 'MERCHANT_FUNDED', payoutAsset: 'USDT', payoutNetwork: 'TRON', payoutDestination: 'T' + 'z'.repeat(33) },
+    });
+    ok('a second account cannot hijack a claimed tenant profile (409)', hijack.status === 409 && hijack.json?.code === 'TENANT_CLAIMED', `got ${hijack.status}`);
+    const quoteUser = await signIn('settlement_quoter');
+    const quoteTenant = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: quoteUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1', merchantId: 'tenant-5', mallId: 'grand-mall' },
+    });
+    ok(
+      'quote previews the tenant payout switch (80% instant; discount fee splits reserve/platform)',
+      quoteTenant.status === 200 &&
+        quoteTenant.json?.merchantPayout?.instantUsd === '32' &&
+        quoteTenant.json?.merchantPayout?.holdbackUsd === '8' &&
+        quoteTenant.json?.merchantPayout?.fees?.merchantDiscountFeeUsd === '1' &&
+        quoteTenant.json?.merchantPayout?.fees?.reserveContributionUsd === '0.3' &&
+        quoteTenant.json?.merchantPayout?.fees?.platformNetUsd === '0.7' &&
+        quoteTenant.json?.merchantPayout?.payout?.destinationMasked?.includes('…'),
+      JSON.stringify(quoteTenant.json?.merchantPayout).slice(0, 300)
+    );
+    const facUser = await signIn('settlement_facility');
+    const quoteBefore = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: facUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1' },
+    });
+    const reserveBefore = quoteBefore.json?.origination?.reserveUsd || '0';
+    const creation = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: facUser.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1', merchantId: 'tenant-6', mallId: 'grand-mall' },
+    });
+    const storedInstruction = creation.json?.facility?.settlementInstruction || {};
+    const rebuilt = buildMerchantInstruction({
+      profile: prof6.json?.profile,
+      facilityId: creation.json?.facility?.id,
+      valueUsd: '40',
+      settledMerchantFundedUsd: '0',
+      issuedAt: storedInstruction.issuedAt,
+    });
+    ok(
+      'originating a merchant-funded facility freezes a digest-sealed instruction (destination masked to the buyer)',
+      creation.status === 201 &&
+        creation.json?.facility?.settlementModel === 'MERCHANT_FUNDED' &&
+        storedInstruction.digest === rebuilt.digest &&
+        verifySettlementInstruction(rebuilt) === true &&
+        storedInstruction.payoutDestination !== usdtDest &&
+        String(storedInstruction.payoutDestination || '').includes('…'),
+      JSON.stringify(storedInstruction).slice(0, 300)
+    );
+    const quoteAfter = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: facUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1' },
+    });
+    ok(
+      'the reserve-cover premium (50 bps) auto-credits the Volatility Reserve at origination',
+      quoteAfter.json?.origination?.reserveUsd === addUsd(reserveBefore, '0.2'),
+      `before=${reserveBefore} after=${quoteAfter.json?.origination?.reserveUsd}`
+    );
+    const rotateNoConfirm = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: tenant6.cookie,
+      body: { merchantId: 'tenant-6', mallId: 'grand-mall', model: 'MERCHANT_FUNDED', reserveCover: true, payoutAsset: 'USDT', payoutNetwork: 'TRON', payoutDestination: 'T' + 'y'.repeat(33) },
+    });
+    const rotateConfirm = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: tenant6.cookie,
+      body: { merchantId: 'tenant-6', mallId: 'grand-mall', model: 'MERCHANT_FUNDED', reserveCover: true, payoutAsset: 'USDT', payoutNetwork: 'TRON', payoutDestination: 'T' + 'y'.repeat(33), confirmWalletRotation: true },
+    });
+    const mineFacilities = await req('/api/finance/mine', { cookie: facUser.cookie });
+    const frozenAfterRotation = (mineFacilities.json?.facilities || []).find((f) => f.id === creation.json?.facility?.id);
+    ok(
+      'wallet rotation needs explicit confirmation, keeps the old destination on record, and never rewrites issued instructions',
+      rotateNoConfirm.status === 422 &&
+        rotateNoConfirm.json?.code === 'WALLET_ROTATION_CONFIRM_REQUIRED' &&
+        rotateConfirm.status === 200 &&
+        rotateConfirm.json?.profile?.previousPayoutDestination === usdtDest &&
+        frozenAfterRotation?.settlementInstruction?.digest === storedInstruction.digest &&
+        frozenAfterRotation?.settlementInstruction?.payoutDestination === storedInstruction.payoutDestination,
+      `noConfirm=${rotateNoConfirm.status} confirm=${rotateConfirm.status}`
+    );
+    const points = computeCgPoints([
+      { bnplValueUsd: '100', settlementModel: 'MERCHANT_FUNDED', merchantId: 'tenant-6', tranches: [{ status: 'paid' }, { status: 'paid' }, { status: 'pending' }, { status: 'pending' }] },
+      { bnplValueUsd: '200', settlementModel: 'PLATFORM_FUNDED', merchantId: 'tenant-5', tranches: [{ status: 'paid' }, { status: 'pending' }] },
+    ]);
+    ok(
+      'CG Points accrue only on settled value: 1x merchant-funded, 0.1x platform-funded',
+      points.points === '60' && points.settledMerchantFundedUsd === '50' && points.settledPlatformFundedUsd === '100',
+      JSON.stringify(points)
+    );
+    const mineProfile = await req('/api/partners/settlement-profile/mine', { cookie: tenant6.cookie });
+    ok(
+      'the tenant points endpoint answers from settled evidence (zero before any settled tranche)',
+      mineProfile.status === 200 && (mineProfile.json?.profiles || []).length === 1 && mineProfile.json?.points?.points === '0',
+      JSON.stringify(mineProfile.json?.points).slice(0, 200)
+    );
+    await req('/api/partners/widget/register', { method: 'POST', body: { name: 'Tenant Six Store', merchantId: 'tenant-6', url: 'https://tenant6.example.com' } });
+    const wall = await req('/api/partners/wall');
+    ok(
+      'the public wall badges a direct-financier tenant from its registered profile',
+      wall.status === 200 && (wall.json?.partners || []).some((w) => w.name === 'Tenant Six Store' && w.badge === 'Direct Financier' && w.fundingModel === 'MERCHANT_FUNDED'),
+      JSON.stringify((wall.json?.partners || []).find((w) => w.name === 'Tenant Six Store')).slice(0, 260)
+    );
+    const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
+    const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
+    ok(
+      'the branded roadmap page publishes the token/NFT plan with its gates (shield, max supply, Launchpad, Arabic)',
+      roadmapSource.includes('shield-fire.png') &&
+        roadmapSource.includes('100,000,000') &&
+        roadmapSource.includes('Pi Launchpad') &&
+        roadmapSource.includes('Q4 2027') &&
+        roadmapSource.includes('VERIFIED ≠ SAFE') &&
+        layoutSource.includes('/roadmap.html') &&
+        arSource.includes('خارطة الطريق'),
+      'see web/src/pages/RoadmapPage.tsx'
     );
   }
 

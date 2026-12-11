@@ -59,6 +59,26 @@ These are the honest remainders. None of them is hidden behind a green check.
    durable on a normal host, and explicitly memory-only (with a loud warning)
    only where neither a writable data dir nor `node:sqlite` exists.
 
+## BNPL settlement switch, points, token/NFT roadmap (2026-12)
+
+- **Dual-rail settlement switch is live**: every tenant (merchant)
+  inside a mall/app registers its own profile (platform-funded instant
+  80/20 hybrid by default, or merchant-funded tranches), frozen into
+  plans as a digest-sealed settlement instruction; non-Pi payout
+  preferences are off-platform instruction labels executed by the
+  merchant or a licensed partner — CoreGuard settles in Pi only.
+- **Contract**: `open_plan_funded` mirrors the switch on-chain
+  (11/11 tests, WASM 42,174 bytes); deployment still awaits Pi
+  core-team review — built and tested is not deployed.
+- **CG Points** are a live engagement ledger over settled tranche
+  value (1/$ merchant-funded, 0.1/$ platform-funded), designed to map
+  to the official Pi Launchpad engagement-score mechanism. Points are
+  not a token.
+- **Token/NFT**: roadmap only (`docs/TOKEN-ROADMAP-2027.md`, page at
+  `/roadmap.html`) — CG launch window targeted H2 2027 and Founder
+  Merchant NFT Q4 2027, both gated on Pi Launchpad mainnet approval
+  and listing requirements. No issuance, sale, or date promise exists.
+
 ## Claim boundaries
 
 - `VERIFIED != SAFE`, `PASS != SAFE`, `UNKNOWN != success`.
@@ -75,10 +95,10 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 620 end-to-end checks against a local sandbox server
+npm run verify              # 636 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
-npm run check:p5            # 94 checks
-npm run smoke               # 134 checks
+npm run check:p5            # 274 checks (12 pre-existing Arabic-coverage failures on main)
+npm run smoke               # 156 checks
 npm run verify:postgres     # 36 checks (needs pg + pglite)
 node scripts/verify-assurance-case.mjs case.json --key <base64 SPKI>
 node scripts/verify-proof.mjs proof.json --key <base64 SPKI>

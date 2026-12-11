@@ -247,3 +247,98 @@ fn batch_process_counts_outcomes_without_reverting() {
     assert_eq!(result.skipped, 0);
     assert_eq!(result.total, 3);
 }
+
+fn funded_setup() -> (Setup<'static>, Address) {
+    let s = setup();
+    let funder = Address::generate(&s.env);
+    let amount = 1_000_000 * STROOP;
+    s.token_admin.mint(&funder, &amount);
+    s.token.approve(&funder, &s.contract_addr, &amount, &6_000_000);
+    (s, funder)
+}
+
+#[test]
+fn funded_hybrid_pays_merchant_instantly_and_releases_holdback_per_tranche() {
+    let (s, funder) = funded_setup();
+    let plan_id = s.client.open_plan_funded(
+        &s.merchant,
+        &s.buyer,
+        &None,
+        &FundingTerms { funder: funder.clone(), instant_bps: 8_000 },
+        &TOTAL_VALUE_MICRO,
+        &TRANCHES,
+        &REF_PRICE_MICRO,
+        &BAND_BPS,
+        &PERIOD,
+        &GRACE,
+    );
+
+    // 80% of $1,000 at $1/Pi = 800 Pi to the merchant instantly; the first
+    // $250 tranche reimburses the funder instead of the merchant.
+    assert_eq!(s.token.balance(&s.merchant), 800 * STROOP);
+    assert_eq!(s.token.balance(&funder), (1_000_000 - 800 + 250) * STROOP);
+    let plan = s.client.get_plan(&plan_id);
+    assert_eq!(plan.funder, Some(funder.clone()));
+    assert_eq!(plan.instant_bps, 8_000);
+
+    let merchant_before = s.token.balance(&s.merchant);
+    let funder_before = s.token.balance(&funder);
+    advance_time(&s.env, PERIOD + 60);
+    let out = s.client.process_plan(&plan_id, &REF_PRICE_MICRO);
+    assert!(out.charged);
+    assert_eq!(out.pi_due, 250 * STROOP);
+    // 20% holdback of this tranche (50 Pi) released to the merchant now;
+    // the remaining 200 Pi reimburses the funder.
+    assert_eq!(s.token.balance(&s.merchant), merchant_before + 50 * STROOP);
+    assert_eq!(s.token.balance(&funder), funder_before + 200 * STROOP);
+}
+
+#[test]
+fn funded_full_instant_sends_crash_topup_to_funder_not_merchant() {
+    let (s, funder) = funded_setup();
+    let plan_id = s.client.open_plan_funded(
+        &s.merchant,
+        &s.buyer,
+        &None,
+        &FundingTerms { funder: funder.clone(), instant_bps: 10_000 },
+        &TOTAL_VALUE_MICRO,
+        &TRANCHES,
+        &REF_PRICE_MICRO,
+        &BAND_BPS,
+        &PERIOD,
+        &GRACE,
+    );
+    assert_eq!(s.token.balance(&s.merchant), 1_000 * STROOP);
+
+    let merchant_before = s.token.balance(&s.merchant);
+    let funder_before = s.token.balance(&funder);
+    advance_time(&s.env, PERIOD + 60);
+    let out = s.client.process_plan(&plan_id, &50_000);
+    assert!(out.charged);
+    // Buyer capped at the $0.80 floor; whole spot amount plus the reserve
+    // top-up reimburses the funder — the merchant is already made whole.
+    assert_eq!(out.pi_due, 3_125_000_000);
+    assert_eq!(s.token.balance(&s.merchant), merchant_before);
+    assert_eq!(
+        s.token.balance(&funder),
+        funder_before + out.pi_due + out.reserve_draw_pi
+    );
+}
+
+#[test]
+fn funded_rejects_zero_instant_bps() {
+    let (s, funder) = funded_setup();
+    let out = s.client.try_open_plan_funded(
+        &s.merchant,
+        &s.buyer,
+        &None,
+        &FundingTerms { funder: funder.clone(), instant_bps: 0 },
+        &TOTAL_VALUE_MICRO,
+        &TRANCHES,
+        &REF_PRICE_MICRO,
+        &BAND_BPS,
+        &PERIOD,
+        &GRACE,
+    );
+    assert!(matches!(out, Err(_) | Ok(Err(_))));
+}
