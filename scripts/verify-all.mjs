@@ -25,7 +25,7 @@ import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluate
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
 import { addUsd, evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
-import { getPiPriceUsd, parseGateTicker, parseMexcTicker, parseOkxTicker, resetPiPriceCache } from '../server/pi-price.mjs';
+import { DEFAULT_PRICE_SOURCES, getPiPriceUsd, parseGateTicker, parseKrakenTicker, parseMexcTicker, parseOkxTicker, resetPiPriceCache } from '../server/pi-price.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3813,7 +3813,7 @@ const main = async () => {
     );
   }
 
-  section('Widget auto-registration, live OKX price, partners wall');
+  section('Widget auto-registration, live reference price, partners wall');
   {
     const widgetLive = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
     ok(
@@ -3856,7 +3856,7 @@ const main = async () => {
     const priceHttp = await req('/api/bnpl/price');
     ok(
       'the live price endpoint answers honestly (fresh price or explicit unavailability)',
-      (priceHttp.status === 200 && /^[\d.]+$/.test(priceHttp.json?.priceUsd || '') && /^(OKX|MEDIAN)$/.test(String(priceHttp.json?.source || ''))) ||
+      (priceHttp.status === 200 && /^[\d.]+$/.test(priceHttp.json?.priceUsd || '') && /^(OKX|MEXC|GATE|KRAKEN|MEDIAN)$/.test(String(priceHttp.json?.source || ''))) ||
         (priceHttp.status === 502 && priceHttp.json?.code === 'PRICE_UNAVAILABLE'),
       `got ${priceHttp.status} ${JSON.stringify(priceHttp.json)}`
     );
@@ -3890,27 +3890,60 @@ const main = async () => {
 
   section('Multi-source median price and auto-funded reserve');
   {
+    ok(
+      'the Kraken PIUSD ticker parses its official shape (9dp padding truncated to micro precision)',
+      parseKrakenTicker({ error: [], result: { PIUSD: { a: ['0.051', '1', '1'], b: ['0.0505', '1', '1'], c: ['0.050600000', '1393.94000'] } } }) === '0.0506'
+    );
+    let krakenErrorRejected = false;
+    try {
+      parseKrakenTicker({ error: ['EQuery:Unknown asset pair'] });
+    } catch {
+      krakenErrorRejected = true;
+    }
+    ok('a Kraken error payload is hard-rejected, never a price', krakenErrorRejected);
+    ok(
+      'Kraken (official PI/USD) is wired as a default fourth price source',
+      DEFAULT_PRICE_SOURCES.some((s) => s.id === 'KRAKEN' && String(s.url).includes('api.kraken.com') && String(s.url).includes('pair=PIUSD'))
+    );
     resetPiPriceCache();
+    let krakenLast = '1.010000000';
     const fakeByUrl = async (url) => {
       const u = String(url);
+      if (u.includes('kraken')) return { ok: true, json: async () => ({ error: [], result: { PIUSD: { c: [krakenLast, '100'] } } }) };
       if (u.includes('mexc')) return { ok: true, json: async () => ({ symbol: 'PIUSDT', price: '1.02' }) };
       if (u.includes('gateio')) return { ok: true, json: async () => [{ currency_pair: 'PI_USDT', last: '2.00' }] };
       return { ok: true, json: async () => ({ code: '0', data: [{ instId: 'PI-USDT', last: '1.00' }] }) };
     };
-    const medianPrice = await getPiPriceUsd({
-      fetchImpl: fakeByUrl,
-      now: 5000000,
-      sources: [
-        { id: 'OKX', url: 'https://x/okx', parse: parseOkxTicker },
-        { id: 'MEXC', url: 'https://x/mexc', parse: parseMexcTicker },
-        { id: 'GATE', url: 'https://x/gateio', parse: parseGateTicker },
-      ],
-    });
+    const fourSources = [
+      { id: 'OKX', url: 'https://x/okx', parse: parseOkxTicker },
+      { id: 'MEXC', url: 'https://x/mexc', parse: parseMexcTicker },
+      { id: 'GATE', url: 'https://x/gateio', parse: parseGateTicker },
+      { id: 'KRAKEN', url: 'https://x/kraken', parse: parseKrakenTicker },
+    ];
+    const medianPrice = await getPiPriceUsd({ fetchImpl: fakeByUrl, now: 5000000, sources: fourSources });
     ok(
-      'the multi-source median rejects the outlier exchange',
-      medianPrice.priceUsd === '1.01' && medianPrice.source === 'MEDIAN' && JSON.stringify(medianPrice.sourcesUsed) === '["OKX","MEXC"]',
+      'the multi-source median rejects the outlier exchange and keeps Kraken in agreement',
+      medianPrice.priceUsd === '1.01' && medianPrice.source === 'MEDIAN' && JSON.stringify(medianPrice.sourcesUsed) === '["OKX","MEXC","KRAKEN"]',
       JSON.stringify(medianPrice)
     );
+    resetPiPriceCache();
+    krakenLast = '2.000000000';
+    const krakenOutlierPrice = await getPiPriceUsd({
+      fetchImpl: async (url) => {
+        const u = String(url);
+        if (u.includes('mexc')) return { ok: true, json: async () => ({ symbol: 'PIUSDT', price: '1.01' }) };
+        if (u.includes('gateio')) return { ok: true, json: async () => [{ currency_pair: 'PI_USDT', last: '0.99' }] };
+        return fakeByUrl(url);
+      },
+      now: 6000000,
+      sources: fourSources,
+    });
+    ok(
+      'a deviating Kraken print is rejected as an outlier, never moves the collar alone',
+      krakenOutlierPrice.priceUsd === '1' && krakenOutlierPrice.source === 'MEDIAN' && JSON.stringify(krakenOutlierPrice.sourcesUsed) === '["OKX","MEXC","GATE"]',
+      JSON.stringify(krakenOutlierPrice)
+    );
+    resetPiPriceCache();
     resetPiPriceCache();
     const reserveUser = await signIn('bnpl_reserve_user');
     const quoteBefore = await req('/api/bnpl/quote', {

@@ -714,7 +714,7 @@ export const OPENAPI_SPEC = {
     },
     '/api/bnpl/price': {
       get: {
-        summary: 'Live Pi reference price (OKX PI/USDT) with cache/stale honesty; 502 PRICE_UNAVAILABLE when no fresh or cached value exists',
+        summary: 'Live Pi reference price (median of OKX/MEXC/Gate PI/USDT + Kraken official PI/USD, sourcesUsed listed) with cache/stale honesty; 502 PRICE_UNAVAILABLE when no fresh or cached value exists',
         responses: { 200: json(free), 502: err('Price unavailable') },
       },
     },

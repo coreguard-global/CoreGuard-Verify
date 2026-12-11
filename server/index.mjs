@@ -2774,7 +2774,8 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
   });
 });
 
-// Live Pi reference price (OKX public ticker), public & CORS-readable so
+// Live Pi reference price (multi-source median: OKX/MEXC/Gate PI/USDT
+// + Kraken official PI/USD), public & CORS-readable so
 // embeddable widgets and partner apps can quote against the same number
 // the server uses. Fail-closed: 502 PRICE_UNAVAILABLE when no fresh or
 // cached value exists — never an invented price.
@@ -2783,7 +2784,7 @@ route('GET', '/api/bnpl/price', async (req, res) => {
   try {
     const live = await getPiPriceUsd();
     json(res, 200, {
-      pair: 'PI/USDT',
+      pair: 'PI/USD',
       priceUsd: live.priceUsd,
       source: live.source,
       fetchedAt: new Date(live.fetchedAt).toISOString(),
@@ -2883,8 +2884,8 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
   const body = ctx.body || {};
   try {
     // Reference-price authority: server env (trusted feed) wins; otherwise
-    // the live OKX price when the caller supplies none; a client-declared
-    // price is only a fallback for demos and is labelled as such.
+    // the live multi-source median when the caller supplies none; a
+    // client-declared price is only a fallback for demos and is labelled.
     let referencePriceUsd;
     let priceSource;
     let priceSourcesUsed = null;
@@ -2904,8 +2905,8 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             ? 'MULTI_SOURCE_STALE'
             : 'MULTI_SOURCE_LIVE'
           : live.stale
-            ? 'OKX_CACHE_STALE'
-            : 'OKX_LIVE';
+            ? `${live.source}_CACHE_STALE`
+            : `${live.source}_LIVE`;
       priceSourcesUsed = live.sourcesUsed || null;
       priceFetchedAt = new Date(live.fetchedAt).toISOString();
     }

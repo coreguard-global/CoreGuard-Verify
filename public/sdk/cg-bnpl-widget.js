@@ -221,7 +221,7 @@ export function mountBnpl(opts = {}) {
     return plan;
   };
   if (opts.referencePriceUsd != null && String(opts.referencePriceUsd).trim() !== '') return renderPlan();
-  // No caller-supplied price: fetch the server's live OKX reference price
+  // No caller-supplied price: fetch the server's live multi-source median reference price
   // (CORS-open by design) so the preview tracks the market.
   return fetch(endpoint + '/api/bnpl/price')
     .then((res) => {

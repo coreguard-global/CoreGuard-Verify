@@ -148,12 +148,15 @@ declared price is used and recorded verbatim in the issued plan.
 
 ## Live reference price + widget auto-registration
 
-The reference price can come from OKX's public PI/USDT ticker
-(`GET /api/bnpl/price`, 30s cache, stale-labelled fallback,
+The reference price comes from the multi-source median of public
+tickers (OKX/MEXC/Gate PI/USDT + Kraken's official PI/USD;
+`GET /api/bnpl/price`, 30s cache, stale-labelled fallback,
 `502 PRICE_UNAVAILABLE` fail-closed) when the caller supplies none;
 the deployment env still overrides everything. Quote responses label
-the source (`SERVER_ENV` / `OKX_LIVE` / `OKX_CACHE_STALE` /
-`CLIENT_DECLARED`) so nobody mistakes a declared price for a market one.
+the source (`SERVER_ENV` / `MULTI_SOURCE_LIVE` /
+`MULTI_SOURCE_STALE` / `<SOURCE>_LIVE` / `<SOURCE>_CACHE_STALE` /
+`CLIENT_DECLARED`, with `sourcesUsed`) so nobody mistakes a declared
+price for a market one.
 The widget fetches the same endpoint when no price is passed, and on
 failure renders an honest unavailable state instead of invented numbers.
 
@@ -202,7 +205,7 @@ rail safe to operate in the open.
 ## Live demo page
 
 `/bnpl.html` is the judges' surface: the actual embeddable widget
-mounted with the live OKX reference price (amount/tranche controls
+mounted with the live multi-source median reference price (amount/tranche controls
 recompute the preview instantly), the worked collar example in both
 languages, and the three-step flow (pick at checkout → confirm inside
 CoreGuard after official Pi sign-in → pay month by month, grouped in
@@ -212,17 +215,26 @@ one schedule). The header's Buy Now, Pay Later tab opens it.
 
 A single feed is a single point of manipulation and failure, so the
 default resolution is a **median of independent public tickers** —
-OKX, MEXC and Gate.io PI/USDT spot — fetched in parallel, strictly
-validated, with sources deviating more than 5% from the median
-discarded and the median recomputed over survivors (30-second cache;
-a warm cache is served labelled stale on upstream failure; a cold
-failure is an explicit `502 PRICE_UNAVAILABLE`, never an invented
-number). Availability of any two venues still yields a price; price
-manipulation on any one venue is rejected by construction. The
-deployment env (`PI_BNPL_REFERENCE_PRICE_USD`) still overrides
-everything when configured, and every quote labels its source
-(`SERVER_ENV` / `MULTI_SOURCE_LIVE` / `MULTI_SOURCE_STALE` /
-`OKX_LIVE` / `CLIENT_DECLARED`) with `sourcesUsed` where applicable.
+OKX, MEXC and Gate.io PI/USDT spot, plus **Kraken's official PI/USD
+pair** (`api.kraken.com/0/public/Ticker?pair=PIUSD`, last-trade `c[0]`;
+Kraken pads prices to 9 decimals, truncated to micro precision, and
+any non-empty Kraken `error` array is a hard rejection) — fetched in
+parallel, strictly validated, with sources deviating more than 5%
+from the median discarded and the median recomputed over survivors
+(30-second cache; a warm cache is served labelled stale on upstream
+failure; a cold failure is an explicit `502 PRICE_UNAVAILABLE`, never
+an invented number). Kraken quotes USD directly while the other three
+venues quote USDT; both are treated as the USD reference and the 5%
+outlier band absorbs any USDT/USD peg difference. Availability of any
+two venues still yields a price; price manipulation on any one venue
+— Kraken included — is rejected by construction (verified in tests:
+a deviating Kraken print at 2× the pack is excluded from
+`sourcesUsed` and cannot move the median alone). The deployment env
+(`PI_BNPL_REFERENCE_PRICE_USD`) still overrides everything when
+configured, and every quote labels its source (`SERVER_ENV` /
+`MULTI_SOURCE_LIVE` / `MULTI_SOURCE_STALE` / `<SOURCE>_LIVE` /
+`<SOURCE>_CACHE_STALE` / `CLIENT_DECLARED`) with `sourcesUsed` where
+applicable.
 
 ## Reserve funding lifecycle (automatic)
 
