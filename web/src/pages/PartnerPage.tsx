@@ -124,7 +124,8 @@ export default function PartnerPage() {
           <div className="page-hd" style={{ textAlign: 'center' }}>
             <span className="eyebrow" style={{ justifyContent: 'center' }}>
               <span className="dot" />
-              For merchants, malls, apps &amp; companies · BNPL gateway · <ModeChip prefix />
+              <span>For merchants, malls, apps &amp; companies · BNPL gateway · </span>
+              <ModeChip prefix />
             </span>
             <h1 style={{ fontSize: 'clamp(28px,4.5vw,44px)', marginTop: 16 }}>
               Add installments. Keep your currency.
