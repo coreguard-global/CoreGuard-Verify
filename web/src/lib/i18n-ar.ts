@@ -991,6 +991,20 @@ export const AR_HTML: Record<string, string> = {
     '<strong>لماذا الرفض بدل الاسترداد؟</strong> المحاولة المرفوضة تكلّف تذكرة دعم. الاسترداد يكلّف ثقة وسيولة ووقتًا. الرفض يحدث قبل فتح المحفظة، فلا تتحرك أموال أبدًا.',
   'privacy.weStore':
     'معرّف Pi المحدود بالتطبيق <code class="mono">uid</code> واسم المستخدم، كما تعيدهما واجهة منصة Pi.',
+  'Two models, never mixed: partner-funded plans (designed to pay you at origination when a licensed partner is live; CoreGuard schedules and enforces) and merchant-funded pilots (you carry the credit risk; CoreGuard documents and records, with a 15% holdback released when the plan completes). Short windows carry 0% inside the window; longer terms carry more security, not hidden charges. No default is ever promised to be zero.':
+    'نموذجان لا يختلطان: خطط يموّلها شريك (مصمّمة لدفعك عند الإنشاء عند وجود شريك مرخّص؛ وCoreGuard تجدول وتنفّذ) وPilots يموّلها التاجر (أنت تحمل مخاطر الائتمان؛ وCoreGuard توثّق وتسجل، مع احتجاز 15% يُفرج عنه عند إكمال الخطة). النوافذ القصيرة 0% داخل النافذة؛ المدد الأطول تجلب أمانًا أكثر، لا رسومًا خفية. لا نَعِد أبدًا بانعدام التعثر.',
+  'pilot': 'تجربة',
+  '…and': '…و',
+  'more installments': 'أقساط إضافية',
+  'Total stays': 'الإجمالي يبقى',
+  'inside the window. Any service or late fee is shown in full before signing — never added silently.': 'داخل النافذة. أي رسم خدمة أو تأخير يُعرض كاملاً قبل التوقيع — لا يُضاف أبدًا بخفاء.',
+  'Level': 'المستوى',
+  '· indicative limit': '· حد إرشادي',
+  '· collateral': '· ضمان',
+  'owner view · pilot': 'عرض المالك · تجربة',
+  '· complete': '· مكتمل',
+  '· Facilities active': '· منشآت نشطة',
+  '(informational; real reserves are partner-held).': '(معلوماتي؛ الاحتياطيات الحقيقية يحتفظ بها الشريك).',
 };
 
 const STORAGE_KEY = 'cg_lang';
