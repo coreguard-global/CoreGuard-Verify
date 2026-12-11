@@ -241,11 +241,11 @@ function detect(): Lang {
  */
 export async function initI18n(): Promise<Lang> {
   lang = detect();
+  if (lang !== 'en') await loadDict(lang);
   notifyLang();
   document.documentElement.lang = lang;
   document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';
   if (lang !== 'en' && document.body) {
-    await loadDict(lang);
     translateTree(document.body);
     observe();
   }
