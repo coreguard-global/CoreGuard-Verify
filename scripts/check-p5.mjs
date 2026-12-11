@@ -20,7 +20,7 @@ import ts from 'typescript';
 import { AR, AR_HTML } from '../web/src/lib/i18n-ar.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner'];
+const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner', 'admin', 'bnpl', 'brand', 'charity', 'circle', 'demo', 'docs', 'how-it-works', 'integrate', 'profile', 'sanad', 'store', 'terms'];
 const PAGE_SOURCE = {
   index: 'web/src/pages/HomePage.tsx',
   app: 'web/src/pages/PayPage.tsx',
@@ -30,6 +30,19 @@ const PAGE_SOURCE = {
   developers: 'web/src/pages/DevelopersPage.tsx',
   privacy: 'web/src/pages/PrivacyPage.tsx',
   partner: 'web/src/pages/PartnerPage.tsx',
+  admin: 'web/src/pages/AdminPage.tsx',
+  bnpl: 'web/src/pages/BnplPage.tsx',
+  brand: 'web/src/pages/BrandPage.tsx',
+  charity: 'web/src/pages/CharityPage.tsx',
+  circle: 'web/src/pages/CirclePage.tsx',
+  demo: 'web/src/pages/DemoPage.tsx',
+  docs: 'web/src/pages/DocsPage.tsx',
+  'how-it-works': 'web/src/pages/HowItWorksPage.tsx',
+  integrate: 'web/src/pages/IntegratePage.tsx',
+  profile: 'web/src/pages/ProfilePage.tsx',
+  sanad: 'web/src/pages/SanadPage.tsx',
+  store: 'web/src/pages/StorePage.tsx',
+  terms: 'web/src/pages/TermsPage.tsx',
 };
 
 // Budgets are for the first transfer of one page, uncompressed, from this repo
@@ -120,8 +133,8 @@ function jsxTexts(source, fileName) {
 
 const decodeEntities = (s) =>
   s
-    .replace(/&rsquo;/g, "’")
-    .replace(/&lsquo;/g, "‘")
+    .replace(/&rsquo;/g, "'")
+    .replace(/&lsquo;/g, "'")
     .replace(/&ldquo;/g, '"')
     .replace(/&rdquo;/g, '"')
     .replace(/&hellip;/g, '…')
