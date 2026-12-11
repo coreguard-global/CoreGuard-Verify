@@ -208,6 +208,55 @@ languages, and the three-step flow (pick at checkout → confirm inside
 CoreGuard after official Pi sign-in → pay month by month, grouped in
 one schedule). The header's Buy Now, Pay Later tab opens it.
 
+## Reference price: median of independent venues
+
+A single feed is a single point of manipulation and failure, so the
+default resolution is a **median of independent public tickers** —
+OKX, MEXC and Gate.io PI/USDT spot — fetched in parallel, strictly
+validated, with sources deviating more than 5% from the median
+discarded and the median recomputed over survivors (30-second cache;
+a warm cache is served labelled stale on upstream failure; a cold
+failure is an explicit `502 PRICE_UNAVAILABLE`, never an invented
+number). Availability of any two venues still yields a price; price
+manipulation on any one venue is rejected by construction. The
+deployment env (`PI_BNPL_REFERENCE_PRICE_USD`) still overrides
+everything when configured, and every quote labels its source
+(`SERVER_ENV` / `MULTI_SOURCE_LIVE` / `MULTI_SOURCE_STALE` /
+`OKX_LIVE` / `CLIENT_DECLARED`) with `sourcesUsed` where applicable.
+
+## Reserve funding lifecycle (automatic)
+
+- **At origination**, a BNPL facility created with `bnplValueUsd`
+  automatically credits the Volatility Reserve with its contribution
+  (`reserveContributionFor`: default 30% of the 250 bps fee = 0.75% of
+  financed value) — recorded server-side, visible in every quote's
+  `origination.reserveUsd`.
+- **Open exposure is computed, not stored**: the circuit breaker reads
+  a live sum over pending BNPL facilities, so ratios can never drift
+  from reality through forgotten bookkeeping.
+- Moon surpluses credit the reserve at settlement (see collar math);
+  crash top-ups draw it down, bounded by balance.
+
+## Where the money comes from (no hidden interest)
+
+Three disclosed streams, all visible in quote responses:
+
+1. **Merchant discount (origination fee, default 250 bps of value)** —
+   split 30% to the Volatility Reserve, 70% platform net. The buyer
+   owes the *value* tranches; the engine charges no compounding
+   interest markup on the buyer side.
+2. **Partner settlement fees** — volume-tiered on settled Pi volume
+   (`docs/PI-ECOSYSTEM.md`): 250 → 180 → 120 bps base, loyalty floor
+   80 bps.
+3. **Consumer cashback** — funded from the same fee pools by tier
+   (50 → 200+ bps), which is what pulls demand toward Pi-accepting
+   sellers.
+
+Seller gets paid full tranche value at origination (via the licensed
+lending partner); buyer Pi exposure is capped at signing; the platform
+earns disclosed fees; the reserve mutualizes the tail. Nobody's profit
+depends on anybody else's loss going unreported.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

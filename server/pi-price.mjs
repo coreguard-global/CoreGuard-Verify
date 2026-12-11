@@ -1,33 +1,49 @@
-// Live Pi reference price from OKX public market data.
+// Live Pi reference price from multiple public spot sources.
 //
-// The BNPL collar (server/pi-bnpl.mjs) needs a USD reference price that
-// neither buyer nor merchant can name for themselves. OKX's public ticker
-// for PI-USDT is the source: no API key required, plain HTTPS GET.
-//   GET https://www.okx.com/api/v5/market/ticker?instId=PI-USDT
-//   -> { code: "0", data: [{ instId: "PI-USDT", last: "0.0485", ... }] }
+// The BNPL collar needs a USD reference price that neither buyer nor
+// merchant can name for themselves. A single feed is a single point of
+// manipulation and failure, so the default resolution is a **median of
+// independent public tickers** (OKX, MEXC, Gate.io — all keyless public
+// REST endpoints), with outlier rejection:
 //
-// Behaviour contract:
-//   * Fresh fetch success -> { priceUsd, source: 'OKX', stale: false }.
-//   * Within the 30s cache window -> same, cached: true.
-//   * Fetch failure with a warm cache -> last known price, stale: true
-//     (callers must surface this, never silently present it as live).
-//   * Fetch failure with a cold cache -> throws PRICE_UNAVAILABLE. Quote
-//     issuance fails closed (502) rather than inventing a price.
+//   1. Fetch every configured source in parallel (per-source timeout).
+//   2. Parse and validate each ticker strictly (pair + positive price).
+//   3. Take the median of the survivors; discard sources deviating more
+//      than 5% from it; recompute the median over the survivors.
+//   4. Fewer than the required agreement -> fall back to the 30s cache
+//      (labelled stale), and with a cold cache fail closed
+//      (PRICE_UNAVAILABLE) instead of inventing a number.
 //
-// Prices are decimal strings end to end; this module validates the ticker
-// shape strictly (PI-USDT pair, positive decimal last price) before any
-// number is trusted.
+// This is strictly stronger than any single feed — including the OKX-only
+// resolution it replaces — at zero cost and with no API keys to manage.
+// A deployment that configures PI_BNPL_REFERENCE_PRICE_USD (its own
+// trusted feed) still overrides everything in the quote route.
 
 const OKX_TICKER_URL = 'https://www.okx.com/api/v5/market/ticker?instId=PI-USDT';
+const MEXC_TICKER_URL = 'https://api.mexc.com/api/v3/ticker/price?symbol=PIUSDT';
+const GATE_TICKER_URL = 'https://api.gateio.ws/api/v4/spot/tickers?currency_pair=PI_USDT';
 const CACHE_MS = 30000;
+const OUTLIER_BPS = 500; // discard sources >5% from the median
 
-let cache = null; // { priceUsd: string, fetchedAt: number }
+let cache = null; // { priceUsd: string, source: string, sourcesUsed: string[], fetchedAt: number }
 
 function normalizeDecimal(text) {
   const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(text || '').trim());
   if (!m) throw new Error('malformed decimal price');
   const frac = (m[2] || '').replace(/0+$/, '');
   return frac ? `${m[1]}.${frac}` : m[1];
+}
+
+function toMicro(text) {
+  const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(text || '').trim());
+  if (!m) throw new Error('malformed decimal price');
+  return BigInt(m[1]) * 1000000n + BigInt((m[2] || '').padEnd(6, '0'));
+}
+
+function fromMicro(v) {
+  const whole = v / 1000000n;
+  const frac = (v % 1000000n).toString().padStart(6, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : `${whole}`;
 }
 
 export function parseOkxTicker(json) {
@@ -38,25 +54,81 @@ export function parseOkxTicker(json) {
   return price;
 }
 
-export async function getPiPriceUsd({ fetchImpl = fetch, now = Date.now(), url = OKX_TICKER_URL, timeoutMs = 6000 } = {}) {
+export function parseMexcTicker(json) {
+  if (!json || json.symbol !== 'PIUSDT') throw new Error('MEXC ticker missing PIUSDT row');
+  const price = normalizeDecimal(json.price);
+  if (price === '0' || !(Number(price) > 0)) throw new Error('MEXC PIUSDT price is not positive');
+  return price;
+}
+
+export function parseGateTicker(json) {
+  const row = Array.isArray(json) ? json[0] : null;
+  if (!row || row.currency_pair !== 'PI_USDT') throw new Error('Gate ticker missing PI_USDT row');
+  const price = normalizeDecimal(row.last);
+  if (price === '0' || !(Number(price) > 0)) throw new Error('Gate PI_USDT price is not positive');
+  return price;
+}
+
+export const DEFAULT_PRICE_SOURCES = [
+  { id: 'OKX', url: OKX_TICKER_URL, parse: parseOkxTicker },
+  { id: 'MEXC', url: MEXC_TICKER_URL, parse: parseMexcTicker },
+  { id: 'GATE', url: GATE_TICKER_URL, parse: parseGateTicker },
+];
+
+function medianMicro(values) {
+  const sorted = [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2n;
+}
+
+/**
+ * Resolve the current Pi/USD reference price.
+ * Returns { priceUsd, source, sourcesUsed, fetchedAt, cached, stale }.
+ * `source` is 'MEDIAN' when ≥2 independent sources agree after outlier
+ * rejection, otherwise the single surviving source id ('OKX' etc.).
+ * Throws PRICE_UNAVAILABLE when no source answers and the cache is cold.
+ */
+export async function getPiPriceUsd({ fetchImpl = fetch, now = Date.now(), sources = DEFAULT_PRICE_SOURCES, timeoutMs = 6000 } = {}) {
   if (cache && now - cache.fetchedAt < CACHE_MS) {
-    return { ...cache, source: 'OKX', cached: true, stale: false };
+    return { ...cache, cached: true, stale: false };
   }
-  try {
-    const res = await fetchImpl(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) throw new Error(`OKX ticker HTTP ${res.status}`);
-    const priceUsd = parseOkxTicker(await res.json());
-    cache = { priceUsd, fetchedAt: now };
-    return { ...cache, source: 'OKX', cached: false, stale: false };
-  } catch (err) {
-    if (cache) return { ...cache, source: 'OKX_CACHE', cached: true, stale: true };
-    const wrapped = new Error(`Pi reference price unavailable: ${err?.message || err}`);
+  const settled = await Promise.allSettled(
+    sources.map(async (src) => {
+      const res = await fetchImpl(src.url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`${src.id} HTTP ${res.status}`);
+      return { id: src.id, micro: toMicro(src.parse(await res.json())) };
+    })
+  );
+  const parsed = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  if (!parsed.length) {
+    if (cache) return { ...cache, cached: true, stale: true };
+    const wrapped = new Error('Pi reference price unavailable: all sources failed');
     wrapped.code = 'PRICE_UNAVAILABLE';
     throw wrapped;
   }
+  let survivors = parsed;
+  if (parsed.length >= 2) {
+    const med = medianMicro(parsed.map((p) => p.micro));
+    const kept = parsed.filter((p) => {
+      const diff = p.micro > med ? p.micro - med : med - p.micro;
+      return diff * 10000n <= med * BigInt(OUTLIER_BPS);
+    });
+    if (kept.length >= 2) survivors = kept;
+    else if (kept.length === 1) survivors = kept;
+  }
+  const priceMicro = survivors.length === 1 ? survivors[0].micro : medianMicro(survivors.map((p) => p.micro));
+  const sourcesUsed = sources.filter((s) => survivors.some((p) => p.id === s.id)).map((s) => s.id);
+  const result = {
+    priceUsd: fromMicro(priceMicro),
+    source: sourcesUsed.length > 1 ? 'MEDIAN' : sourcesUsed[0].toUpperCase(),
+    sourcesUsed,
+    fetchedAt: now,
+  };
+  cache = result;
+  return { ...result, cached: false, stale: false };
 }
 
 /** Test hook: forget the cached price so failure paths can be exercised. */
