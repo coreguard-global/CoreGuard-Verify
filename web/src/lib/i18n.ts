@@ -9,14 +9,6 @@
  * MutationObserver. Missing keys degrade to English — never to blank.
  */
 
-import { AR, AR_HTML } from './i18n-ar.ts';
-import { FR, FR_HTML } from './i18n-fr.ts';
-import { ES, ES_HTML } from './i18n-es.ts';
-import { PT, PT_HTML } from './i18n-pt.ts';
-import { ID, ID_HTML } from './i18n-id.ts';
-import { HI, HI_HTML } from './i18n-hi.ts';
-
-export { AR, AR_HTML, FR, FR_HTML, ES, ES_HTML, PT, PT_HTML, ID, ID_HTML, HI, HI_HTML };
 
 const STORAGE_KEY = 'cg_lang';
 export const SUPPORTED = ['en', 'ar', 'fr', 'es', 'pt', 'id', 'hi'] as const;
@@ -27,14 +19,48 @@ interface LocaleDict {
   plain: Record<string, string>;
   rich: Record<string, string>;
 }
-const DICTS: Partial<Record<Lang, LocaleDict>> = {
-  ar: { plain: AR, rich: AR_HTML },
-  fr: { plain: FR, rich: FR_HTML },
-  es: { plain: ES, rich: ES_HTML },
-  pt: { plain: PT, rich: PT_HTML },
-  id: { plain: ID, rich: ID_HTML },
-  hi: { plain: HI, rich: HI_HTML },
+const DICTS: Partial<Record<Lang, LocaleDict>> = {};
+
+const LOADER: Partial<Record<Lang, () => Promise<LocaleDict>>> = {
+  ar: async () => {
+    const m = await import('./i18n-ar.ts');
+    return { plain: m.AR, rich: m.AR_HTML };
+  },
+  fr: async () => {
+    const m = await import('./i18n-fr.ts');
+    return { plain: m.FR, rich: m.FR_HTML };
+  },
+  es: async () => {
+    const m = await import('./i18n-es.ts');
+    return { plain: m.ES, rich: m.ES_HTML };
+  },
+  pt: async () => {
+    const m = await import('./i18n-pt.ts');
+    return { plain: m.PT, rich: m.PT_HTML };
+  },
+  id: async () => {
+    const m = await import('./i18n-id.ts');
+    return { plain: m.ID, rich: m.ID_HTML };
+  },
+  hi: async () => {
+    const m = await import('./i18n-hi.ts');
+    return { plain: m.HI, rich: m.HI_HTML };
+  },
 };
+
+async function loadDict(lang: Lang): Promise<LocaleDict | null> {
+  if (lang === 'en') return null;
+  if (DICTS[lang]) return DICTS[lang]!;
+  const loader = LOADER[lang];
+  if (!loader) return null;
+  try {
+    const dict = await loader();
+    DICTS[lang] = dict;
+    return dict;
+  } catch {
+    return null;
+  }
+}
 
 const norm = (text: unknown): string => String(text ?? '').replace(/\s+/g, ' ').trim();
 // `.receipt` is a monospace artifact; translating it produces a bidi jumble,
@@ -213,12 +239,13 @@ function detect(): Lang {
  * rendered DOM; React re-renders write fresh English text nodes, which the
  * observer re-translates. English needs no overlay at all.
  */
-export function initI18n(): Lang {
+export async function initI18n(): Promise<Lang> {
   lang = detect();
   notifyLang();
   document.documentElement.lang = lang;
   document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';
   if (lang !== 'en' && document.body) {
+    await loadDict(lang);
     translateTree(document.body);
     observe();
   }
