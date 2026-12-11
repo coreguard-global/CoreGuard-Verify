@@ -741,7 +741,7 @@ export const AR: Record<string, string> = {
   'Sign in with Pi to confirm your installment plan.': 'سجّل الدخول بـPi لتأكيد خطة أقساطك.',
   'Buy Now, Pay Later': 'اشترِ الآن وادفع لاحقًا',
   'Buy Now, Pay Later — in Pi only': 'اشترِ الآن وادفع لاحقًا — بالـPi فقط',
-  'Any mall, merchant, app, company or factory — on Pi or beyond it — can offer CoreGuard installments: the customer pays in Pi tranches, the seller is paid at origination by our licensed lending partner, and volatility is shared by the collar reserve, never dumped on one party.':
+  'Any mall, merchant, app, company or factory — on Pi or beyond it — can offer CoreGuard installments: the customer pays in Pi tranches, the seller is designed to be paid at origination when a licensed partner is live, and volatility is shared by the collar reserve, never dumped on one party.':
     'أي مول أو تاجر أو تطبيق أو شركة أو مصنع — على Pi أو خارجها — يقدر يعرض أقساط CoreGuard: العميل يدفع أقساطًا بالـPi، والبائع يتقاضى قيمته عند المنشأ عبر شريكنا المُقرِض المرخّص، والتقلّب موزّع عبر احتياطي الطوق بدل ما يقع على طرف واحد.',
   'Add CoreGuard to your checkout': 'أضف CoreGuard لصفحة الدفع عندك',
   'Founding partners wall': 'حائط الشركاء المؤسسين',

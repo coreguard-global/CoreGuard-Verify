@@ -94,7 +94,7 @@ const EN: Copy = {
       },
       {
         t: 'Pick the item and the plan',
-        s: 'At any partner checkout with the widget, choose 2–12 payments. The card shows the total, the service fee and the most Pi each tranche can ever cost.',
+        s: 'At any partner checkout with the widget, choose 2, 4, 6 or 12 payments. The card shows the total, the service fee and the most Pi each tranche can ever cost.',
       },
       {
         t: 'Confirm one binding plan',
@@ -132,7 +132,7 @@ const EN: Copy = {
   partners: {
     title: 'For partners: add installments, keep your currency',
     intro:
-      'You bring the product or service. We bring Pi buyers, the plan engine, the repayment controls and the receipts. A licensed partner brings the capital.',
+      'You bring the product or service. We bring Pi buyers, the plan engine, the repayment controls and the receipts. When a licensed partner is live, it brings the capital.',
     settlement: [
       {
         t: 'The buyer pays Pi only',
@@ -167,7 +167,7 @@ const EN: Copy = {
       },
       {
         t: 'Go live with the checklist',
-        s: 'Publish the disclosures, support route, refund policy and the licensed partner for your country. Then enable the checkout.',
+        s: 'Publish the disclosures, support route, refund policy and, when a licensed partner is live, the licensed partner for your country. Then enable the checkout.',
       },
     ],
     why: 'Why a partner adds the gateway',
@@ -277,7 +277,7 @@ const AR: Copy = {
       },
       {
         t: 'اختر المنتج والخطة',
-        s: 'عند أي شريك فيه الودجت، اختر من 2 إلى 12 دفعة. تعرض البطاقة الإجمالي ورسوم الخدمة وأقصى Pi لكل قسط.',
+        s: 'عند أي شريك فيه الودجت، اختر 2 أو 4 أو 6 أو 12 دفعة. تعرض البطاقة الإجمالي ورسوم الخدمة وأقصى Pi لكل قسط.',
       },
       {
         t: 'أكّد خطة واحدة ملزمة',
@@ -315,7 +315,7 @@ const AR: Copy = {
   partners: {
     title: 'للشركاء: أضف التقسيط واحتفظ بعملتك',
     intro:
-      'أنت تجلب المنتج أو الخدمة. نحن نجلب مشتري Pi ومحرك الخطة وضوابط السداد والإيصالات. والشريك المرخّص يجلب رأس المال.',
+      'أنت تجلب المنتج أو الخدمة. نحن نجلب مشتري Pi ومحرك الخطة وضوابط السداد والإيصالات. وعند وجود شريك مرخّص، يجلب رأس المال.',
     settlement: [
       {
         t: 'المشتري يدفع Pi فقط',
@@ -350,7 +350,7 @@ const AR: Copy = {
       },
       {
         t: 'انطلق بقائمة التحقق',
-        s: 'انشر الإفصاحات ومسار الدعم وسياسة الاسترداد والشريك المرخّص لبلدك. ثم فعّل الدفع.',
+        s: 'انشر الإفصاحات ومسار الدعم وسياسة الاسترداد، وعند وجود شريك مرخّص، الشريك المرخّص لبلدك. ثم فعّل الدفع.',
       },
     ],
     why: 'لماذا يضيف الشريك البوابة',
