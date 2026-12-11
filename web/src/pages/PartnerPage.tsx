@@ -222,7 +222,7 @@ export default function PartnerPage() {
               <section className="card">
                 <div className="card-hd">
                   <h3>Plans your customers can actually finish</h3>
-                  <span className="tiny dim mono">fixed service fee · total cost before signing</span>
+                  <span className="tiny dim">fixed service fee · total cost before signing</span>
                 </div>
                 <div className="table-wrap">
                   <table className="matrix table-api">
@@ -332,7 +332,7 @@ export default function PartnerPage() {
               <div className="card">
                 <div className="card-hd">
                   <h3>Installment calculator</h3>
-                  <span className="tiny dim mono">preview · server confirms</span>
+                  <span className="tiny dim">preview · server confirms</span>
                 </div>
                 <div className="field">
                   <label htmlFor="calc-amount">Purchase amount (Pi)</label>
@@ -358,10 +358,15 @@ export default function PartnerPage() {
                         <span className="mono">{fmtPi(i.amountPi)}</span>
                       </div>
                     ))}
-                    {schedule.length > 8 && <p className="dim">…and {schedule.length - 8} more installments</p>}
+                    {schedule.length > 8 && (
+                      <p className="dim">
+                        <span>…and</span> <span className="mono">{schedule.length - 8}</span> <span>more installments</span>
+                      </p>
+                    )}
                     <p className="dim mt-8">
-                      Total stays {fmtPi(Number(calcAmount) || 0)} inside the window. Any service or late fee is
-                      shown in full before signing — never added silently.
+                      <span>Total stays</span>{' '}
+                      <span className="mono">{fmtPi(Number(calcAmount) || 0)}</span>{' '}
+                      <span>inside the window. Any service or late fee is shown in full before signing — never added silently.</span>
                     </p>
                   </div>
                 )}
@@ -369,7 +374,7 @@ export default function PartnerPage() {
               <div className="card">
                 <div className="card-hd">
                   <h3>Eligibility preview</h3>
-                  <span className="tiny dim mono">indicative · not an approval</span>
+                  <span className="tiny dim">indicative · not an approval</span>
                 </div>
                 <p className="small muted">
                   Computed from your settled-receipt history alone. No funds are disbursed by CoreGuard — real
@@ -399,9 +404,10 @@ export default function PartnerPage() {
                       {eligibility.eligible ? 'Within indicative limit' : 'Not eligible yet'}
                     </span>
                     <p className="small muted mt-8">
-                      Level {eligibility.level} · indicative limit {fmtPi(eligibility.indicativeLimitPi)} · collateral{' '}
-                      {fmtPi(eligibility.collateralPi)}
-                      {eligibility.guarantorRequired ? ' · guarantor required' : ''}
+                      <span>Level</span> <span className="mono">{eligibility.level}</span>{' '}
+                      <span>· indicative limit</span> <span className="mono">{fmtPi(eligibility.indicativeLimitPi)}</span>{' '}
+                      <span>· collateral</span> <span className="mono">{fmtPi(eligibility.collateralPi)}</span>
+                      {eligibility.guarantorRequired ? <span> · guarantor required</span> : null}
                     </p>
                     {eligibility.reasons.map((r) => (
                       <p className="tiny mt-8" key={r} style={{ color: 'var(--block)' }}>
@@ -442,7 +448,7 @@ export default function PartnerPage() {
                   Limits, tranches, holdbacks and collateral are all derived from one unforgeable source: settled
                   receipts. That is the mechanism partners underwrite against — not promises, not screenshots.
                 </p>
-                <p className="tiny dim mt-14">
+                <p className="tiny dim mt-14" data-i18n-html="partner.riskChecklist">
                   Read the full risk checklist in <code>docs/FINANCING-RISK.md</code> in the repository before
                   piloting financed sales.
                 </p>

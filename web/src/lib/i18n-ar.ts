@@ -889,7 +889,7 @@ export const AR: Record<string, string> = {
   'NO FREE EXIT': 'لا خروج مجاني',
   'What we do not claim.': 'ما لا ندّعيه.',
   /* partner page */
-  'For merchants, malls, apps & companies · BNPL gateway · ': 'للتجار والمولات والتطبيقات والشركات · بوابة تقسيط · ',
+  'For merchants, malls, apps & companies · BNPL gateway ·': 'للتجار والمولات والتطبيقات والشركات · بوابة تقسيط · ',
   'Add installments. Keep your currency.': 'أضف التقسيط. احتفظ بعملتك.',
   'Sell to Pi buyers without carrying Pi price risk.': 'بِع لمشتري Pi دون حمل مخاطر سعر Pi.',
   'Your customers pay in Pi over time. The partner is designed to be paid at origination when a licensed partner is live. Settle in Pi, cash or your local currency. Every plan is sealed in a receipt anyone can verify.': 'عملاؤك يدفعون بالـPi على أقساط. الشريك مصمم ليُدفع عند الإنشاء عندما يكون شريك مرخّص متاحًا. تسوّى بالـPi أو نقدًا أو بعملتك المحلية. كل خطة مختومة بإيصال يستطيع أي أحد التحقق منه.',
@@ -925,7 +925,7 @@ export const AR: Record<string, string> = {
   'Graduated limits from settled receipts only — history raises the ceiling, lateness freezes it.': 'حدود متدرجة من الإيصالات المسددة فقط — السجل يرفع السقف، والتأخر يجمّده.',
   'Collateral deposits in Pi above set thresholds; study and vehicle plans always secured.': 'ودائع ضمان بالـPi فوق عتبات محددة؛ خطط الدراسة والمركبات مضمونة دائمًا.',
   'A named guarantor with a verified Pi identity above higher-risk thresholds.': 'ضامن مسمّى بهوية Pi موثّقة فوق عتبات الخطر الأعلى.',
-  'Merchant holdback (15%) on merchant-funded pilots, released on plan completion.': 'احتجاز تاجر (15%) على Pilots الممولة من التاجر، يُفرج عنه عند إكمال الخطة.',
+  'Merchant holdback (15%) on merchant-funded pilots, released on plan completion.': 'احتجاز تاجر (15%) على الخطط التجريبية الممولة من التاجر، يُفرج عنه عند إكمال الخطة.',
   'Recorded reminders, then the acknowledgment’s arbitration clause. Evidence first, escalation always lawful.': 'تذكيرات مسجلة، ثم شرط التحكيم في الإقرار. الدليل أولًا، والتصعيد قانوني دائمًا.',
   'Inside the Pi ecosystem or beyond it — if your customers pay in Pi, you can sell to them in Pi, in installments, with receipts. Applications are recorded under your verified Pi identity; no partnership, funding or guarantee is promised by applying.': 'داخل منظومة Pi أو خارجها — إذا كان عملاؤك يدفعون بالـPi، يمكنك البيع لهم بالـPi، على أقساط، مع إيصالات. تُسجل الطلبات تحت هويتك الموثّقة في Pi؛ لا شراكة ولا تمويل ولا ضمان يُعد به عند التقديم.',
   'I attest that neither the company nor its beneficial owners are sanctioned parties in the EU, US, UK or UN lists.': 'أُقرّ بأن الشركة ولا مالكيها المستفيدين أطراف مُعاقَبة في قوائم EU أو US أو UK أو UN.',
@@ -949,8 +949,8 @@ export const AR: Record<string, string> = {
   'Check indicative limit': 'افحص الحد الإرشادي',
   'Within indicative limit': 'ضمن الحد الإرشادي',
   'Not eligible yet': 'غير مؤهل بعد',
-  'Pilot metrics': 'مقاييس Pilots',
-  'owner view · pilot on/off': 'عرض المالك · pilot on/off',
+  'Pilot metrics': 'مقاييس التجريبي',
+  'owner view · pilot on/off': 'عرض المالك · تجربة تشغيل/إيقاف',
   'Plans active': 'خطط نشطة',
   'complete': 'مكتملة',
   'Facilities active': 'تسهيلات نشطة',
@@ -961,6 +961,21 @@ export const AR: Record<string, string> = {
   'Read the full risk checklist in docs/FINANCING-RISK.md in the repository before piloting financed sales.': 'اقرأ قائمة المخاطر الكاملة في docs/FINANCING-RISK.md في المستودع قبل تجريبيات المبيعات الممولة.',
   'CoreGuard Pi Verify · sandbox unless the server says live · VERIFIED != SAFE': 'CoreGuard Pi Verify · sandbox ما لم يقل الخادم live · VERIFIED != SAFE',
 
+  'Two models, never mixed: partner-funded plans (designed to pay you at origination when a licensed partner is live; CoreGuard schedules and enforces) and merchant-funded pilots (you carry the credit risk; CoreGuard documents and records, with a 15% holdback released when the plan completes). Short windows carry 0% inside the window; longer terms carry more security, not hidden charges. No default is ever promised to be zero.':
+    'نموذجان لا يختلطان: خطط يموّلها شريك (مصمّمة لدفعك عند الإنشاء عند وجود شريك مرخّص؛ وCoreGuard تجدول وتنفّذ) والخطط التجريبية يموّلها التاجر (أنت تحمل مخاطر الائتمان؛ وCoreGuard توثّق وتسجل، مع احتجاز 15% يُفرج عنه عند إكمال الخطة). النوافذ القصيرة 0% داخل النافذة؛ المدد الأطول تجلب أمانًا أكثر، لا رسومًا خفية. لا نَعِد أبدًا بانعدام التعثر.',
+  'pilot': 'تجربة',
+  '…and': '…و',
+  'more installments': 'أقساط إضافية',
+  'Total stays': 'الإجمالي يبقى',
+  'inside the window. Any service or late fee is shown in full before signing — never added silently.': 'داخل النافذة. أي رسم خدمة أو تأخير يُعرض كاملاً قبل التوقيع — لا يُضاف أبدًا بخفاء.',
+  'Level': 'المستوى',
+  '· indicative limit': '· حد إرشادي',
+  '· collateral': '· ضمان',
+  'owner view · pilot': 'عرض المالك · تجربة',
+  '· complete': '· مكتمل',
+  '· Facilities active': '· منشآت نشطة',
+  '(informational; real reserves are partner-held).': '(معلوماتي؛ الاحتياطيات الحقيقية يحتفظ بها الشريك).',
+  '· guarantor required': '· ضامن مطلوب',
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as
@@ -991,23 +1006,6 @@ export const AR_HTML: Record<string, string> = {
     '<strong>لماذا الرفض بدل الاسترداد؟</strong> المحاولة المرفوضة تكلّف تذكرة دعم. الاسترداد يكلّف ثقة وسيولة ووقتًا. الرفض يحدث قبل فتح المحفظة، فلا تتحرك أموال أبدًا.',
   'privacy.weStore':
     'معرّف Pi المحدود بالتطبيق <code class="mono">uid</code> واسم المستخدم، كما تعيدهما واجهة منصة Pi.',
-  'Two models, never mixed: partner-funded plans (designed to pay you at origination when a licensed partner is live; CoreGuard schedules and enforces) and merchant-funded pilots (you carry the credit risk; CoreGuard documents and records, with a 15% holdback released when the plan completes). Short windows carry 0% inside the window; longer terms carry more security, not hidden charges. No default is ever promised to be zero.':
-    'نموذجان لا يختلطان: خطط يموّلها شريك (مصمّمة لدفعك عند الإنشاء عند وجود شريك مرخّص؛ وCoreGuard تجدول وتنفّذ) وPilots يموّلها التاجر (أنت تحمل مخاطر الائتمان؛ وCoreGuard توثّق وتسجل، مع احتجاز 15% يُفرج عنه عند إكمال الخطة). النوافذ القصيرة 0% داخل النافذة؛ المدد الأطول تجلب أمانًا أكثر، لا رسومًا خفية. لا نَعِد أبدًا بانعدام التعثر.',
-  'pilot': 'تجربة',
-  '…and': '…و',
-  'more installments': 'أقساط إضافية',
-  'Total stays': 'الإجمالي يبقى',
-  'inside the window. Any service or late fee is shown in full before signing — never added silently.': 'داخل النافذة. أي رسم خدمة أو تأخير يُعرض كاملاً قبل التوقيع — لا يُضاف أبدًا بخفاء.',
-  'Level': 'المستوى',
-  '· indicative limit': '· حد إرشادي',
-  '· collateral': '· ضمان',
-  'owner view · pilot': 'عرض المالك · تجربة',
-  '· complete': '· مكتمل',
-  '· Facilities active': '· منشآت نشطة',
-  '(informational; real reserves are partner-held).': '(معلوماتي؛ الاحتياطيات الحقيقية يحتفظ بها الشريك).',
+  'partner.riskChecklist': 'اقرأ قائمة المخاطر الكاملة في <code>docs/FINANCING-RISK.md</code> في المستودع قبل تجريبيات المبيعات الممولة.',
 };
 
-const STORAGE_KEY = 'cg_lang';
-export const SUPPORTED = ['en', 'ar'] as const;
-export type Lang = (typeof SUPPORTED)[number];
-const RTL = new Set<string>(['ar']);
