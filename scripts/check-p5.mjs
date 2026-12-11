@@ -20,7 +20,7 @@ import ts from 'typescript';
 import { AR, AR_HTML } from '../web/src/lib/i18n-ar.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy'];
+const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner'];
 const PAGE_SOURCE = {
   index: 'web/src/pages/HomePage.tsx',
   app: 'web/src/pages/PayPage.tsx',
@@ -29,6 +29,7 @@ const PAGE_SOURCE = {
   verify: 'web/src/pages/VerifyPage.tsx',
   developers: 'web/src/pages/DevelopersPage.tsx',
   privacy: 'web/src/pages/PrivacyPage.tsx',
+  partner: 'web/src/pages/PartnerPage.tsx',
 };
 
 // Budgets are for the first transfer of one page, uncompressed, from this repo
@@ -119,8 +120,8 @@ function jsxTexts(source, fileName) {
 
 const decodeEntities = (s) =>
   s
-    .replace(/&rsquo;/g, "'")
-    .replace(/&lsquo;/g, "'")
+    .replace(/&rsquo;/g, "’")
+    .replace(/&lsquo;/g, "‘")
     .replace(/&ldquo;/g, '"')
     .replace(/&rdquo;/g, '"')
     .replace(/&hellip;/g, '…')

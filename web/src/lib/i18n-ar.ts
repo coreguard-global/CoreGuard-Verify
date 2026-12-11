@@ -233,8 +233,8 @@ export const AR: Record<string, string> = {
 
   /* ----------------------------------------------------------------- verify */
   'Receipt verifier · no account needed': 'مدقق الإيصالات · بلا حاجة لحساب',
-  "Don't trust the receipt. Check it.": 'لا تثق بالإيصال. تحقّق منه.',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant\'s word is taken into account.':
+  "Don’t trust the receipt. Check it.": 'لا تثق بالإيصال. تحقّق منه.',
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant’s word is taken into account.':
     'الصق معرّف الإيصال أو JSON الإيصال كاملًا. يعيد المدقق حساب سلسلة hash وختم المُصدر محليًا على الخادم — ولا يُؤخذ كلام التاجر في الحسبان.',
   'By receipt id': 'بمعرّف الإيصال',
   'uid is not required': 'uid غير مطلوب',
@@ -314,7 +314,7 @@ export const AR: Record<string, string> = {
   'Receipts are kept so a payment can be audited later. In this prototype the ledger is a local file that an operator can delete at any time. A production deployment would publish a retention window and an export endpoint before going live.':
     'تُحفظ الإيصالات ليُراجَع الدفع لاحقًا. في هذا النموذج السجل ملف محلي يمكن للمشغّل حذفه في أي وقت. النشر الإنتاجي سينشر مدة احتفاظ ونقطة تصدير قبل التشغيل.',
   'Third parties': 'الأطراف الثالثة',
-  "Pi Network's Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments. No other third party receives data from this prototype.":
+  "Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments. No other third party receives data from this prototype.":
     'تستقبل منصة Pi الـaccess token المستخدم للتحقق من الجلسة ومعرّفات الدفعات المستخدمة للموافقة والإكمال. لا طرف ثالث آخر يستقبل بيانات من هذا النموذج.',
   Contact: 'التواصل',
   'CoreGuard Global — the contact address published in the Pi Developer Portal entry for this app.':
