@@ -1,7 +1,7 @@
-# CG Token & Founder NFT — Roadmap 2026–2028
+# Cube Energy (CUBE) & Founder NFT — Roadmap 2026–2028
 
 > **Status of this document: a published roadmap, not an issuance.**
-> No CG token exists today. No NFT has been minted. Nothing here is a
+> No CUBE token exists today. No NFT has been minted. Nothing here is a
 > promise of listing, price, allocation value, or returns. Windows are
 > targets gated on official Pi processes named below. `VERIFIED ≠ SAFE`.
 
@@ -25,25 +25,28 @@ the mainnet version is the gate this plan respects.
 
 ## The instrument
 
-- **Name / ticker:** CG (CoreGuard ecosystem token — final name
-  confirmed at application; no ticker is tradable today)
-- **Max supply:** **100,000,000 CG, hard cap, no mint after launch**
+- **Name / ticker:** **Cube Energy (CUBE)** — "مكعبات الطاقة", blocks
+  of financing energy: each unit represents locked liquidity that
+  merchants and customers can stake against fees, credit and rewards.
+  CG Points (the internal engagement ledger) keep their separate name;
+  only the launched token is CUBE. No ticker is tradable today.
+- **Max supply:** **200,000,000 CUBE, hard cap, no mint after launch**
 - **Rail:** issued and distributed exclusively through the official Pi
   Launchpad mechanism on Pi (no pre-sale, no off-platform sale, no
   IOU, no points-convertible instrument before launch)
 - **Proceeds:** per Launchpad rules, participant Pi permanently seeds
-  the CG/Pi liquidity pool; the project keeps none of it
+  the CUBE/Pi liquidity pool; the project keeps none of it
 
 ### Proposed allocation (fixed at launch, on-chain)
 
-| Bucket | Share | Notes |
+| Bucket | Share | Amount (CUBE) | Notes |
 |---|---|---|
-| Early merchants, malls & apps | 25% | Weighted to tenants who chose MERCHANT_FUNDED (direct financing); unlocked by settled-volume tiers |
-| Launch liquidity pool | 20% | Seeded by participant Pi per Launchpad rules |
-| Customer rewards & cashback | 15% | Passport/passbook rewards, on-time streaks |
-| Reserve & future financing collateral | 15% | Protocol treasury; vesting schedule published at launch |
-| Team | 15% | 4-year vesting, 1-year cliff, published schedule |
-| Ecosystem partnerships & grants | 10% | Partner onboarding, developer grants |
+| Early merchants, malls & apps | 25% | 50,000,000 | Weighted to tenants who chose MERCHANT_FUNDED (direct financing); unlocked by settled-volume tiers |
+| Launch liquidity pool | 20% | 40,000,000 | Seeded by participant Pi per Launchpad rules |
+| Customer rewards & cashback | 15% | 30,000,000 | Passport/passbook rewards, on-time streaks |
+| Reserve & future financing collateral | 15% | 30,000,000 | Protocol treasury; vesting schedule published at launch |
+| Team | 15% | 30,000,000 | 4-year vesting, 1-year cliff, published schedule |
+| Ecosystem partnerships & grants | 10% | 20,000,000 | Partner onboarding, developer grants |
 
 ## CG Points → engagement tiers (the distribution engine, live now)
 
@@ -68,13 +71,13 @@ early merchants are provably early, whatever the final formula.
 ## Utility (in-app only, by design)
 
 1. **Fee payment discount** — platform engine/settlement fees paid in
-   CG at a published discount inside CoreGuard
+   CUBE at a published discount inside CoreGuard
 2. **Rewards** — cashback tiers and passport boosts funded from the
    same fee pools described in `docs/PI-BNPL.md`
 3. **Bounded governance** — votes on fee bands and reserve parameters
    within hard safety bounds (circuit breaker and collar physics are
    not votable away)
-4. **Collateral (post-launch phase)** — locked CG as collateral for
+4. **Collateral (post-launch phase)** — locked CUBE as collateral for
    merchant credit lines and for SAKK bond issuance, only after the
    token is live, audited, and jurisdiction legal review is complete
 
@@ -97,7 +100,7 @@ early merchants are provably early, whatever the final formula.
 |---|---|---|
 | Now – Dec 2026 | Dual-rail settlement switch, per-tenant profiles, CG Points ledger, roadmap page | Built (this release) |
 | H1 2027 | Mainnet Ecosystem listing path (developer KYC, listing review), contract audits, testnet Launchpad rehearsal | Pi listing process; audit completion |
-| H2 2027 (target) | CG token launch window via official Pi Launchpad; points → engagement-tier distribution published | Pi Launchpad mainnet + project approval |
+| H2 2027 (target) | Cube Energy (CUBE) launch window via official Pi Launchpad; points → engagement-tier distribution published | Pi Launchpad mainnet + project approval |
 | Q4 2027 (target) | Founder Merchant NFT drop + marketplace v1 | Snapshot integrity; token live |
 | 2028 (exploration) | Token-collateralized merchant credit & SAKK bonds | Legal review per jurisdiction; token live & audited |
 

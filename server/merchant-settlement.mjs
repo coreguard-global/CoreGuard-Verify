@@ -109,10 +109,21 @@ export function fundingBadge(model) {
  * `walletAddress` (from the verified Pi session) is the default PI
  * destination when the registrant does not name one explicitly.
  */
+export const MALL_DEFAULT_MERCHANT_ID = '__default__';
+
 export function normalizeSettlementProfile(body = {}, { walletAddress = null } = {}) {
-  const merchantId = body.merchantId ? cleanId(body.merchantId, 'merchantId') : null;
-  if (!merchantId) throw new TypeError('merchantId is required (the tenant id inside the mall/app)');
   const mallId = body.mallId ? cleanId(body.mallId, 'mallId') : null;
+  // A mall/app may register ONE mall-wide default profile
+  // (merchantId '__default__' inside its mallId): every tenant without
+  // its own profile inherits the mall's rail, payout and fees, while
+  // keeping its own tenant identity in plans and instructions.
+  const merchantId = body.merchantId === MALL_DEFAULT_MERCHANT_ID
+    ? MALL_DEFAULT_MERCHANT_ID
+    : body.merchantId ? cleanId(body.merchantId, 'merchantId') : null;
+  if (!merchantId) throw new TypeError('merchantId is required (the tenant id inside the mall/app)');
+  if (merchantId === MALL_DEFAULT_MERCHANT_ID && !mallId) {
+    throw new TypeError('mallId is required for the mall-wide default profile (merchantId __default__)');
+  }
 
   const model = String(body.model || 'PLATFORM_FUNDED').trim().toUpperCase();
   if (!FUNDING_MODELS.includes(model)) throw new TypeError(`model must be one of: ${FUNDING_MODELS.join(', ')}`);

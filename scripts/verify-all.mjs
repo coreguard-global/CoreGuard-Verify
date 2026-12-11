@@ -4055,7 +4055,7 @@ const main = async () => {
         quoteTenant.json?.merchantPayout?.fees?.merchantDiscountFeeUsd === '1' &&
         quoteTenant.json?.merchantPayout?.fees?.reserveContributionUsd === '0.3' &&
         quoteTenant.json?.merchantPayout?.fees?.platformNetUsd === '0.7' &&
-        quoteTenant.json?.merchantPayout?.payout?.destinationMasked?.includes('…'),
+        quoteTenant.json?.merchantPayout?.profileSource === 'tenant' && quoteTenant.json?.merchantPayout?.payout?.destinationMasked?.includes('…'),
       JSON.stringify(quoteTenant.json?.merchantPayout).slice(0, 300)
     );
     const facUser = await signIn('settlement_facility');
@@ -4142,13 +4142,46 @@ const main = async () => {
       wall.status === 200 && (wall.json?.partners || []).some((w) => w.name === 'Tenant Six Store' && w.badge === 'Direct Financier' && w.fundingModel === 'MERCHANT_FUNDED'),
       JSON.stringify((wall.json?.partners || []).find((w) => w.name === 'Tenant Six Store')).slice(0, 260)
     );
+    const mallOperator = await signIn('mall_operator');
+    const mallDefault = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: mallOperator.cookie,
+      body: { merchantId: '__default__', mallId: 'grand-mall', model: 'MERCHANT_FUNDED', payoutAsset: 'PI', payoutDestination: 'G' + 'M'.repeat(55) },
+    });
+    ok(
+      'a mall registers one mall-wide default profile for every tenant without its own',
+      mallDefault.status === 200 && mallDefault.json?.profile?.tenantKey === 'grand-mall/__default__' && mallDefault.json?.profile?.model === 'MERCHANT_FUNDED',
+      JSON.stringify(mallDefault.json).slice(0, 220)
+    );
+    const quoteInheriting = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: quoteUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1', merchantId: 'tenant-99', mallId: 'grand-mall' },
+    });
+    const inheritingBuyer = await signIn('tenant99_buyer');
+    const inheritedFacility = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: inheritingBuyer.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1', merchantId: 'tenant-99', mallId: 'grand-mall' },
+    });
+    ok(
+      'a tenant with no own profile inherits the mall default in quote and facility, keeping its own identity in the instruction',
+      quoteInheriting.json?.merchantPayout?.profileSource === 'mall-default' &&
+        quoteInheriting.json?.merchantPayout?.model === 'MERCHANT_FUNDED' &&
+        quoteInheriting.json?.merchantPayout?.merchantId === 'tenant-99' &&
+        inheritedFacility.status === 201 &&
+        inheritedFacility.json?.facility?.settlementModel === 'MERCHANT_FUNDED' &&
+        inheritedFacility.json?.facility?.merchantId === 'tenant-99' &&
+        inheritedFacility.json?.facility?.settlementInstruction?.merchantId === 'tenant-99',
+      JSON.stringify(quoteInheriting.json?.merchantPayout).slice(0, 260)
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
     ok(
       'the branded roadmap page publishes the token/NFT plan with its gates (shield, max supply, Launchpad, Arabic)',
       roadmapSource.includes('shield-fire.png') &&
-        roadmapSource.includes('100,000,000') &&
+        roadmapSource.includes('200,000,000') && roadmapSource.includes('Cube Energy') &&
         roadmapSource.includes('Pi Launchpad') &&
         roadmapSource.includes('Q4 2027') &&
         roadmapSource.includes('VERIFIED ≠ SAFE') &&

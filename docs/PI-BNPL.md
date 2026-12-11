@@ -320,11 +320,21 @@ with deployment still gated on Pi core-team review.
 they keep the spread, pay a lower engine fee than the instant
 discount, earn CG Points at 10x the platform-funded rate (the ledger
 that maps to Pi Launchpad engagement tiers — see
-`docs/TOKEN-ROADMAP-2027.md`), become eligible for the Q4 2027
+`docs/CUBE-ENERGY-ROADMAP-2027.md`), become eligible for the Q4 2027
 Founder Merchant NFT, carry a Direct Financier wall badge, and keep
 the collar floor protection (reserve top-up) when they opt into
 reserve cover. The customer's collar terms are identical on both
 rails — only the merchant leg changes.
+
+**Mall-wide default policy.** A mall/app that wants one uniform
+rail for every tenant registers a single mall-default profile
+(`merchantId: "__default__"` inside its `mallId`). Tenants with their
+own profile keep their own choice; every other tenant inherits the
+mall default's model, hybrid split, payout and fees — while plans
+and instructions still carry the actual tenant's identity, so points
+and settled volume attribute correctly at any tenant count (one
+mall integration, N independent tenants). The quote labels which
+source governed (`profileSource: "tenant" | "mall-default"`).
 
 ### Why the customer ever deep-links to CoreGuard (the mall owner's question)
 

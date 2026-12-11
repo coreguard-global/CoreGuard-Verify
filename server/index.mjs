@@ -2583,13 +2583,42 @@ function facilityView(f) {
   };
 }
 
-function findSettlementProfile({ merchantId, mallId } = {}) {
+function findSettlementProfileWithSource({ merchantId, mallId } = {}) {
   const profiles = db().settlementProfiles || [];
   const mid = merchantId ? String(merchantId).trim() : null;
   const mal = mallId ? String(mallId).trim() : null;
-  if (mal && mid) return profiles.find((p) => p.tenantKey === `${mal}/${mid}`) || null;
-  if (mid) return profiles.find((p) => p.merchantId === mid) || null;
+  if (mid && mid !== '__default__') {
+    const exact = mal
+      ? profiles.find((p) => p.tenantKey === `${mal}/${mid}`)
+      : profiles.find((p) => p.merchantId === mid);
+    if (exact) return { profile: exact, source: 'tenant' };
+  }
+  if (mal) {
+    const mallDefault = profiles.find((p) => p.tenantKey === `${mal}/__default__`);
+    if (mallDefault) return { profile: mallDefault, source: 'mall-default' };
+  }
   return null;
+}
+
+function findSettlementProfile(query) {
+  return findSettlementProfileWithSource(query)?.profile || null;
+}
+
+/**
+ * The profile that governs one plan: the tenant's own registration when
+ * present, otherwise the mall-wide default — but always stamped with
+ * the actual tenant's identity, so instructions, points and fees stay
+ * attributed to the tenant that earned them.
+ */
+function effectiveSettlementProfile(found, { merchantId, mallId } = {}) {
+  if (!found) return null;
+  const { profile, source } = found;
+  const requested = merchantId ? String(merchantId).trim() : null;
+  if (source === 'mall-default' && requested && requested !== '__default__') {
+    const mal = mallId ? String(mallId).trim() : profile.mallId;
+    return { ...profile, merchantId: requested, tenantKey: mal ? `${mal}/${requested}` : requested };
+  }
+  return profile;
 }
 
 route('POST', '/api/finance/eligibility', async (req, res, ctx) => {
@@ -2677,7 +2706,7 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     // signed payout instruction into this facility at origination. The
     // profile never changes customer collar terms — it only routes the
     // merchant leg and itemizes platform/reserve economics.
-    const settlementProfile = findSettlementProfile({ merchantId: body.merchantId, mallId: body.mallId });
+    const settlementProfile = effectiveSettlementProfile(findSettlementProfileWithSource({ merchantId: body.merchantId, mallId: body.mallId }), { merchantId: body.merchantId, mallId: body.mallId });
     if (settlementProfile) {
       const settledMerchantFundedUsd = settledValueUsdFor(db().facilities || [], { merchantId: settlementProfile.merchantId, model: 'MERCHANT_FUNDED' });
       const preview = buildMerchantPayoutPreview({ profile: settlementProfile, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd });
@@ -3072,13 +3101,14 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
         : null;
     let merchantPayout = null;
     if (body.merchantId || body.mallId) {
-      const settlementProfile = findSettlementProfile({ merchantId: body.merchantId, mallId: body.mallId });
+      const foundProfile = findSettlementProfileWithSource({ merchantId: body.merchantId, mallId: body.mallId });
+      const settlementProfile = effectiveSettlementProfile(foundProfile, { merchantId: body.merchantId, mallId: body.mallId });
       merchantPayout = settlementProfile
-        ? buildMerchantPayoutPreview({
+        ? { ...buildMerchantPayoutPreview({
             profile: settlementProfile,
             valueUsd: plan.valueUsd,
             settledMerchantFundedUsd: settledValueUsdFor(db().facilities || [], { merchantId: settlementProfile.merchantId, model: 'MERCHANT_FUNDED' }),
-          })
+          }), profileSource: foundProfile.source }
         : {
             registered: false,
             merchantId: body.merchantId ? String(body.merchantId) : null,

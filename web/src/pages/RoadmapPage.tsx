@@ -1,5 +1,5 @@
 /* Roadmap: dual-rail settlement (live), CG Points engagement ledger
- * (live), CG token via the official Pi Launchpad (targeted H2 2027,
+ * (live), Cube Energy token via the official Pi Launchpad (targeted H2 2027,
  * subject to Pi approval), Founder Merchant NFT (Q4 2027). Everything
  * future is labelled a target with its external gate — never a promise
  * of listing, price, or returns. */
@@ -33,8 +33,8 @@ const PHASES = [
     status: 'warn',
     dot: '!',
     when: 'H2 2027 · targeted',
-    title: 'CG token via official Pi Launchpad',
-    desc: 'Product-first launch under PiRC rules: fixed max supply of 100,000,000 CG, participant Pi permanently seeds liquidity, engagement score and Pi Power set your tier. Window subject to Pi approval — no date is promised.',
+    title: 'Cube Energy token via official Pi Launchpad',
+    desc: 'Product-first launch under PiRC rules: fixed max supply of 200,000,000 CUBE, participant Pi permanently seeds liquidity, engagement score and Pi Power set your tier. Window subject to Pi approval — no date is promised.',
   },
   {
     status: 'warn',
@@ -48,7 +48,7 @@ const PHASES = [
     dot: '·',
     when: '2028 · exploration',
     title: 'Token-collateralized credit & SAKK bonds',
-    desc: 'Locked CG as collateral for merchant credit lines and bond issuance — only after the token is live, audited, and the legal review for the jurisdictions involved is complete.',
+    desc: 'Locked CUBE as collateral for merchant credit lines and bond issuance — only after the token is live, audited, and the legal review for the jurisdictions involved is complete.',
   },
 ];
 
@@ -81,7 +81,7 @@ export default function RoadmapPage() {
               <span className="accent">Growing with its merchants.</span>
             </h1>
             <p style={{ fontSize: 17, marginTop: 10 }}>
-              Settlement choice per merchant is already live. The CG token and Founder Merchant NFT below are a
+              Settlement choice per merchant is already live. The Cube Energy token and Founder Merchant NFT below are a
               published roadmap with named external gates — targets, never promises of listing, price, or returns.
             </p>
           </div>
@@ -107,8 +107,8 @@ export default function RoadmapPage() {
 
             <section className="card">
               <div className="card-hd">
-                <h3>CG token — designed for the official rules</h3>
-                <span className="pill">Max supply 100,000,000 CG</span>
+                <h3>Cube Energy token — designed for the official rules</h3>
+                <span className="pill">Max supply 200,000,000 CUBE</span>
               </div>
               <p className="card-sub" style={{ marginBottom: 14 }}>
                 Fixed supply, no mint after launch. Allocated to the people who build the network — weighted to the
@@ -117,7 +117,7 @@ export default function RoadmapPage() {
               <div className="timeline">
                 {ALLOCATION.map(([label, pct]) => (
                   <div className="tl-item" key={label}>
-                    <div className="tl-dot">CG</div>
+                    <div className="tl-dot">CE</div>
                     <div className="tl-body">
                       <div className="t">{label}</div>
                       <div className="s">{pct} of max supply</div>
@@ -127,7 +127,7 @@ export default function RoadmapPage() {
               </div>
               <p className="small muted" style={{ marginTop: 14 }}>
                 Utility inside the app: fee discounts, rewards, bounded governance over fees and bands, and — after
-                launch and audit — locked CG as collateral for merchant credit. Pi Launchpad rules this design
+                launch and audit — locked CUBE as collateral for merchant credit. Pi Launchpad rules this design
                 follows: working product first, participant Pi permanently seeds the liquidity pool, and your
                 engagement score plus Pi Power set your allocation tier.
               </p>

@@ -74,10 +74,11 @@ These are the honest remainders. None of them is hidden behind a green check.
   value (1/$ merchant-funded, 0.1/$ platform-funded), designed to map
   to the official Pi Launchpad engagement-score mechanism. Points are
   not a token.
-- **Token/NFT**: roadmap only (`docs/TOKEN-ROADMAP-2027.md`, page at
-  `/roadmap.html`) — CG launch window targeted H2 2027 and Founder
-  Merchant NFT Q4 2027, both gated on Pi Launchpad mainnet approval
-  and listing requirements. No issuance, sale, or date promise exists.
+- **Token/NFT**: roadmap only (`docs/CUBE-ENERGY-ROADMAP-2027.md`, page at
+  `/roadmap.html`) — Cube Energy (CUBE, fixed 200,000,000 max supply)
+  launch window targeted H2 2027 and Founder Merchant NFT Q4 2027,
+  both gated on Pi Launchpad mainnet approval and listing
+  requirements. No issuance, sale, or date promise exists.
 
 ## Claim boundaries
 
@@ -95,9 +96,9 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 636 end-to-end checks against a local sandbox server
+npm run verify              # 638 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
-npm run check:p5            # 274 checks (12 pre-existing Arabic-coverage failures on main)
+npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks
 npm run verify:postgres     # 36 checks (needs pg + pglite)
 node scripts/verify-assurance-case.mjs case.json --key <base64 SPKI>
