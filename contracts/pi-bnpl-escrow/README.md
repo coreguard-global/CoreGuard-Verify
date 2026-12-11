@@ -15,8 +15,8 @@ Reference implementation of the CoreGuard BNPL collar
 (`cg-pi-bnpl/1` server engine, mirrored in JavaScript), written from
 scratch for Soroban/Pi. WASM verified: builds with
 `cargo build --release --target wasm32-unknown-unknown`
-(38,420 bytes; sha256 `06ce817d…c79d73` at time of writing, toolchain
-1.89.0, soroban-sdk 22.0.x). Native tests: 8/8 passing
+(42,174 bytes; sha256 `b661c1be…a3b` at time of writing, toolchain
+1.89.0, soroban-sdk 22.0.x). Native tests: 11/11 passing
 (`cargo test`), including crash-top-up, moon-surplus, evidenced default,
 and batch isolation scenarios.
 
@@ -131,6 +131,12 @@ to the first `remainder` tranches (identical to the JS engine).
 ---
 
 ## Contract API
+
+- `open_plan` — classic merchant-funded rail (tranches pay the merchant).
+- `open_plan_funded` — platform-funded rail: funder pays the merchant
+  `instant_bps` of value instantly at origination (8,000 = 80/20 hybrid,
+  10,000 = full factoring); tranches reimburse the funder except the
+  holdback share released to the merchant per settled tranche.
 
 ### Constructor
 

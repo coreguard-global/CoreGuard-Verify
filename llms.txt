@@ -110,7 +110,7 @@ All amounts and policy decisions are server-side.
 | receipts | 2 |
 | verify | 1 |
 | bnpl | 3 |
-| partners | 6 |
+| partners | 8 |
 | store | 8 |
 | finance | 4 |
 | sanads | 9 |
