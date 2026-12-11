@@ -128,6 +128,27 @@ try {
     howFailed || `${(howBundle.length / 1024).toFixed(1)}KB`
   );
 
+  const integrateRes = await fetch(`${base}/integrate.html`);
+  const integrateHtml = await integrateRes.text();
+  const { text: integrateBundle, failed: integrateFailed } = await bundleTextFor(integrateHtml);
+  ok(
+    'integrate header and footer links are served',
+    integrateRes.ok && !integrateFailed && integrateBundle.includes('/integrate.html') && integrateBundle.includes('/how-it-works.html'),
+    integrateFailed || `${(integrateBundle.length / 1024).toFixed(1)}KB`
+  );
+
+  const llmsRes = await fetch(`${base}/llms.txt`);
+  const llmsText = await llmsRes.text();
+  ok('llms.txt answers 200', llmsRes.status === 200, String(llmsRes.status));
+  ok('llms.txt is plain text', /text\/plain/.test(llmsRes.headers.get('content-type') || ''));
+  ok('llms.txt names the project and the integrate page', llmsText.includes('# CoreGuard Verify') && llmsText.includes('/integrate.html'));
+
+  const llmsFullRes = await fetch(`${base}/llms-full.txt`);
+  const llmsFullText = await llmsFullRes.text();
+  ok('llms-full.txt answers 200', llmsFullRes.status === 200, String(llmsFullRes.status));
+  ok('llms-full.txt is plain text', /text\/plain/.test(llmsFullRes.headers.get('content-type') || ''));
+  ok('llms-full.txt carries the receipt endpoint', llmsFullText.includes('POST /api/verify/receipt'));
+
   const cssHref = (await (await fetch(`${base}/`)).text()).match(/href="(\/assets\/[^"]+\.css)"/)?.[1];
   ok('the shell links the built stylesheet', Boolean(cssHref), cssHref || 'none found');
   const css = cssHref ? await (await fetch(base + cssHref)).text() : '';
