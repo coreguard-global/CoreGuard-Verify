@@ -97,8 +97,9 @@ export default function HomePage() {
                 <span className="accent">Pay later. In Pi.</span>
               </h1>
               <p className="lede">
-                One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You
-                get paid at origination. Every step is sealed in a receipt anyone can verify.
+                One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You are
+                designed to be paid at origination by a licensed partner. Every step is sealed in a receipt anyone
+                can verify.
               </p>
               <div className="hero-actions">
                 <a className="btn btn-primary btn-lg" href="/bnpl.html">
@@ -237,11 +238,11 @@ export default function HomePage() {
               <div className="card">
                 <span className="pill pill-orange">SELLER</span>
                 <h3 className="mt-14" style={{ fontSize: 17 }}>
-                  Get full value at origination.
+                  Designed to be paid at origination.
                 </h3>
                 <p className="small muted mt-8">
-                  The licensed lending partner pays you; the collar reserve absorbs normal volatility, not you
-                  alone.
+                  When a licensed partner is live, it pays you; the collar reserve absorbs normal volatility, not
+                  you alone.
                 </p>
               </div>
               <div className="card">

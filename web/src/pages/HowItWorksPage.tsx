@@ -139,8 +139,8 @@ const EN: Copy = {
         s: 'Every installment is denominated and settled in Pi. This is not optional and not converted at checkout.',
       },
       {
-        t: 'The partner is paid at origination',
-        s: 'A licensed lending partner funds the purchase. The partner does not wait months for the buyer, and does not carry Pi price risk.',
+        t: 'Designed to be paid at origination',
+        s: 'When a licensed partner is live, the partner is designed to be paid at origination. The partner does not wait months for the buyer, and does not carry Pi price risk.',
       },
       {
         t: 'Settlement is in your currency',
@@ -174,7 +174,7 @@ const EN: Copy = {
     whyPill: 'PARTNER CASE',
     benefits: [
       ['More completed checkouts', 'Installments remove the “not this month” objection without discounting the item.'],
-      ['No Pi price risk', 'You are paid at origination. The collar and reserve absorb normal volatility.'],
+      ['No Pi price risk', 'When a licensed partner is live, you are designed to be paid at origination. The collar and reserve absorb normal volatility.'],
       ['White-label surface', 'Your name, colour and logo on the card. CoreGuard stays the proof layer.'],
       ['One integration', 'One snippet for a site or app, plus an API for custom checkouts and ERPs.'],
       ['Receipts, not promises', 'Every plan and payment is evidence a third party can verify without trusting us.'],
@@ -183,8 +183,8 @@ const EN: Copy = {
   },
   guarantees: {
     title: 'How the partner gets paid, and how repayment is enforced',
-    intro:
-      'The partner is designed to be paid at origination by a licensed lending partner. CoreGuard does not lend and does not hold customer Pi.',
+         intro:
+      'The partner is designed to be paid at origination when a licensed partner is live. CoreGuard does not lend and does not hold customer Pi.',
     before: 'Before origination',
     beforeItems: [
       'Business verification and sanctions attestation.',
@@ -241,7 +241,7 @@ const EN: Copy = {
       },
       {
         q: 'What happens if a buyer never pays?',
-        a: 'The plan freezes, new credit stops, revenue is intercepted, the guarantor covers first loss and the passport records the default. The partner was already funded at origination. No system can promise zero loss.',
+        a: 'The plan freezes, new credit stops, revenue is intercepted, the guarantor covers first loss and the passport records the default. When a licensed partner is live, the partner was funded at origination. No system can promise zero loss.',
       },
       {
         q: 'How is this different from Sanad?',
@@ -322,8 +322,8 @@ const AR: Copy = {
         s: 'كل قسط مقوّم ومسوّى بالـPi. هذا ليس اختياريًا ولا يُحوَّل عند الدفع.',
       },
       {
-        t: 'الشريك يُدفع عند الإنشاء',
-        s: 'شريك إقراض مرخّص يموّل الشراء. لا ينتظر الشريك أشهرًا، ولا يحمل مخاطر سعر Pi.',
+        t: 'مصمّم للدفع عند الإنشاء',
+        s: 'عند وجود شريك مرخّص، يكون الشريك مصمّمًا للدفع عند الإنشاء. لا ينتظر الشريك أشهرًا، ولا يحمل مخاطر سعر Pi.',
       },
       {
         t: 'التسوية بعملتك',
@@ -357,7 +357,7 @@ const AR: Copy = {
     whyPill: 'حالة شريك',
     benefits: [
       ['مزيد من عمليات الشراء المكتملة', 'التقسيط يزيل عائق «ليس هذا الشهر» دون خصم على المنتج.'],
-      ['لا مخاطر سعر Pi', 'تُدفع عند الإنشاء. نطاق التقلب والاحتياطي يمتصان التقلب الطبيعي.'],
+      ['لا مخاطر سعر Pi', 'عند وجود شريك مرخّص، تكون مصمّمًا للدفع عند الإنشاء. نطاق التقلب والاحتياطي يمتصان التقلب الطبيعي.'],
       ['واجهة بعلامتك', 'اسمك ولونك وشعارك على البطاقة. وCoreGuard يبقى طبقة الإثبات.'],
       ['تكامل واحد', 'مقتطف واحد لموقع أو تطبيق، وواجهة API لصناديق الدفع المخصصة وأنظمة ERP.'],
       ['إيصالات لا وعود', 'كل خطة ودفعة دليل يمكن لطرف ثالث التحقق منه دون الثقة بنا.'],
@@ -366,7 +366,7 @@ const AR: Copy = {
   },
   guarantees: {
     title: 'كيف يُدفع للشريك، وكيف يُفرض السداد',
-    intro: 'الشريك مصمم ليُدفع عند الإنشاء عبر شريك إقراض مرخّص. CoreGuard لا يقرض ولا يحتفظ بـPi العملاء.',
+    intro: 'الشريك مصمم ليُدفع عند الإنشاء عندما يكون شريك مرخّص متاحًا. CoreGuard لا يقرض ولا يحتفظ بـPi العملاء.',
     before: 'قبل الإنشاء',
     beforeItems: [
       'التحقق من النشاط وإقرار العقوبات.',
@@ -423,7 +423,7 @@ const AR: Copy = {
       },
       {
         q: 'ماذا لو لم يدفع المشتري أبدًا؟',
-        a: 'تُجمّد الخطة، ويتوقف الائتمان الجديد، ويُعترض الإيراد، ويغطي الضامن الخسارة الأولى، ويسجل الجواز التعثر. الشريك مُموَّل أصلًا عند الإنشاء. لا نظام يعد بانعدام الخسارة.',
+        a: 'تُجمّد الخطة، ويتوقف الائتمان الجديد، ويُعترض الإيراد، ويغطي الضامن الخسارة الأولى، ويسجل الجواز التعثر. عند وجود شريك مرخّص، يكون الشريك مُموَّلًا عند الإنشاء. لا نظام يعد بانعدام الخسارة.',
       },
       {
         q: 'كيف يختلف هذا عن سند؟',

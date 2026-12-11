@@ -10,12 +10,36 @@
   <a href="https://coreguard-verify.vercel.app/bnpl.html">Live demo</a> ·
   <a href="docs/PI-BNPL.md">BNPL brief</a> ·
   <a href="contracts/pi-bnpl-escrow">Escrow contract</a> ·
-  <a href="docs/HACKATHON.md">Pi Next demo</a>
+  <a href="docs/HACKATHON.md">Pi Next demo</a> ·
+  <a href="llms.txt"><strong>llms.txt</strong></a> ·
+  <a href="https://coreguard-verify.vercel.app/integrate.html">Integrate</a>
 </p>
 
 <p align="center">
   <img src="docs/assets/bnpl-hero.png" alt="CoreGuard BNPL — Buy now. Pay later. In Pi. One checkout for malls, merchants, apps and factories." width="100%">
 </p>
+
+## For builders and AI agents — start here
+
+One contract for Pi apps, other chains, Web2 stores, malls, merchants, partners
+and AI agents. The machine files are generated from the running server, so they
+change with every build.
+
+| file | use it for |
+| --- | --- |
+| [**llms.txt**](llms.txt) | The short contract: paths, rules, brand and links. Start here. |
+| [**llms-full.txt**](llms-full.txt) | Every endpoint, every rule, every code sample. |
+| [**Integrate page**](https://coreguard-verify.vercel.app/integrate.html) | The same material in a branded page with copy buttons. |
+| [**OpenAPI**](https://coreguard-verify.vercel.app/api/openapi.json) | OpenAPI 3.1, generated from the routes CI checks. |
+| [**Examples**](examples/) | Runnable widget, HTTP receipt check and offline verifier. |
+
+Paste this into any coding assistant:
+
+> Read https://coreguard-verify.vercel.app/llms-full.txt. Add CoreGuard BNPL to
+> this checkout. Keep my design, set my brand name and colour, do not put a
+> secret in the browser, and refuse the order on BLOCK or UNKNOWN.
+
+Regenerate the files with `npm run sync:llms`; CI fails when they are stale.
 
 ## The product
 

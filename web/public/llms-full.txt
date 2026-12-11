@@ -1,0 +1,349 @@
+# CoreGuard Verify — full integration manual
+
+> Generated from the server's OpenAPI document and the shipped SDK. Use this
+> file as the complete contract for a Pi app, a Web2 site, a mall, a merchant,
+> a partner or an AI agent. Other rails can verify the evidence; BNPL settles
+> in Pi only. English is the default; Arabic is supported. Base URL: https://coreguard-verify.vercel.app.
+
+Versions: app 0.1.0, SDK 1.0.0, BNPL widget 1.3.0.
+OpenAPI: https://coreguard-verify.vercel.app/api/openapi.json · Repository:
+https://github.com/coreguard-global/CoreGuard-Verify
+
+## Start here
+
+- [Integration guide](https://coreguard-verify.vercel.app/integrate.html): copy-paste paths for Pi apps, other
+  chains, Web2 sites, malls, merchants and partners.
+- [Full manual](https://coreguard-verify.vercel.app/llms-full.txt): every endpoint, every rule, every code sample.
+- [API reference](https://coreguard-verify.vercel.app/docs.html): live rendering of the OpenAPI document.
+- [Verify SDK](https://coreguard-verify.vercel.app/sdk/pi-verify.mjs): zero-dependency PIAR/1 verification,
+  browser and Node.
+- [BNPL widget](https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js): one branded installment card,
+  white-label colours, English and Arabic, no keys in the browser.
+- [Examples](https://github.com/coreguard-global/CoreGuard-Verify/tree/main/examples):
+  runnable widget, server and receipt samples.
+
+## Choose your path
+
+### 1. Pi app or Web2 checkout: add BNPL
+
+```html
+<div id="bnpl-slot"></div>
+<script type="module">
+  import { mountBnpl } from 'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js';
+  mountBnpl({
+    element: '#bnpl-slot',
+    amountUsd: '100',        // the price you display
+    referencePriceUsd: '1',  // your reference; the server re-quotes
+    tranches: 4,
+    brandName: 'Your Store',
+    brandColor: '#FF8A00',
+    logoUrl: 'https://your-store.example/logo.png'
+  });
+</script>
+```
+
+The widget previews a plan. It does not collect keys, passwords or payments.
+The binding plan is issued server-side after official Pi sign-in. Installments
+settle in Pi only. A WooCommerce, Shopify-like or custom Web2 store can place
+the same slot on its checkout page; no Pi SDK is required to preview. Other
+chains can verify CoreGuard evidence, but BNPL settlement stays in Pi.
+
+### 2. Platform or PSP: verify before you settle
+
+```js
+import { verifyPiTransaction } from 'https://coreguard-verify.vercel.app/sdk/pi-verify.mjs';
+
+const result = verifyPiTransaction({
+  receipt,                        // PIAR/1 receipt from CoreGuard
+  issuerPublicKeys: [ISSUER_KEY], // pin the published CoreGuard key(s)
+  nowSeconds: Math.floor(Date.now() / 1000)
+});
+if (result.decision !== 'PASS') return refuse(result); // fail closed
+// PASS proves authorization, not execution. executionProof stays NOT_INCLUDED.
+```
+
+Published issuer key: `GET https://coreguard-verify.vercel.app/api/issuer-key`.
+
+### 3. Any client: verify a sealed receipt
+
+```sh
+curl -s https://coreguard-verify.vercel.app/api/verify/receipt \
+  -H 'content-type: application/json' \
+  -d '{"receiptId":"RCPT..."}'
+```
+
+The answer is `VALID`, `TAMPERED` or `INCOMPLETE`. There is no "probably
+valid". Receipts are public evidence; no account is needed to verify one.
+
+### 4. Mall, merchant or partner: join the gateway
+
+1. Apply: `POST https://coreguard-verify.vercel.app/api/partners/apply` with a verified Pi session.
+2. Complete KYB and agree settlement terms.
+3. Test with a sandbox key, then mount the widget.
+4. Settle in Pi, cash or a local currency through the licensed partner.
+
+Partner page: https://coreguard-verify.vercel.app/partner.html. Partner docs: https://coreguard-verify.vercel.app/how-it-works.html#partners.
+
+## Authentication
+
+1. The client obtains a Pi access token from the official Pi SDK.
+2. `POST /api/session` with `{ "accessToken": "<token>" }`.
+   The server verifies the token with Pi and sets a `cg_sid` cookie
+   (`SameSite=Strict`, HTTP-only). In sandbox mode the server accepts its
+   sandbox identity instead of calling Pi.
+3. Send the cookie on later calls. Do not copy it into logs.
+4. `DELETE /api/session` signs out.
+
+Owner-only routes also require the configured owner Pi username. A signed-in
+non-owner gets `403`, not a silent success.
+
+## Money rules
+
+- Amounts are strings or numbers in Pi; the server rounds to the micro-unit
+  (1 Pi = 10,000,000 units).
+- The price book is server-side. A client cannot choose its own price.
+- An intent binds amount, payee, nonce and expiry. Authorization and completion
+  re-check the binding; a changed amount or payee is refused.
+- Retries are idempotent on `paymentId`. A money mutation is never repeated
+  blindly; the payment state is re-read.
+- Refused authorizations cannot be completed later.
+- `UNKNOWN` stays pending until evidence resolves it. It is never success.
+
+## BNPL widget options
+
+`mountBnpl(options)` accepts:
+
+| option | type | meaning |
+| --- | --- | --- |
+| `element` | string or Element | mount target |
+| `amountUsd` | string or number | displayed purchase value |
+| `referencePriceUsd` | string or number | reference Pi price |
+| `tranches` | integer | number of installments |
+| `brandName` | string | white-label name, default CoreGuard |
+| `brandColor` | `#rrggbb` | accent colour, default `#FF8A00` |
+| `logoUrl` | absolute http(s) | white-label logo |
+| `lang` | `en` or `ar` | force language; defaults to the page language |
+| `partnerName`, `primaryColor` | aliases | accepted for registration |
+
+The widget previews a quote from the same `planBnpl` function the server uses.
+It is not the binding plan. It never collects keys, passwords or payments.
+Installments settle in Pi only.
+
+## Verification SDK
+
+```js
+import { verifyPiTransaction, replayPiVerification } from 'https://coreguard-verify.vercel.app/sdk/pi-verify.mjs';
+
+const result = verifyPiTransaction({ receipt, issuerPublicKeys, nowSeconds });
+// result.decision: 'PASS' | 'BLOCK'
+// result.executionProof: 'NOT_INCLUDED'
+
+const replay = replayPiVerification({ receipt, issuerPublicKeys, nowSeconds });
+// replay.deterministic === true, same decision and replayDigestHex
+```
+
+Pin the issuer key from `GET /api/issuer-key`. `PASS` means the authorization
+is authentic and within policy. It does not mean funds moved. Settlement needs
+completion evidence and ledger read-back.
+
+## Partner settlement
+
+- Quote: `POST /api/partners/settle/quote` with `{ amountPi }`.
+- Settlement instructions are private; `payoutPreference` is only a label.
+- BNPL partner-funded plans pay at origination only when a licensed partner is
+  live. Merchant-funded pilots keep the credit risk with the merchant.
+- CoreGuard does not lend and does not hold customer Pi.
+- Apply: `POST /api/partners/apply` (merchant, finance, charity, creator).
+
+## API — every operation
+
+Generated from `server/openapi.mjs`. The verify suite fails if a route exists
+without a spec entry, so this list matches what runs.
+
+- `GET /api/health` — Liveness, mode, storage backend and lease
+- `GET /api/config` — Public configuration (mode, network, capabilities, rate limits, storage, PIAR/1, x402, A2U)
+- `GET /api/pinet` — PiNet readiness and domain validation state
+- `GET /api/issuer-key` — Published Ed25519 issuer key, rotation history and provider
+- `GET /api/openapi.json` — This OpenAPI document
+- `POST /api/session` — Sign in (Pi access token in live mode, sandbox token otherwise); sets a SameSite=Strict session cookie
+- `DELETE /api/session` — Sign out
+- `GET /api/me` — Current session user
+- `GET /api/invoices` — Public price book
+- `POST /api/invoices` — Publish a price (store owner only)
+- `POST /api/store/items/{id}/buy-plan` — Buy a store item across 2-12 installments (seller carries the credit risk)
+- `GET /api/store/plans/mine` — Your installment plans as buyer or seller
+- `POST /api/partners/apply` — Apply to partner (merchant, licensed finance, charity, creator)
+- `GET /api/platform/revenue` — Accrued platform service fees (store owner only)
+- `POST /api/platform/settle` — Invoice a Pioneer’s accrued platform fees for settlement in Pi
+- `POST /api/finance/eligibility` — Indicative facility eligibility from settled-receipt evidence (not an approval)
+- `POST /api/finance/facilities` — Open a documented tranche facility (tranches unlock by settlement; no funds disbursed by CoreGuard)
+- `GET /api/finance/mine` — Your documented facilities and tranche progress
+- `GET /api/partners/mine` — Your own partner applications and their status
+- `POST /api/partners/{id}/status` — Store owner moves a partner application (invited/active/rejected/suspended)
+- `GET /api/pilot/metrics` — Closed-pilot metrics: overdue rate, plans, facilities, reserve allocation (owner only)
+- `GET /api/profile/{username}/export` — Portable trust export: canonical core + SHA-256 fingerprint for partner verification
+- `POST /api/profile/verify-export` — Recompute a profile fingerprint and compare (validNow)
+- `POST /api/sanads/{id}/stake-apply` — Apply the settled guarantor stake against an overdue sanad (lender or owner)
+- `POST /api/ads/verify` — Verify a rewarded ad with Pi mediator status (never trust the client)
+- `POST /api/notifications` — Send in-app Pi notifications (store owner only, max 256)
+- `POST /api/sanads` — Create a documented promise (sanad) for a named Pioneer borrower
+- `GET /api/sanads/mine` — Your sanads as lender or borrower
+- `POST /api/sanads/{id}/guarantor-accept` — Named guarantor accepts with their verified Pi session + typed legal name
+- `POST /api/sanads/{id}/remind` — Lender records a repayment reminder on an open sanad
+- `POST /api/circles/{id}/rounds/{seq}/cover` — Organizer covers one missed contribution from the guarantee fund
+- `GET /api/sanads/{id}/acknowledgment` — The digital acknowledgment (إقرار): immutable terms fingerprinted, participants only
+- `POST /api/circles/shield/plan` — Preview an AssuredCircle plan (position-scaled lock requirements + drip retention) and optionally evaluate one position’s collateral completeness
+- `POST /api/circles` — Create a documented savings circle (جمعية)
+- `GET /api/circles/mine` — Your savings circles as organizer or member
+- `GET /api/circles/{id}` — One circle with round progress (participants only)
+- `POST /api/circles/{id}/rounds/{seq}/open` — Organizer opens a round: one contribution invoice per member
+- `GET /api/sanads/{id}` — One sanad (participants only)
+- `POST /api/sanads/{id}/accept` — Borrower acknowledges the sanad with their verified Pi session
+- `POST /api/sanads/{id}/cancel` — Lender cancels a pending sanad
+- `GET /api/profile/{username}` — Public trust profile computed only from settled receipts and sanads
+- `GET /api/charity/campaigns` — Public charity campaigns with receipt-built ledgers
+- `POST /api/charity/campaigns` — Start a verifiable donation campaign
+- `GET /api/charity/campaigns/{id}` — One campaign with its donation ledger
+- `POST /api/charity/campaigns/{id}/donate` — Create a donation invoice for a campaign (pay it on the app page)
+- `GET /api/store/items` — Public pioneer storefront (content stays locked until paid)
+- `POST /api/store/items` — Publish a digital item for sale (any signed-in Pioneer)
+- `GET /api/store/items/{id}` — One store item (public metadata, never the secret)
+- `GET /api/store/mine` — Your items and sales (signed-in seller view)
+- `GET /api/store/by-invoice/{invoiceId}` — Is this invoice a storefront item?
+- `POST /api/store/unlock` — Unlock purchased content with your settled receipt (buyer only)
+- `DELETE /api/invoices/{id}` — Retire an invoice (history kept)
+- `POST /api/intents` — Create a server-side payment intent from the price book
+- `POST /api/payments/authorize` — Authorize a payment (ALLOW/BLOCK/UNKNOWN). With PI_PIAR1=1 a PIAR/1 receipt is issued before approval
+- `POST /api/payments/complete` — Complete exactly as authorized; a refused authorization can never be completed
+- `POST /api/payments/resume` — Resume an interrupted payment instead of charging twice
+- `POST /api/payments/cancel` — Cancel an approved-but-unsettled payment (refused once PAID)
+- `POST /api/payments/a2u` — App-to-user payout under operator policy (PI_A2U_ENABLED=1, store owner only, per-payment and per-day caps)
+- `GET /api/receipts` — Evidence receipts, newest first, with verdict/kind filters
+- `GET /api/receipts/{id}` — One sealed receipt by id
+- `POST /api/verify/receipt` — Verify an evidence receipt seal (VALID/TAMPERED/INCOMPLETE)
+- `GET /api/assurance` — Recent cg-assurance/1 cases (state, verdict, amount) — the five linked elements are recomputed by verifiers
+- `POST /api/assurance/authorize` — Authorize an intent: seals intent_commitment, policy decision and nonce into one durable case (idempotent)
+- `POST /api/assurance/execute` — Execute the authorized intent exactly once; a changed amount, payee or nonce is refused before the adapter runs
+- `POST /api/assurance/settle` — Complete settlement through the Pi adapter, verify the platform observation and seal the verdict (UNKNOWN stays pending)
+- `POST /api/assurance/verify` — Recompute a case without trusting stored digests; returns valid/verdict/state/failures
+- `GET /api/assurance/{caseId}` — One assurance case and its independent verification
+- `POST /api/proof/build` — Sign a cg-proof/1 Merkle inclusion proof over evidence items (receipts and assurance cases by default)
+- `POST /api/proof/verify` — Verify a cg-proof/1 proof: every item, inclusion path, Merkle root and pinned signature
+- `GET /api/stats` — Receipt counts by verdict and paid total
+- `GET /api/metrics` — Aggregate operations counters (no payment data)
+- `GET /api/anchor` — Signed daily Merkle anchor over the day’s receipts (leaves included)
+- `POST /api/anchor/verify` — Verify an anchor: recompute root + digest, check the issuer signature
+- `POST /api/anchor/publish` — Publish today’s anchor to the configured external witness (PI_ANCHOR_WITNESS_URL)
+- `POST /api/attestations` — Issue a signed merchant attestation over the tenant's verified receipts (owner only, fail-closed)
+- `GET /api/attestations/{id}` — Fetch an issued attestation by id
+- `POST /api/attestations/verify` — Verify a merchant attestation (digest, pinned signature, window, receipt-set binding)
+- `POST /api/partners/settle/quote` — Quote a partner settlement in Pi only: tier terms from settled Pi volume plus a settlement instruction (payoutPreference is the partner’s private off-platform label)
+- `GET /api/bnpl/mine` — The caller’s unified installment schedule grouped by source plan (each facility/sanad on its own), with outstanding total and next due date
+- `GET /api/admin/overview` — Owner-only administration overview (configured owner Pi username): known Pioneers, installment plans, total/outstanding Pi, and who currently owes what
+- `GET /api/bnpl/price` — Live Pi reference price (median of OKX/MEXC/Gate PI/USDT + Kraken official PI/USD, sourcesUsed listed) with cache/stale honesty; 502 PRICE_UNAVAILABLE when no fresh or cached value exists
+- `POST /api/partners/widget/register` — Widget auto-registration beacon: records a partner identity (name/URL/logo/color) the moment the BNPL widget mounts; self-declared, verified:false until an application is approved
+- `GET /api/partners/wall` — Public partners wall data: widget-registered partners (self-declared, verified:false) for the marketing wall
+- `POST /api/bnpl/quote` — Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement
+- `POST /api/finance/shield/passport` — Issue the caller’s repayment passport (signed receipt over verified settlements) plus deterministic RepaymentShield terms; 422 with no settled history
+- `GET /api/subscriptions/me` — CoreGuard Verify Pro status for the signed-in tenant owner (trial or paid entitlement, fail-closed)
+- `POST /api/subscriptions/claim` — Claim a verified 5 Pi subscription payment by txid (Horizon read-back, 7-day recency, single-use)
+- `GET /api/piar1` — PIAR/1 bridge state
+- `POST /api/piar1/verify` — Verify a PIAR/1 receipt offline against the intent it binds (PASS/BLOCK; executionProof NOT_INCLUDED)
+- `GET /api/x402` — x402/2 Pi scheme state
+- `GET /api/x402/requirements/{invoiceId}` — 402 challenge priced from the server-side book (PAYMENT-REQUIRED header)
+- `POST /api/x402/verify` — Verify an x402 Pi payment payload (PIAR/1-backed)
+- `POST /api/x402/settle` — Settle an x402 Pi payment (sandbox settler locally; live settles by Horizon-verified txid)
+- `POST /api/x402/settle-batch` — Settle a batch of x402 Pi payments: validate all first (one invalid item refuses the batch), then settle sequentially (sandbox locally; live by Horizon-verified txids)
+- `GET /api/merchant` — Store identity (owner username only) and claim policy
+- `POST /api/merchant/claim` — One-way sandbox demo claim of an unowned store
+- `GET /api/merchant/summary` — Payment ledger summary (store owner only)
+- `GET /api/badge/{invoiceId}` — Boolean verified badge for an invoice (fails closed)
+- `GET /api/attack/scenarios` — Attack lab scenarios
+- `POST /api/attack/{id}` — Run one attack scenario; sealed receipt returned
+- `GET /api/tenants` — List merchant tenants (owner/admin surface)
+- `POST /api/tenants` — Create a merchant tenant
+- `GET /api/audit` — Tenant audit trail
+- `GET /api/mandates` — List agent mandates (tenant or payer view)
+- `POST /api/mandates` — Create an agent mandate (bounded spending authority)
+- `POST /api/mandates/{id}/revoke` — Revoke an agent mandate
+- `POST /api/mandates/{id}/charge` — Charge against an agent mandate within its caps
+- `GET /api/refunds` — List refunds
+- `POST /api/refunds` — Create a refund
+- `GET /api/disputes` — List disputes
+- `POST /api/disputes` — Open a dispute
+- `POST /api/disputes/{id}/resolve` — Resolve a dispute
+- `GET /api/webhooks` — List outbound webhooks
+- `POST /api/webhooks` — Register an outbound webhook
+- `POST /api/webhooks/{id}/test` — Send a test event to a webhook
+- `GET /api/exports/payments.csv` — Payments CSV export
+- `GET /api/exports/refunds.csv` — Refunds CSV export
+- `GET /api/kpi` — Tenant KPIs
+
+## Errors
+
+- `400` malformed input · `401` no valid session · `403` wrong Pioneer or
+  owner · `404` not found · `409` state conflict · `422` validation or
+  policy · `429` rate limit with `Retry-After` · `5xx` never means success.
+
+Error bodies carry `{ "error": "...", "code": "...", "detail": "..." }`.
+Treat any non-2xx answer as a refusal.
+
+## Examples in the repository
+
+- `examples/bnpl-widget.html` — a full checkout page with the branded widget.
+- `examples/verify-receipt.mjs` — verify a receipt by id from Node.
+- `examples/verify-offline.mjs` — pin the issuer key and verify a receipt
+  offline with the SDK.
+- `examples/partner-apply.mjs` — partner application flow outline.
+
+## Honest limits
+
+CoreGuard does not guarantee that every borrower repays, a fixed fiat value for
+Pi, payment in a systemic collapse, lending by CoreGuard, mainnet, an audit,
+revenue or partners. We make evasion expensive and visible. Any residual is
+reported to the micro-unit, never buried.
+
+## Brand
+
+- Core Orange `#FF8A00` · Ember `#FF5A1F` · Deep Core `#0B0F14` ·
+  Ice White `#F5F7FA` · Graphite `#4A5568`.
+- Display face: Sora. Text face: Inter.
+- Logo: `https://coreguard-verify.vercel.app/assets/brand/shield.png` (512px),
+  `https://coreguard-verify.vercel.app/assets/brand/shield-fire.png` (dark backgrounds).
+- Keep the shield unmodified, keep clear space, do not recolour the mark.
+- Brand page and downloads: https://coreguard-verify.vercel.app/brand.html.
+
+## For AI agents
+
+You can implement an integration from this file alone. Use this order:
+
+1. Read [llms-full.txt](https://coreguard-verify.vercel.app/llms-full.txt) for the full contract.
+2. Choose a path above. Do not invent endpoints: the list is generated from
+   the server's OpenAPI document.
+3. Copy an example from the repository `examples/` folder and replace the
+   origin, merchant name, colours and logo.
+4. Never put a secret in client code. Never mark an order paid on `UNKNOWN`.
+5. Test in sandbox first. The sandbox moves no real Pi.
+6. Before you claim success, call `POST /api/verify/receipt` and require
+   `VALID`.
+
+A safe default prompt:
+
+> Read https://coreguard-verify.vercel.app/llms-full.txt. Add CoreGuard BNPL to this checkout. Keep my
+> existing design, set my brand name and colour, do not add any secret to the
+> browser, and handle BLOCK and UNKNOWN by refusing the order.
+
+## Machine files
+
+- `https://coreguard-verify.vercel.app/llms.txt` — this file.
+- `https://coreguard-verify.vercel.app/llms-full.txt` — complete integration manual.
+- `https://coreguard-verify.vercel.app/api/openapi.json` — OpenAPI 3.1.
+- `https://coreguard-verify.vercel.app/sdk/pi-verify.mjs` — verification SDK.
+- `https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js` — BNPL widget.
+- `https://coreguard-verify.vercel.app/sdk/bnpl-plan.js` — the shared plan calculator.
+- `https://coreguard-verify.vercel.app/manifest.webmanifest` — app manifest.
+
+These files are generated by `scripts/build-llms.mjs` from the OpenAPI
+document, the package versions and the widget. They update with every build;
+CI fails when a checked-in copy is stale.
+

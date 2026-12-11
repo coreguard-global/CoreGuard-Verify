@@ -246,7 +246,7 @@ const main = async () => {
     ok('OG cover is 1200x630', pngSize('og-cover.png') === '1200x630', pngSize('og-cover.png'));
     ok('shield size ramp is complete', pngSize('shield-16.png') === '16x16' && pngSize('shield-256.png') === '256x256' && pngSize('shield.png') === '512x512');
 
-    const pages = ['index.html', 'app.html', 'merchant.html', 'attack.html', 'verify.html', 'demo.html', 'developers.html', 'docs.html', 'privacy.html', 'terms.html', 'brand.html', 'how-it-works.html'];
+    const pages = ['index.html', 'app.html', 'merchant.html', 'attack.html', 'verify.html', 'demo.html', 'developers.html', 'docs.html', 'privacy.html', 'terms.html', 'brand.html', 'how-it-works.html', 'integrate.html'];
     const readPage = (p) => readFileSync(join(ROOT, 'public', p), 'utf8');
     const readSrc = (p) => readFileSync(join(ROOT, p), 'utf8');
     ok('every page carries the icon set and social cards', pages.every((p) => { const h = readPage(p); return h.includes('apple-touch-icon') && h.includes('og:image') && h.includes('twitter:card'); }));
@@ -257,6 +257,20 @@ const main = async () => {
     ok('built shells mount the React roots', pages.every((p) => readPage(p).includes('id="root"')));
     const layoutSrc = readSrc('web/src/components/Layout.tsx');
     const howSrc = readSrc('web/src/pages/HowItWorksPage.tsx');
+    ok(
+      'llms files are shipped and complete',
+      readPage('llms.txt').includes('# CoreGuard Verify') &&
+        readPage('llms.txt').includes('/integrate.html') &&
+        readPage('llms-full.txt').includes('POST /api/verify/receipt')
+    );
+    ok(
+      'README puts the builder contract first',
+      readSrc('README.md').indexOf('llms.txt') < readSrc('README.md').indexOf('## The product')
+    );
+    ok(
+      'integration page is built and linked from the header',
+      readPage('integrate.html').includes('id="root"') && layoutSrc.includes("'/integrate.html'")
+    );
     ok(
       'header and footer link to how-it-works, and the partner anchor exists',
       layoutSrc.includes("href: '/how-it-works.html'") &&

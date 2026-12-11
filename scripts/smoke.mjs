@@ -23,7 +23,7 @@ const PAGES = [
   '/', '/index.html', '/app.html', '/attack.html', '/merchant.html', '/verify.html',
   '/developers.html', '/privacy.html', '/terms.html', '/docs.html', '/demo.html',
   '/brand.html', '/store.html', '/sanad.html', '/charity.html', '/circle.html',
-  '/profile.html', '/partner.html', '/how-it-works.html',
+  '/profile.html', '/partner.html', '/how-it-works.html', '/integrate.html',
 ];
 
 let pass = 0;

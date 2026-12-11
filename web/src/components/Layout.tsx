@@ -67,6 +67,7 @@ const MORE_LINKS: NavLink[] = [
   { href: '/circle.html', label: 'Savings circles' },
   { href: '/charity.html', label: 'Charity box' },
   { href: '/merchant.html', label: 'Merchant hub' },
+  { href: '/integrate.html', label: 'Connect / llms.txt', note: 'For apps, partners and AI agents' },
   { href: '/developers.html', label: 'Developers' },
   { href: '/brand.html', label: 'Brand identity' },
   { href: '/docs.html', label: 'Docs' },

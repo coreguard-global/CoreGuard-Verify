@@ -68,6 +68,9 @@ jobs:
       - name: npm run verify
         run: npm run verify
 
+      - name: Generated llms files are current
+        run: node scripts/build-llms.mjs --check
+
       - name: Standalone receipt verifier
         run: |
           set -euo pipefail

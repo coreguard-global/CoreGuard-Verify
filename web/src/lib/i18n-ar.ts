@@ -785,8 +785,8 @@ export const AR: Record<string, string> = {
 
   /* ------------------------------------------------------------ BNPL home */
   'Pay later. In Pi.': 'ادفع لاحقًا. بالـPi.',
-  'One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You get paid at origination. Every step is sealed in a receipt anyone can verify.':
-    'دفعة واحدة لكل مول وتاجر وتطبيق ومصنع. عميلك يدفع بالـPi على أقساط. وأنت تستلم القيمة عند الشراء. وكل خطوة مختومة بإيصال يستطيع أي أحد التحقق منه.',
+    'One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You are designed to be paid at origination by a licensed partner. Every step is sealed in a receipt anyone can verify.':
+     'دفعة واحدة لكل مول وتاجر وتطبيق ومصنع. عميلك يدفع بالـPi على أقساط. وأنت مصمم لاستلام القيمة عند الإنشاء عبر شريك مرخّص. وكل خطوة مختومة بإيصال يستطيع أي أحد التحقق منه.',
   'See how it works': 'شاهد كيف يعمل',
   'Add it to your checkout': 'أضفه إلى الدفع عندك',
   'Testnet prototype · world-readable evidence · no revenue, customers or partners claimed':
@@ -801,9 +801,9 @@ export const AR: Record<string, string> = {
   'Pay in Pi, on a schedule you can see.': 'ادفع بالـPi وفق جدول تراه بوضوح.',
   'Know your worst case before you sign. The plan shows the most Pi each tranche can ever cost.':
     'اعرف أسوأ حالة قبل التوقيع. الخطة تعرض أقصى Pi يمكن أن تدفعه في كل قسط.',
-  'Get full value at origination.': 'استلم القيمة كاملة عند الشراء.',
-  'The licensed lending partner pays you; the collar reserve absorbs normal volatility, not you alone.':
-    'شريك التمويل المرخّص يدفع لك؛ واحتياطي النطاق يمتص التقلب الطبيعي، لا أنت وحدك.',
+    'Designed to be paid at origination.': 'مصمم للدفع عند الإنشاء.',
+  'When a licensed partner is live, it pays you; the collar reserve absorbs normal volatility, not you alone.':
+     'عند وجود شريك مرخّص، يدفع لك؛ واحتياطي النطاق يمتص التقلب الطبيعي، لا أنت وحدك.',
   'Add one snippet at checkout.': 'أضف مقتطفًا واحدًا في صفحة الدفع.',
   'No keys, no custody, no new checkout to build. The widget previews the plan; CoreGuard issues the binding one.':
     'لا مفاتيح، ولا حفظ أموال، ولا صفحة دفع جديدة تبنيها. الودجت يعاين الخطة وCoreGuard يصدر الملزمة.',

@@ -556,6 +556,10 @@ pre.code {
   color: #cbd5e1;
   margin: 0;
 }
+/* Code columns must shrink: a long line scrolls inside the block, not the grid. */
+.integrate-paths > * { min-width: 0; }
+.integrate-paths pre.code { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 pre.code .c { color: #74839a; }
 pre.code .k { color: var(--orange-hi); }
 pre.code .s { color: var(--allow); }
