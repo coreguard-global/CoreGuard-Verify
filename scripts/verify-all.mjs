@@ -252,7 +252,7 @@ const main = async () => {
     ok('every page carries the icon set and social cards', pages.every((p) => { const h = readPage(p); return h.includes('apple-touch-icon') && h.includes('og:image') && h.includes('twitter:card'); }));
     ok('every page header wears the real shield mark', readSrc('web/src/components/Layout.tsx').includes('/assets/brand/shield.png'));
     ok('no page still references the retired generic mark', pages.every((p) => !readPage(p).includes('/assets/mark.svg')));
-    ok('home hero carries the official dark banner', readSrc('web/src/pages/HomePage.tsx').includes('hero-banner') && readSrc('web/src/pages/HomePage.tsx').includes('/assets/brand/banner-dark.png'));
+    ok('home hero carries the official shield and the BNPL promise', readSrc('web/src/pages/HomePage.tsx').includes('/assets/brand/shield.png') && readSrc('web/src/pages/HomePage.tsx').includes('Buy now.'));
     ok('brand page publishes sizes, colors and downloads', readSrc('web/src/pages/BrandPage.tsx').includes('#FF8A00') && readSrc('web/src/pages/BrandPage.tsx').includes('shield-${s}.png') && readSrc('web/src/pages/BrandPage.tsx').includes('Every size, one shield'));
     ok('built shells mount the React roots', pages.every((p) => readPage(p).includes('id="root"')));
 
@@ -3316,8 +3316,8 @@ const main = async () => {
     const layoutNavSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     ok(
       'the header carries a Buy Now, Pay Later tab and the homepage shows the phrase',
-      layoutNavSource.includes("label: 'Buy Now, Pay Later'") && homeSource.includes('Buy Now, Pay Later · Pi only'),
-      'see Layout NAV_LINKS and the homepage financing section'
+      layoutNavSource.includes("label: 'Buy now, pay later'") && homeSource.includes('BUY NOW, PAY LATER'),
+      'see Layout PRIMARY_LINKS and the homepage BNPL hero'
     );
     const layoutFull = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const phraseEverywhere = ['i18n-ar.ts', 'i18n-fr.ts', 'i18n-es.ts', 'i18n-pt.ts', 'i18n-id.ts', 'i18n-hi.ts'].every((f) =>
@@ -3739,7 +3739,7 @@ const main = async () => {
     const readmeTop2 = readFileSync(join(ROOT, 'README.md'), 'utf8');
     ok(
       'the BNPL card preview is visible at the top of the README and the widget self-versions',
-      readmeTop2.includes('docs/assets/bnpl-card.svg') && widgetSource.includes('WIDGET_VERSION') && widgetSource.includes("'1.2.0'") && widgetSource.includes('shield-mark.svg'),
+      readmeTop2.includes('docs/assets/bnpl-hero.png') && widgetSource.includes('WIDGET_VERSION') && widgetSource.includes("'1.3.0'") && widgetSource.includes('/assets/brand/shield.png'),
       'see README.md and web/public/sdk/cg-bnpl-widget.js'
     );
     ok(
@@ -3883,7 +3883,7 @@ const main = async () => {
     const bnplSource = readFileSync(join(ROOT, 'web/src/pages/BnplPage.tsx'), 'utf8');
     ok(
       'the BNPL demo page mounts the branded widget with the live price path',
-      bnplSource.includes('cg-bnpl-widget.js') && bnplSource.includes('mountBnpl') && bnplSource.includes('Buy Now, Pay Later — in Pi only'),
+      bnplSource.includes('cg-bnpl-widget.js') && bnplSource.includes('mountBnpl') && bnplSource.includes('One checkout.') && bnplSource.includes('See the plan before you commit'),
       'see web/src/pages/BnplPage.tsx'
     );
   }

@@ -1,67 +1,49 @@
 <p align="center">
-  <img src="docs/assets/hero-ecosystem.png" alt="CoreGuard Verify — independent trust and execution verification across Pi Network payments, OpenMind, FABRIC, RoboPay and OM1" width="100%">
+  <img src="public/assets/brand/shield-256.png" alt="CoreGuard shield" width="96">
 </p>
 
-# CoreGuard-Verify — Pi Network
+<h1 align="center">CoreGuard — Buy Now, Pay Later in Pi</h1>
 
-A standalone commercial product in `coreguard-global`, consuming **CoreGuard** as an independent engine.
-This repository now contains a **working testnet prototype**: a Pi app, a merchant hub, an adversarial
-attack lab, an independent receipt verifier, a three-line developer SDK, and retry/resume handling for
-the payments Pi hands back when a flow is interrupted.
-
-Community proposal: [Pi Brainstorm](https://brainstorm.pinet.com/project/6b16fffed95cfa6b6a791af3) ·
-BNPL idea (prepared submission): `docs/BRAINSTORM.md` ·
-PiOS listing request: [pi-apps/PiOS#374](https://github.com/pi-apps/PiOS/pull/374).
-
-```
-npm start          # http://localhost:3000  (zero dependencies, Node 20+)
-```
-
-![CoreGuard BNPL card — Pay with Pi through CoreGuard · Buy Now, Pay Later](docs/assets/bnpl-card.svg)
-
-**Live demo:** https://coreguard-verify.vercel.app/bnpl.html · embed snippet in *Embed BNPL anywhere* below.
-
-## Verify it yourself — no trust required
-
-Don't take this page's word for anything. Everything claimed here is
-reproducible by a stranger with Node 20+, no account and no CoreGuard
-server:
-
-```bash
-npm run verify            # full end-to-end suite (prints its own pass count)
-npm run verify:assurance  # the 12 adversarial scenarios + proof backend
-node scripts/verify-receipt.mjs receipt.json
-node scripts/verify-assurance-case.mjs case.json
-node scripts/verify-proof.mjs proof.json
-```
-
-- Live (testnet) app: https://coreguard-verify.vercel.app — checks run
-  against it in CI on every push
-  ([workflow](https://github.com/coreguard-global/CoreGuard-Verify/actions/workflows/verify.yml)).
-- Signed releases (checksums + SBOM + signature):
-  https://github.com/coreguard-global/CoreGuard-Verify/releases/latest
-- Every previous `NOT_BUILT` / `NOT_PROVEN` label, answered row by row:
-  `docs/ASSURANCE-ACCEPTANCE.md`. The community critique (claims 1–6,
-  weaknesses W1–W4, improvements 1–5), answered item by item:
-  `docs/CRITIQUE-RESPONSE.md`.
-
-If a claim below is wrong, the commands above will say so in minutes —
-that's the point of publishing them first.
-
-If `PI_API_KEY` is present the app talks to the real Pi Platform API. Without it the app runs a
-deterministic **sandbox** ledger, labels itself `SANDBOX` in the UI, and moves no funds.
+<p align="center"><strong>One checkout. More places to shop. Every step sealed in a receipt anyone can verify.</strong></p>
 
 <p align="center">
-  <img src="docs/assets/hero-payment-flow.png" alt="From payment intent through the deterministic authorization gate to an independently verifiable evidence receipt" width="100%">
+  <a href="https://coreguard-verify.vercel.app/bnpl.html">Live demo</a> ·
+  <a href="docs/PI-BNPL.md">BNPL brief</a> ·
+  <a href="contracts/pi-bnpl-escrow">Escrow contract</a> ·
+  <a href="docs/HACKATHON.md">Pi Next demo</a>
 </p>
-<p align="center"><em>Intent → deterministic gate (<b>ALLOW</b> / <b>BLOCK</b> / <b>UNKNOWN</b>) → settlement → independently verifiable evidence receipt.</em></p>
 
-## Embed Buy Now, Pay Later anywhere
+<p align="center">
+  <img src="docs/assets/bnpl-hero.png" alt="CoreGuard BNPL — Buy now. Pay later. In Pi. One checkout for malls, merchants, apps and factories." width="100%">
+</p>
 
-Any mall, merchant, app, company or factory — on Pi or beyond it — adds
-CoreGuard BNPL at checkout with one snippet (English by default, Arabic
-when your page is Arabic; the binding plan is issued server-side after
-official Pi sign-in):
+## The product
+
+CoreGuard BNPL adds installments to any checkout with one snippet. A mall,
+merchant, app, company or factory drops in the widget. The buyer pays in Pi
+over time. The seller is designed to be paid at origination by a licensed
+lending partner; until one is live, plans are indicative. CoreGuard computes,
+seals and proves every step.
+
+**Utility, not price.** A $100 purchase becomes four planned Pi payments, a
+known worst case, and a repayment record the buyer can carry to the next
+lender. A merchant turns a checkout into a relationship without carrying Pi
+volatility alone.
+
+| who | what they get |
+| --- | --- |
+| **Buyer** | A schedule in Pi and a hard cap: the most Pi each tranche can ever cost is shown before signing. |
+| **Seller** | Full value at origination through a licensed lending partner, when one is live; normal volatility is shared by the collar reserve. |
+| **Partner** | One snippet, white-label colours and logo, English and Arabic, no keys and no custody in the widget. |
+
+## How it works
+
+1. **Pick a plan at checkout.** The widget previews the tranches and the
+   floor-price Pi cap for each one.
+2. **Confirm inside CoreGuard.** The Pioneer signs in with the official Pi
+   SDK; the server issues the binding plan.
+3. **Pay in Pi, month by month.** Each installment settles by the collar
+   formula. Every plan sits in one schedule, sealed in receipts.
 
 ```html
 <script type="module">
@@ -71,13 +53,164 @@ official Pi sign-in):
 <div id="bnpl-slot"></div>
 ```
 
-## App owner dashboard
+The widget computes a preview locally. The binding plan is issued
+server-side after official Pi sign-in. Installments settle in Pi only.
 
-The owner-only administration page (`/admin.html`, tab visible solely to
-the configured owner Pi username `eslamheshamX`) shows known Pioneers,
-installment plans and totals, outstanding balances, and who currently
-owes what — server-verified, never shown to any other session. See
-`docs/PI-BNPL.md`.
+### White-label the card
+
+Pass `brandName`, `brandColor` and `logoUrl` to `mountBnpl`. The plan math
+and the receipts stay the same.
+
+```html
+<script type="module">
+  import { mountBnpl } from 'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js';
+  mountBnpl({
+    element: '#bnpl-slot',
+    amountUsd: '100',
+    referencePriceUsd: '1',
+    tranches: 4,
+    brandName: 'Souq Pi',
+    brandColor: '#7C3AED',
+    logoUrl: 'https://souq.example/logo.png',
+  });
+</script>
+<div id="bnpl-slot"></div>
+```
+
+- `brandName` — display name, cut to 40 characters.
+- `brandColor` — `#rrggbb` accent. The widget derives the light and dark
+  shades.
+- `logoUrl` — absolute `http(s)` image. Unsafe values fall back to the
+  official shield.
+- `partnerName` and `primaryColor` work as aliases.
+
+## How repayment is protected
+
+Four barriers, each tied to a sealed record instead of a promise:
+
+| layer | mechanism |
+| --- | --- |
+| **Complete lock** | No new plan while anything is overdue. The next tranche never opens early. |
+| **Revenue intercept** | A fixed share of every verified sale pays the debt first. The rest is released. |
+| **Guarantor first loss** | A named guarantor covers the first loss, so the platform is not the silent payer. |
+| **Freeze and passport** | Overdue terms freeze. The repayment passport carries the record to every lender, offline. |
+
+<p align="center">
+  <img src="docs/assets/bnpl-protection.png" alt="How repayment is protected: complete lock, revenue intercept, guarantor first loss, freeze and passport — with what evasion costs." width="100%">
+</p>
+
+**Evasion has no return.** Hide income and the limit stops growing. Skip a
+tranche and the next one never opens. Spend the sale first and the waterfall
+takes debt service off the top. Start again elsewhere and the passport binds
+the history to the same Pi identity.
+
+The collar shares normal volatility. A $100 plan at $1.00: if Pi falls to
+$0.05, the buyer pays at most 125 Pi and the reserve tops the seller up to
+$80. If Pi rises to $10, the buyer pays 83.33 Pi, the seller still receives
+$100, and the surplus funds the next crash.
+
+## For Pioneers and partners — the full path
+
+The plain guide is `/how-it-works.html`. It covers both sides on one page.
+
+### A Pioneer buys in four steps
+
+1. **Activate with Pi.** Sign in through the official Pi SDK in Pi Browser.
+   The Pi identity is the account. No separate password, no card.
+2. **Pick the item and the plan.** At a partner checkout, choose the number
+   of payments. The card shows the total, the fee and the worst-case Pi per
+   tranche before signing.
+3. **Confirm one plan.** The server issues the binding schedule, not the
+   browser. The partner delivers the item or service.
+4. **Pay the tranches in Pi.** Each payment settles in Pi and is sealed in a
+   receipt. Reminders arrive before the due date.
+
+A late payment freezes the plan, stops new credit and triggers the revenue
+intercept. A guarantor covers the first loss. Past the grace window,
+contradictory evidence can produce `DEFAULT_EVIDENCED`; missing evidence
+stays `UNKNOWN_HOLD`, never a default. The passport carries the record to the
+next lender, offline.
+
+### A partner activates in five steps
+
+1. **Apply and verify.** Company, beneficial owner, country and sanctions
+   attestation. Merchant and finance partners go through KYB.
+2. **Agree terms.** Settlement currency, merchant discount, plan presets,
+   refunds and disputes.
+3. **Test in sandbox.** Mount the widget, run a quote, a repayment and a
+   refusal.
+4. **Embed one snippet.** White-label name, colour and logo. No keys and no
+   custody in the browser widget.
+5. **Go live.** Publish disclosures, support route, refund policy and the
+   licensed partner for the country.
+
+### Who pays whom
+
+- **The buyer pays Pi only.** Every installment is denominated and settled in
+  Pi.
+- **The partner is designed to be paid at origination** by a licensed lending
+  partner. The partner does not wait for the buyer and does not carry Pi price
+  risk.
+- **The partner settles in its own currency.** Pi, cash or a local currency
+  through the licensed partner. Accepting Pi directly is welcome but not
+  required.
+
+No system can promise zero loss. Collateral, revenue intercept, a guarantor
+and a reserve make evasion expensive. Origination pauses when the reserve is
+thin. Any residual is reported to the micro-unit. The partner is designed to
+be paid at origination by the licensed partner; CoreGuard does not lend and
+does not hold customer Pi.
+
+> **What we do not guarantee**
+>
+> - That every borrower repays. A systemic collapse, a borrower with no
+>   assets, or a majority of price sources acting together can still leave a
+>   loss.
+> - A fixed fiat value for Pi.
+> - Lending by CoreGuard. A licensed partner disburses.
+> - Mainnet, an audit, revenue, customers or partners.
+>
+> We make evasion expensive and visible. Evasion has no return. We report any
+> residual to the micro-unit, never bury it. Financing is indicative until a
+> licensed partner disburses in your country.
+
+<p align="center">
+  <img src="docs/assets/bnpl-page.png" alt="CoreGuard BNPL page — one checkout, more places to shop, live plan preview." width="100%">
+</p>
+
+## On-chain rail
+
+`contracts/pi-bnpl-escrow` implements the same collar on Soroban:
+value-denominated plans, band-clamped pricing, merchant floor top-ups from a
+reserve address, moon surpluses credited to that reserve, drift-free
+schedules, evidenced default past grace, and batch processing with failure
+isolation. 8/8 unit tests pass; the WASM builds at 38,420 bytes. Companion
+specification: PiRC3 (PiNetwork/PiRC#416) and the reference contract
+(PiNetwork/SmartContracts#19).
+
+## Verify it yourself — no account needed
+
+A stranger with Node 20+, no account and no CoreGuard server can reproduce
+the checks:
+
+```bash
+npm run verify            # full end-to-end suite
+npm run verify:assurance  # adversarial scenarios + proof backend
+node scripts/verify-receipt.mjs receipt.json
+```
+
+- Live (testnet): https://coreguard-verify.vercel.app — CI checks it on every push.
+- Signed releases: https://github.com/coreguard-global/CoreGuard-Verify/releases/latest
+- Every `NOT_BUILT` / `NOT_PROVEN` label, answered: `docs/ASSURANCE-ACCEPTANCE.md`.
+- The community critique, answered item by item: `docs/CRITIQUE-RESPONSE.md`.
+
+`VERIFIED != SAFE` and `UNKNOWN != success`. The Pi app is on testnet; mainnet
+needs Pi Core Team approval for the incoming multisig wallet.
+
+## The verification engine
+
+Everything above runs on the same CoreGuard engine: authorization before the
+wallet opens, fail-closed verdicts, and receipts anyone can replay.
 
 ## What the product does
 

@@ -9,7 +9,8 @@
   },
   "main": "./src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./bnpl-plan": "./bnpl-plan.js"
   },
   "scripts": {
     "test": "node --test test/*.test.js",
