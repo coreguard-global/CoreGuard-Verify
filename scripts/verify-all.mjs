@@ -246,7 +246,7 @@ const main = async () => {
     ok('OG cover is 1200x630', pngSize('og-cover.png') === '1200x630', pngSize('og-cover.png'));
     ok('shield size ramp is complete', pngSize('shield-16.png') === '16x16' && pngSize('shield-256.png') === '256x256' && pngSize('shield.png') === '512x512');
 
-    const pages = ['index.html', 'app.html', 'merchant.html', 'attack.html', 'verify.html', 'demo.html', 'developers.html', 'docs.html', 'privacy.html', 'terms.html', 'brand.html'];
+    const pages = ['index.html', 'app.html', 'merchant.html', 'attack.html', 'verify.html', 'demo.html', 'developers.html', 'docs.html', 'privacy.html', 'terms.html', 'brand.html', 'how-it-works.html'];
     const readPage = (p) => readFileSync(join(ROOT, 'public', p), 'utf8');
     const readSrc = (p) => readFileSync(join(ROOT, p), 'utf8');
     ok('every page carries the icon set and social cards', pages.every((p) => { const h = readPage(p); return h.includes('apple-touch-icon') && h.includes('og:image') && h.includes('twitter:card'); }));
@@ -255,6 +255,16 @@ const main = async () => {
     ok('home hero carries the official shield and the BNPL promise', readSrc('web/src/pages/HomePage.tsx').includes('/assets/brand/shield.png') && readSrc('web/src/pages/HomePage.tsx').includes('Buy now.'));
     ok('brand page publishes sizes, colors and downloads', readSrc('web/src/pages/BrandPage.tsx').includes('#FF8A00') && readSrc('web/src/pages/BrandPage.tsx').includes('shield-${s}.png') && readSrc('web/src/pages/BrandPage.tsx').includes('Every size, one shield'));
     ok('built shells mount the React roots', pages.every((p) => readPage(p).includes('id="root"')));
+    const layoutSrc = readSrc('web/src/components/Layout.tsx');
+    const howSrc = readSrc('web/src/pages/HowItWorksPage.tsx');
+    ok(
+      'header and footer link to how-it-works, and the partner anchor exists',
+      layoutSrc.includes("href: '/how-it-works.html'") &&
+        layoutSrc.includes('href="/how-it-works.html"') &&
+        layoutSrc.includes('href="/how-it-works.html#partners"') &&
+        howSrc.includes('id="partners"'),
+      'see Layout PRIMARY_LINKS/FooterFull and HowItWorksPage'
+    );
 
     const manifest = await req('/manifest.webmanifest');
     let parsed = null;

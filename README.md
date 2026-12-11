@@ -163,16 +163,30 @@ does not hold customer Pi.
 
 > **What we do not guarantee**
 >
-> - That every borrower repays. A systemic collapse, a borrower with no
->   assets, or a majority of price sources acting together can still leave a
->   loss.
+> - That every borrower repays.
 > - A fixed fiat value for Pi.
+> - Payment in a systemic collapse.
 > - Lending by CoreGuard. A licensed partner disburses.
-> - Mainnet, an audit, revenue, customers or partners.
+> - Mainnet, an audit, revenue or partners.
 >
-> We make evasion expensive and visible. Evasion has no return. We report any
-> residual to the micro-unit, never bury it. Financing is indicative until a
-> licensed partner disburses in your country.
+> A systemic collapse, a borrower with no assets, or a majority of price
+> sources acting together can still leave a loss. We make evasion expensive
+> and visible. Evasion has no return. We report any residual to the micro-unit,
+> never bury it. Financing is indicative until a licensed partner disburses in
+> your country.
+>
+> **ما لا نضمنه**
+>
+> - أن يسدد كل مقترض.
+> - قيمة نقدية ثابتة لـPi.
+> - الدفع عند انهيار شامل.
+> - الإقراض من CoreGuard. الشريك المرخّص يصرف.
+> - الشبكة الرئيسية أو التدقيق أو الإيراد أو الشركاء.
+>
+> الانهيار الشامل، أو مقترض بلا أصول، أو أغلبية مصادر السعر تتفق معًا، قد
+> تترك خسارة. نجعل الهروب مكلفًا ومرئيًا. الهروب لا مردود له. نبلغ عن أي
+> خسارة متبقية بدقة الوحدة الدقيقة، ولا نخفيها. التمويل إرشادي حتى يصرف
+> شريك مرخّص في بلدك.
 
 <p align="center">
   <img src="docs/assets/bnpl-page.png" alt="CoreGuard BNPL page — one checkout, more places to shop, live plan preview." width="100%">

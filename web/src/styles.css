@@ -717,16 +717,6 @@ pre.code .s { color: var(--allow); }
 @media (max-width: 640px) {
   body { font-size: 14.5px; }
   .hero { padding: 44px 0 34px; }
-  .nav-in { height: auto; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; gap: 10px; }
-  .nav-links {
-    width: 100%; margin-left: 0; gap: 2px; flex-wrap: nowrap;
-    overflow-x: auto; padding-bottom: 2px;
-    scrollbar-width: none; -webkit-overflow-scrolling: touch;
-    -webkit-mask-image: linear-gradient(to right, #000 94%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 94%, transparent 100%);
-  }
-  .nav-links::-webkit-scrollbar { display: none; }
-  .nav-links a { padding: 7px 10px; font-size: 12.5px; }
   .split, .split-attack { grid-template-columns: 1fr; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -780,26 +770,11 @@ pre.code .s { color: var(--allow); }
   .badge-preview { flex-wrap: wrap; }
 }
 
-/* narrow phones: wrap the links instead of scrolling a half-cut label */
-@media (max-width: 520px) {
-  .nav-links {
-    flex-wrap: wrap; gap: 0 2px; row-gap: 2px;
-    overflow-x: visible;
-    -webkit-mask-image: none; mask-image: none;
-  }
-  .nav-links a { padding: 6px 8px; font-size: 12px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
 
-/* Header density: 13 product links must stay on one line on a laptop. */
 .brand .brand-tag { display: none; }
-@media (min-width: 941px) {
-  .nav-links { gap: 2px; }
-  .nav-links a { padding: 6px 7px; font-size: 12px; }
-}
 
 /* ------------------------------------------------ accessibility + i18n (P5)
    English is the default and the HTML is English; everything below only touches

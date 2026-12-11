@@ -23,7 +23,7 @@ const PAGES = [
   '/', '/index.html', '/app.html', '/attack.html', '/merchant.html', '/verify.html',
   '/developers.html', '/privacy.html', '/terms.html', '/docs.html', '/demo.html',
   '/brand.html', '/store.html', '/sanad.html', '/charity.html', '/circle.html',
-  '/profile.html', '/partner.html',
+  '/profile.html', '/partner.html', '/how-it-works.html',
 ];
 
 let pass = 0;
@@ -118,6 +118,15 @@ try {
     ok(`${page} bundle serves (with shared chunks)`, !failed && bundle.length > 1000, failed || `${(bundle.length / 1024).toFixed(1)}KB`);
     ok(`${page} carries the skip link in its bundle`, bundle.includes('skip-link') && bundle.includes('#main'));
   }
+
+  const howRes = await fetch(`${base}/how-it-works.html`);
+  const howHtml = await howRes.text();
+  const { text: howBundle, failed: howFailed } = await bundleTextFor(howHtml);
+  ok(
+    'how-it-works header and footer links are served',
+    howRes.ok && !howFailed && howBundle.includes('/how-it-works.html') && howBundle.includes('#partners'),
+    howFailed || `${(howBundle.length / 1024).toFixed(1)}KB`
+  );
 
   const cssHref = (await (await fetch(`${base}/`)).text()).match(/href="(\/assets\/[^"]+\.css)"/)?.[1];
   ok('the shell links the built stylesheet', Boolean(cssHref), cssHref || 'none found');

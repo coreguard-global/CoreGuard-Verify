@@ -303,6 +303,12 @@ jobs:
       - name: CoreGuard Verify SDK tests
         run: npm test
 
+      - name: BNPL widget and shared plan tests
+        run: node --test test/bnpl-widget.test.js
+
+      - name: Generated browser copy matches sdk/bnpl-plan.js
+        run: node ../scripts/sync-bnpl-plan.mjs --check
+
       - name: CoreGuard Verify SDK demo
         run: npm run demo
 

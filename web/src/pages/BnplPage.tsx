@@ -27,10 +27,42 @@ const BARRIERS: Array<{ t: string; s: string }> = [
   { t: 'Freeze and passport', s: 'Overdue terms freeze. The record travels with the borrower, offline.' },
 ];
 
+/* Local to this page: the global dictionary would add these bytes to every
+ * page and push the app page over its weight budget. */
+const GUARANTEE = {
+  en: {
+    title: 'What we do not guarantee',
+    pill: 'NOT GUARANTEED',
+    intro: 'We make evasion expensive and visible. We cannot promise repayment.',
+    items: [
+      'That every borrower repays.',
+      'A fixed fiat value for Pi.',
+      'Payment in a systemic collapse.',
+      'Lending by CoreGuard. A licensed partner disburses.',
+      'Mainnet, an audit, revenue or partners.',
+    ],
+    residual: 'Any residual is reported to the micro-unit, never buried.',
+  },
+  ar: {
+    title: 'ما لا نضمنه',
+    pill: 'غير مضمون',
+    intro: 'نجعل الهروب مكلفًا ومرئيًا. ولا نستطيع أن نَعِد بالسداد.',
+    items: [
+      'أن يسدد كل مقترض.',
+      'قيمة نقدية ثابتة لـPi.',
+      'الدفع عند انهيار شامل.',
+      'الإقراض من CoreGuard. الشريك المرخّص يصرف.',
+      'الشبكة الرئيسية أو التدقيق أو الإيراد أو الشركاء.',
+    ],
+    residual: 'أي خسارة متبقية تُبلَّغ بدقة الوحدة الدقيقة، ولا تُخفى أبدًا.',
+  },
+};
+
 export default function BnplPage() {
   const [amount, setAmount] = useState('100');
   const [tranches, setTranches] = useState('4');
   const [lang, setLangState] = useState(currentLang);
+  const g = GUARANTEE[lang === 'ar' ? 'ar' : 'en'];
 
   useEffect(() => {
     setLangState(currentLang());
@@ -216,19 +248,17 @@ export default function BnplPage() {
 
             <div className="card mt-14" style={{ borderColor: 'var(--orange)', background: 'rgba(255,138,0,0.06)' }}>
               <div className="card-hd">
-                <h3>What we do not guarantee</h3>
-                <span className="pill pill-unknown">NOT GUARANTEED</span>
+                <h3>{g.title}</h3>
+                <span className="pill pill-unknown">{g.pill}</span>
               </div>
-              <p className="small muted">We make evasion expensive and visible. We cannot promise repayment.</p>
+              <p className="small muted">{g.intro}</p>
               <ul className="small muted" style={{ margin: '10px 0 0', paddingInlineStart: 18 }}>
-                <li>That every borrower repays.</li>
-                <li>A fixed fiat value for Pi.</li>
-                <li>Payment in a systemic collapse.</li>
-                <li>Lending by CoreGuard. A licensed partner disburses.</li>
-                <li>Mainnet, an audit, revenue or partners.</li>
+                {g.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
               </ul>
               <p className="small muted" style={{ margin: '8px 0 0' }}>
-                Any residual is reported to the micro-unit, never buried.
+                {g.residual}
               </p>
             </div>
           </div>
