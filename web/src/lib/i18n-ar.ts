@@ -887,6 +887,7 @@ export const AR: Record<string, string> = {
   'Apply as partner': 'تقدّم كشريك',
   'Company': 'الشركة',
   'NO FREE EXIT': 'لا خروج مجاني',
+  'What we do not claim.': 'ما لا ندّعيه.',
   /* partner page */
   'For merchants, malls, apps & companies · BNPL gateway · ': 'للتجار والمولات والتطبيقات والشركات · بوابة تقسيط · ',
   'Add installments. Keep your currency.': 'أضف التقسيط. احتفظ بعملتك.',
