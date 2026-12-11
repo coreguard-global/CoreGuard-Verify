@@ -266,3 +266,21 @@ export function resolveReferencePrice(bodyValue, envValue) {
   const chosen = envValue != null && String(envValue).trim() !== '' ? envValue : bodyValue;
   return fromMicro(toMicro(chosen, 'referencePriceUsd'));
 }
+
+/** Exact decimal addition for USD micro amounts (reserve accounting). */
+export function addUsd(a, b) {
+  return fromMicro(toMicro(a, 'a') + toMicro(b, 'b'));
+}
+
+/**
+ * Reserve contribution for an origination: the reserve share of the
+ * merchant-discount fee, in USD. Defaults mirror planBnpl
+ * (250 bps fee, 30% of fee to reserve).
+ */
+export function reserveContributionFor({ valueUsd, feeBps = BNPL_DEFAULTS.feeBps, reserveSharePctOfFee = BNPL_DEFAULTS.reserveSharePctOfFee } = {}) {
+  const total = toMicro(valueUsd, 'valueUsd');
+  const fee = validatePct('feeBps', feeBps, 0, 2000);
+  const share = validatePct('reserveSharePctOfFee', reserveSharePctOfFee, 0, 100);
+  const feeTotal = (total * BigInt(fee) + 5000n) / 10000n;
+  return fromMicro((feeTotal * BigInt(share)) / 100n);
+}

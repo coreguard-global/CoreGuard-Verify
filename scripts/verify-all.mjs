@@ -24,8 +24,8 @@ import { auditEvidenceFile } from '../server/evidence.mjs';
 import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
-import { evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
-import { getPiPriceUsd, resetPiPriceCache } from '../server/pi-price.mjs';
+import { addUsd, evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
+import { getPiPriceUsd, parseGateTicker, parseMexcTicker, parseOkxTicker, resetPiPriceCache } from '../server/pi-price.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -3856,7 +3856,7 @@ const main = async () => {
     const priceHttp = await req('/api/bnpl/price');
     ok(
       'the live price endpoint answers honestly (fresh price or explicit unavailability)',
-      (priceHttp.status === 200 && /^[\d.]+$/.test(priceHttp.json?.priceUsd || '') && String(priceHttp.json?.source || '').startsWith('OKX')) ||
+      (priceHttp.status === 200 && /^[\d.]+$/.test(priceHttp.json?.priceUsd || '') && /^(OKX|MEDIAN)$/.test(String(priceHttp.json?.source || ''))) ||
         (priceHttp.status === 502 && priceHttp.json?.code === 'PRICE_UNAVAILABLE'),
       `got ${priceHttp.status} ${JSON.stringify(priceHttp.json)}`
     );
@@ -3885,6 +3885,56 @@ const main = async () => {
       'the BNPL demo page mounts the branded widget with the live price path',
       bnplSource.includes('cg-bnpl-widget.js') && bnplSource.includes('mountBnpl') && bnplSource.includes('Buy Now, Pay Later — in Pi only'),
       'see web/src/pages/BnplPage.tsx'
+    );
+  }
+
+  section('Multi-source median price and auto-funded reserve');
+  {
+    resetPiPriceCache();
+    const fakeByUrl = async (url) => {
+      const u = String(url);
+      if (u.includes('mexc')) return { ok: true, json: async () => ({ symbol: 'PIUSDT', price: '1.02' }) };
+      if (u.includes('gateio')) return { ok: true, json: async () => [{ currency_pair: 'PI_USDT', last: '2.00' }] };
+      return { ok: true, json: async () => ({ code: '0', data: [{ instId: 'PI-USDT', last: '1.00' }] }) };
+    };
+    const medianPrice = await getPiPriceUsd({
+      fetchImpl: fakeByUrl,
+      now: 5000000,
+      sources: [
+        { id: 'OKX', url: 'https://x/okx', parse: parseOkxTicker },
+        { id: 'MEXC', url: 'https://x/mexc', parse: parseMexcTicker },
+        { id: 'GATE', url: 'https://x/gateio', parse: parseGateTicker },
+      ],
+    });
+    ok(
+      'the multi-source median rejects the outlier exchange',
+      medianPrice.priceUsd === '1.01' && medianPrice.source === 'MEDIAN' && JSON.stringify(medianPrice.sourcesUsed) === '["OKX","MEXC"]',
+      JSON.stringify(medianPrice)
+    );
+    resetPiPriceCache();
+    const reserveUser = await signIn('bnpl_reserve_user');
+    const quoteBefore = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: reserveUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1' },
+    });
+    const reserveBefore = quoteBefore.json?.origination?.reserveUsd || '0';
+    const creation = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: reserveUser.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1' },
+    });
+    const quoteAfter = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: reserveUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1' },
+    });
+    ok(
+      'originating a BNPL facility auto-credits the volatility reserve',
+      creation.status === 201 &&
+        creation.json?.facility?.bnplValueUsd === '40' &&
+        quoteAfter.json?.origination?.reserveUsd === addUsd(reserveBefore, '0.3'),
+      `before=${reserveBefore} after=${quoteAfter.json?.origination?.reserveUsd} create=${creation.status}`
     );
   }
 

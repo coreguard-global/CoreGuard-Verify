@@ -45,7 +45,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
-import { evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, evaluateOrigination, planBnpl, reserveContributionFor, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { getPiPriceUsd } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
@@ -2597,6 +2597,14 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   if (!Number.isFinite(amountPi) || amountPi <= 0 || amountPi > 10000) {
     return json(res, 400, { error: 'a positive amountPi (<= 10000) is required' });
   }
+  let bnplContribution = null;
+  if (body.bnplValueUsd != null) {
+    try {
+      bnplContribution = reserveContributionFor({ valueUsd: body.bnplValueUsd });
+    } catch (err) {
+      return json(res, 422, { error: err.message, code: 'INVALID_BNPL_VALUE' });
+    }
+  }
   const rawCount = Number(body.tranches ?? 3);
   const trancheCount = Number.isFinite(rawCount) ? Math.min(12, Math.max(2, Math.round(rawCount))) : 3;
   const rawInterval = Number(body.intervalDays ?? 30);
@@ -2647,6 +2655,11 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     createdAt: new Date().toISOString(),
     completedAt: null,
   };
+  if (bnplContribution != null) {
+    facility.bnplValueUsd = String(body.bnplValueUsd);
+    facility.bnplReferencePriceUsd = body.referencePriceUsd != null ? String(body.referencePriceUsd) : null;
+    db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), bnplContribution);
+  }
   db().facilities.unshift(facility);
   save();
   event('facility.created', { facilityId, purpose, totalPi: facility.totalPi, actor: ctx.session.username });
@@ -2774,6 +2787,7 @@ route('GET', '/api/bnpl/price', async (req, res) => {
       priceUsd: live.priceUsd,
       source: live.source,
       fetchedAt: new Date(live.fetchedAt).toISOString(),
+      sourcesUsed: live.sourcesUsed || [live.source],
       stale: live.stale,
     }, cors);
   } catch (err) {
@@ -2873,6 +2887,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
     // price is only a fallback for demos and is labelled as such.
     let referencePriceUsd;
     let priceSource;
+    let priceSourcesUsed = null;
     let priceFetchedAt = null;
     if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
       referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
@@ -2883,7 +2898,15 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
     } else {
       const live = await getPiPriceUsd();
       referencePriceUsd = live.priceUsd;
-      priceSource = live.stale ? 'OKX_CACHE_STALE' : 'OKX_LIVE';
+      priceSource =
+        live.source === 'MEDIAN'
+          ? live.stale
+            ? 'MULTI_SOURCE_STALE'
+            : 'MULTI_SOURCE_LIVE'
+          : live.stale
+            ? 'OKX_CACHE_STALE'
+            : 'OKX_LIVE';
+      priceSourcesUsed = live.sourcesUsed || null;
       priceFetchedAt = new Date(live.fetchedAt).toISOString();
     }
     const plan = planBnpl({
@@ -2909,7 +2932,17 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       requestedPi: usdToPiAtPrice({ valueUsd: body.amountUsd, priceUsd: body.referencePriceUsd }),
       guarantorStakePi: body.guarantorStakePi != null ? String(body.guarantorStakePi) : '0',
     });
-    const origination = evaluateOrigination({ reserveUsd, openValueUsd: String(db().bnplOpenValueUsd || '0') });
+    let openValueUsd = '0';
+    {
+      let total = 0;
+      for (const f of db().facilities || []) {
+        if (!f.bnplValueUsd) continue;
+        const pending = (f.tranches || []).filter((t) => t.status !== 'paid').length;
+        total += (Number(f.bnplValueUsd) * pending) / Math.max(1, (f.tranches || []).length || 1);
+      }
+      openValueUsd = total.toFixed(2);
+    }
+    const origination = evaluateOrigination({ reserveUsd, openValueUsd });
     const preview =
       body.priceNowUsd != null
         ? settleInstallment({
@@ -2920,7 +2953,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             reserveBalanceUsd: reserveUsd,
           })
         : null;
-    json(res, 200, { plan, origination, preview, creditLine, priceSource, priceFetchedAt, currency: 'PI' });
+    json(res, 200, { plan, origination, preview, creditLine, priceSource, priceSourcesUsed, priceFetchedAt, currency: 'PI' });
   } catch (err) {
     const unavailable = err?.code === 'PRICE_UNAVAILABLE';
     json(res, unavailable ? 502 : 422, { error: err.message, code: unavailable ? 'PRICE_UNAVAILABLE' : 'INVALID_BNPL' });
