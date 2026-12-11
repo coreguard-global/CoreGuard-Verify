@@ -74,6 +74,12 @@ These are the honest remainders. None of them is hidden behind a green check.
   value (1/$ merchant-funded, 0.1/$ platform-funded), designed to map
   to the official Pi Launchpad engagement-score mechanism. Points are
   not a token.
+- **Term governance**: profiles carry `maxTermMonths` (hard max 36;
+  mall ceiling overrides tenant choice; over-term quotes/facilities
+  refused 422, never clamped). Fees uplift +25 bps per year beyond
+  12 months on both rails. Non-Pi instructions track partner
+  acknowledgement (`AWAITING_PARTNER_EXECUTION` → `PARTNER_ACKNOWLEDGED`
+  via secret-gated ack endpoint).
 - **Token/NFT**: roadmap only (`docs/CUBE-ENERGY-ROADMAP-2027.md`, page at
   `/roadmap.html`) — Cube Energy (CUBE, fixed 200,000,000 max supply)
   launch window targeted H2 2027 and Founder Merchant NFT Q4 2027,
@@ -96,7 +102,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 638 end-to-end checks against a local sandbox server
+npm run verify              # 644 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

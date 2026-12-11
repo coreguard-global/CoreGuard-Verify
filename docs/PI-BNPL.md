@@ -336,6 +336,21 @@ and settled volume attribute correctly at any tenant count (one
 mall integration, N independent tenants). The quote labels which
 source governed (`profileSource: "tenant" | "mall-default"`).
 
+**Term limits up to 36 months, governed per tenant and per mall.**
+Profiles carry `maxTermMonths` (tenant default 12; system hard max 36;
+a mall-default profile's value is a ceiling over every tenant in that
+mall — a tenant choosing 36 under a 6-month mall ceiling is capped at
+6). Quotes and facilities beyond the effective limit are refused
+`422 TERM_EXCEEDS_PROFILE_MAX`, never silently clamped when a profile
+governs. Longer terms pay more on both rails: beyond 12 months the
+fee rises +25 bps per additional year (36 months = +50 bps), so a
+3-year plan is also the most profitable per dollar for platform and
+merchant-financier alike. Non-Pi instructions start
+`AWAITING_PARTNER_EXECUTION`; the licensed partner acknowledges via
+`POST /api/partners/settlement-instruction/ack` with the profile's
+`settlementAckSecret` (issued to the profile owner at registration),
+which records execution against the frozen instruction.
+
 ### Why the customer ever deep-links to CoreGuard (the mall owner's question)
 
 If the customer pays in full, there is no reason to leave the mall —

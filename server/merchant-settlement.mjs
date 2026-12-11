@@ -57,6 +57,18 @@ const ALLOWED_NETWORKS = Object.freeze({
   CASH: Object.freeze(['CASH_AGENT']),
 });
 export const RESERVE_COVER_PREMIUM_BPS = 50;
+export const HARD_MAX_TERM_MONTHS = 36;
+
+/**
+ * Longer terms cost more to carry, so fees rise with term length:
+ * +25 bps per additional year beyond the first 12 months (cap +75).
+ * At the 36-month ceiling that is +50 bps on either rail.
+ */
+export function termUpliftBps(termMonths) {
+  const months = Number(termMonths || 0);
+  if (!Number.isFinite(months) || months <= 12) return 0;
+  return Math.min(75, 25 * Math.ceil((months - 12) / 12));
+}
 export const ENGINE_FEE_TIERS = Object.freeze([
   Object.freeze({ minSettledUsd: 0, feeBps: 100 }),
   Object.freeze({ minSettledUsd: 1000, feeBps: 75 }),
@@ -165,11 +177,22 @@ export function normalizeSettlementProfile(body = {}, { walletAddress = null } =
     payoutDestination = destinationRaw;
   }
 
+  let maxTermMonths;
+  if (body.maxTermMonths == null) {
+    maxTermMonths = merchantId === MALL_DEFAULT_MERCHANT_ID ? HARD_MAX_TERM_MONTHS : 12;
+  } else {
+    maxTermMonths = Math.trunc(Number(body.maxTermMonths));
+    if (!Number.isFinite(Number(body.maxTermMonths)) || maxTermMonths < 1 || maxTermMonths > HARD_MAX_TERM_MONTHS) {
+      throw new TypeError(`maxTermMonths must be an integer in [1, ${HARD_MAX_TERM_MONTHS}]`);
+    }
+  }
+
   return {
     merchantId,
     mallId,
     tenantKey: mallId ? `${mallId}/${merchantId}` : merchantId,
     model,
+    maxTermMonths,
     hybridInstantPct,
     reserveCover: model === 'MERCHANT_FUNDED' && body.reserveCover === true,
     payout: { asset: payoutAsset, network: payoutNetwork, destination: payoutDestination },
@@ -194,18 +217,22 @@ const DISCLOSURES = [
  * customer's collar terms are never changed by the profile — this only
  *itemizes where the merchant's money goes and what the platform earns.
  */
-export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantFundedUsd = '0' } = {}) {
+export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantFundedUsd = '0', termMonths = null } = {}) {
   if (!profile || typeof profile !== 'object') throw new TypeError('a registered settlement profile is required');
   const total = toMicro(valueUsd, 'valueUsd');
   if (total <= 0n) throw new TypeError('valueUsd must be greater than zero');
   const platformFunded = profile.model === 'PLATFORM_FUNDED';
   const instantMicro = platformFunded ? (total * BigInt(profile.hybridInstantPct || 0)) / 100n : 0n;
+  const upliftBps = termUpliftBps(termMonths || 0);
   let fees;
   if (platformFunded) {
-    const feeTotal = bpsOf(total, 250);
-    const reserveMicro = toMicro(reserveContributionFor({ valueUsd: fromMicro(total) }), 'reserveContributionUsd');
+    const discountFeeBps = 250 + upliftBps;
+    const feeTotal = bpsOf(total, discountFeeBps);
+    const reserveMicro = toMicro(reserveContributionFor({ valueUsd: fromMicro(total), feeBps: discountFeeBps }), 'reserveContributionUsd');
     fees = {
       kind: 'MERCHANT_DISCOUNT',
+      merchantDiscountFeeBps: discountFeeBps,
+      termUpliftBps: upliftBps,
       merchantDiscountFeeUsd: fromMicro(feeTotal),
       reserveContributionUsd: fromMicro(reserveMicro),
       platformNetUsd: fromMicro(feeTotal - reserveMicro),
@@ -213,12 +240,13 @@ export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantF
       reserveCoverPremiumUsd: '0',
     };
   } else {
-    const engineBps = engineFeeBpsForSettledUsd(settledMerchantFundedUsd);
+    const engineBps = engineFeeBpsForSettledUsd(settledMerchantFundedUsd) + upliftBps;
     const engineMicro = bpsOf(total, engineBps);
     const premiumMicro = profile.reserveCover ? bpsOf(total, RESERVE_COVER_PREMIUM_BPS) : 0n;
     fees = {
       kind: 'ENGINE_FEE',
       engineFeeBps: engineBps,
+      termUpliftBps: upliftBps,
       engineFeeUsd: fromMicro(engineMicro),
       platformNetUsd: fromMicro(engineMicro),
       reserveCoverPremiumBps: profile.reserveCover ? RESERVE_COVER_PREMIUM_BPS : 0,
@@ -244,6 +272,8 @@ export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantF
       destinationMasked: maskDestination(profile.payout.destination),
     },
     reserveCover: profile.reserveCover === true,
+    termMonthsApplied: termMonths == null ? null : Math.round(Number(termMonths) * 100) / 100,
+    maxTermMonths: profile.maxTermMonths ?? null,
     fees,
     pointsRatePerUsd: platformFunded ? '0.1' : '1',
     maxPointsAtFullSettlement: fromMicro(platformFunded ? total / 10n : total),
@@ -256,7 +286,7 @@ const INSTRUCTION_CORE_KEYS = [
   'type', 'v', 'facilityId', 'mallId', 'merchantId', 'tenantKey', 'model',
   'hybridInstantPct', 'totalValueUsd', 'instantUsd', 'holdbackUsd',
   'payoutAsset', 'payoutNetwork', 'payoutDestination', 'reserveCover',
-  'fees', 'issuedAt',
+  'termMonthsApplied', 'fees', 'issuedAt',
 ];
 
 /**
@@ -264,9 +294,9 @@ const INSTRUCTION_CORE_KEYS = [
  * origination: digest-sealed over canonical JSON so any later edit
  * (destination, amounts, fees) is detectable offline.
  */
-export function buildSettlementInstruction({ profile, facilityId, valueUsd, settledMerchantFundedUsd = '0', issuedAt = new Date().toISOString() } = {}) {
+export function buildSettlementInstruction({ profile, facilityId, valueUsd, settledMerchantFundedUsd = '0', termMonths = null, issuedAt = new Date().toISOString() } = {}) {
   if (!facilityId) throw new TypeError('facilityId is required');
-  const preview = buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantFundedUsd });
+  const preview = buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantFundedUsd, termMonths });
   const core = {
     type: INSTRUCTION_VERSION,
     v: SETTLEMENT_SWITCH_VERSION,
@@ -283,6 +313,7 @@ export function buildSettlementInstruction({ profile, facilityId, valueUsd, sett
     payoutNetwork: profile.payout.network,
     payoutDestination: profile.payout.destination,
     reserveCover: preview.reserveCover,
+    termMonthsApplied: preview.termMonthsApplied,
     fees: preview.fees,
     issuedAt: String(issuedAt),
   };
@@ -293,6 +324,11 @@ export function buildSettlementInstruction({ profile, facilityId, valueUsd, sett
     digest,
     currency: 'PI_VALUE_USD_EQUIVALENT',
     coreGuardRail: 'PI_ONLY',
+    // Operational (outside the sealed core): PI legs settle internally;
+    // non-Pi legs await the licensed partner's signed acknowledgement.
+    executionStatus: profile.payout.asset === 'PI' ? 'INTERNAL_PI_LEG' : 'AWAITING_PARTNER_EXECUTION',
+    executionAckRef: null,
+    acknowledgedAt: null,
     disclosures: [...DISCLOSURES],
   };
 }

@@ -45,7 +45,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
-import { buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor } from './merchant-settlement.mjs';
+import { buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
 import { addUsd, evaluateOrigination, planBnpl, reserveContributionFor, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { getPiPriceUsd } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
@@ -2621,6 +2621,33 @@ function effectiveSettlementProfile(found, { merchantId, mallId } = {}) {
   return profile;
 }
 
+/**
+ * Term-limit resolution for one checkout: the tenant's own
+ * maxTermMonths governs, capped by the mall-wide ceiling when the
+ * mall registered a default profile (the mall's limit always wins —
+ * tenants cannot exceed it). No profile -> no profile limit (legacy
+ * facility clamp still applies server-side).
+ */
+function resolveSettlementForTerm({ merchantId, mallId } = {}) {
+  const profiles = db().settlementProfiles || [];
+  const mal = mallId ? String(mallId).trim() : null;
+  const found = findSettlementProfileWithSource({ merchantId, mallId });
+  if (!found) return { found: null, effectiveProfile: null, maxTermMonths: null, source: null };
+  const mallDefault = mal ? profiles.find((p) => p.tenantKey === `${mal}/__default__`) : null;
+  let maxTermMonths;
+  if (found.source === 'mall-default') {
+    maxTermMonths = found.profile.maxTermMonths ?? 36;
+  } else {
+    maxTermMonths = Math.min(found.profile.maxTermMonths ?? 12, mallDefault?.maxTermMonths ?? 36);
+  }
+  return {
+    found,
+    effectiveProfile: effectiveSettlementProfile(found, { merchantId, mallId }),
+    maxTermMonths,
+    source: found.source,
+  };
+}
+
 route('POST', '/api/finance/eligibility', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
@@ -2648,9 +2675,25 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     }
   }
   const rawCount = Number(body.tranches ?? 3);
-  const trancheCount = Number.isFinite(rawCount) ? Math.min(12, Math.max(2, Math.round(rawCount))) : 3;
   const rawInterval = Number(body.intervalDays ?? 30);
   const intervalDays = [7, 30].includes(rawInterval) ? rawInterval : 30;
+  // Term limits: a governed tenant/mall profile caps the plan term
+  // (hard system max 36 months; mall ceiling overrides tenant choice).
+  // Violations are refused explicitly — never silently clamped.
+  const termResolution = (body.merchantId || body.mallId) ? resolveSettlementForTerm({ merchantId: body.merchantId, mallId: body.mallId }) : null;
+  if (termResolution?.maxTermMonths != null && Number.isFinite(rawCount)) {
+    const requestedTermMonths = (rawCount * intervalDays) / 30;
+    if (requestedTermMonths > termResolution.maxTermMonths) {
+      return json(res, 422, {
+        error: `requested term ${Math.round(requestedTermMonths * 100) / 100} months exceeds the settlement profile maximum of ${termResolution.maxTermMonths} months`,
+        code: 'TERM_EXCEEDS_PROFILE_MAX',
+        maxTermMonths: termResolution.maxTermMonths,
+        profileSource: termResolution.source,
+      });
+    }
+  }
+  const maxTranchesByProfile = termResolution?.maxTermMonths != null ? Math.max(2, Math.floor((termResolution.maxTermMonths * 30) / intervalDays)) : 12;
+  const trancheCount = Number.isFinite(rawCount) ? Math.min(maxTranchesByProfile, Math.max(2, Math.round(rawCount))) : 3;
   const profile = computeProfile(ctx.session.username);
   const terms = facilityTermsFor(profile, purpose, amountPi);
   if (!terms.eligible) {
@@ -2706,22 +2749,20 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     // signed payout instruction into this facility at origination. The
     // profile never changes customer collar terms — it only routes the
     // merchant leg and itemizes platform/reserve economics.
-    const settlementProfile = effectiveSettlementProfile(findSettlementProfileWithSource({ merchantId: body.merchantId, mallId: body.mallId }), { merchantId: body.merchantId, mallId: body.mallId });
+    const settlementProfile = termResolution?.effectiveProfile || null;
     if (settlementProfile) {
       const settledMerchantFundedUsd = settledValueUsdFor(db().facilities || [], { merchantId: settlementProfile.merchantId, model: 'MERCHANT_FUNDED' });
-      const preview = buildMerchantPayoutPreview({ profile: settlementProfile, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd });
+      const planTermMonths = (trancheCount * intervalDays) / 30;
+      const preview = buildMerchantPayoutPreview({ profile: settlementProfile, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd, termMonths: planTermMonths });
       facility.settlementModel = settlementProfile.model;
       facility.merchantId = settlementProfile.merchantId;
       facility.mallId = settlementProfile.mallId || facility.mallId || null;
-      facility.settlementInstruction = buildSettlementInstruction({ profile: settlementProfile, facilityId, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd });
-      if (settlementProfile.model === 'MERCHANT_FUNDED') {
-        // Merchant-funded: only an opted-in reserve-cover premium credits
-        // the Volatility Reserve; the engine fee is the platform's.
-        if (preview.fees.reserveContributionUsd !== '0') {
-          db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), preview.fees.reserveContributionUsd);
-        }
-      } else {
-        db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), bnplContribution);
+      facility.settlementInstruction = buildSettlementInstruction({ profile: settlementProfile, facilityId, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd, termMonths: planTermMonths });
+      // Reserve credit follows the preview's own itemization on both
+      // rails (platform-funded: share of the term-adjusted discount fee;
+      // merchant-funded: only an opted-in reserve-cover premium).
+      if (preview.fees.reserveContributionUsd !== '0') {
+        db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), preview.fees.reserveContributionUsd);
       }
     } else {
       db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), bnplContribution);
@@ -2970,6 +3011,7 @@ route('POST', '/api/partners/settlement-profile', async (req, res, ctx) => {
       rec.previousPayoutDestination = rec.payout.destination;
       rec.walletRotatedAt = nowIso;
     }
+    if (!rec.settlementAckSecret) rec.settlementAckSecret = randomBytes(24).toString('hex');
     Object.assign(rec, normalized, { updatedAt: nowIso });
   } else {
     created = true;
@@ -2977,6 +3019,7 @@ route('POST', '/api/partners/settlement-profile', async (req, res, ctx) => {
       id: newId('cprofile'),
       ownerUid: ctx.session.uid,
       ownerUsername: ctx.session.username,
+      settlementAckSecret: randomBytes(24).toString('hex'),
       previousPayoutDestination: null,
       walletRotatedAt: null,
       createdAt: nowIso,
@@ -3001,6 +3044,32 @@ route('GET', '/api/partners/settlement-profile/mine', async (req, res, ctx) => {
   const ownIds = new Set(profiles.map((p) => p.merchantId));
   const points = computeCgPoints(facilities.filter((f) => ownIds.has(f.merchantId)));
   json(res, 200, { profiles, pointsByTenant, points });
+});
+
+// Licensed settlement partner acknowledgement: the partner that
+// executes a non-Pi instruction (fiat/USDT/cash/other chain) confirms
+// with the profile's ack secret (shared by the merchant with its
+// partner). CoreGuard records the acknowledgement against the frozen
+// instruction; it never held the non-Pi funds itself.
+route('POST', '/api/partners/settlement-instruction/ack', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  const instructionId = body.instructionId ? String(body.instructionId) : null;
+  const facility = (db().facilities || []).find((f) => f.settlementInstruction?.instructionId === instructionId);
+  if (!facility) return json(res, 404, { error: 'settlement instruction not found', code: 'SETTLEMENT_INSTRUCTION_NOT_FOUND' });
+  const profile = (db().settlementProfiles || []).find((p) => p.tenantKey === facility.settlementInstruction.tenantKey);
+  const provided = Buffer.from(String(req.headers['x-cg-ack-secret'] || ''));
+  const expected = Buffer.from(String(profile?.settlementAckSecret || ''));
+  if (!expected.length || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    return json(res, 401, { error: 'invalid settlement ack secret', code: 'SETTLEMENT_ACK_UNAUTHORIZED' });
+  }
+  const ackRef = body.ackRef ? String(body.ackRef).trim().slice(0, 120) : null;
+  if (!ackRef) return json(res, 422, { error: 'ackRef is required', code: 'INVALID_SETTLEMENT_ACK' });
+  facility.settlementInstruction.executionStatus = 'PARTNER_ACKNOWLEDGED';
+  facility.settlementInstruction.executionAckRef = ackRef;
+  facility.settlementInstruction.acknowledgedAt = new Date().toISOString();
+  save();
+  event('settlement-instruction.acknowledged', { facilityId: facility.id, instructionId, actor: 'settlement-partner' });
+  json(res, 200, { acknowledged: true, instructionId, executionStatus: 'PARTNER_ACKNOWLEDGED', ackRef });
 });
 
 // Public partners wall data: widget-registered partners (self-declared,
@@ -3055,12 +3124,24 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       priceSourcesUsed = live.sourcesUsed || null;
       priceFetchedAt = new Date(live.fetchedAt).toISOString();
     }
+    const termResolution = (body.merchantId || body.mallId) ? resolveSettlementForTerm({ merchantId: body.merchantId, mallId: body.mallId }) : null;
+    const requestedTranches = Math.trunc(Number(body.tranches));
+    if (termResolution?.maxTermMonths != null && Number.isFinite(requestedTranches) && requestedTranches > termResolution.maxTermMonths) {
+      return json(res, 422, {
+        error: `requested term ${requestedTranches} months exceeds the settlement profile maximum of ${termResolution.maxTermMonths} months`,
+        code: 'TERM_EXCEEDS_PROFILE_MAX',
+        maxTermMonths: termResolution.maxTermMonths,
+        profileSource: termResolution.source,
+      });
+    }
     const plan = planBnpl({
       amountUsd: body.amountUsd,
       tranches: body.tranches,
       referencePriceUsd,
       bandPct: body.bandPct,
-      feeBps: body.feeBps,
+      // A platform-funded profile governs its economics server-side:
+      // the discount fee carries the term-length uplift automatically.
+      feeBps: termResolution?.effectiveProfile?.model === 'PLATFORM_FUNDED' ? 250 + termUpliftBps(requestedTranches || 0) : body.feeBps,
       reserveSharePctOfFee: body.reserveSharePctOfFee,
     });
     const reserveUsd = String(db().bnplReserveUsd || '0');
@@ -3101,14 +3182,14 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
         : null;
     let merchantPayout = null;
     if (body.merchantId || body.mallId) {
-      const foundProfile = findSettlementProfileWithSource({ merchantId: body.merchantId, mallId: body.mallId });
-      const settlementProfile = effectiveSettlementProfile(foundProfile, { merchantId: body.merchantId, mallId: body.mallId });
+      const settlementProfile = termResolution?.effectiveProfile || null;
       merchantPayout = settlementProfile
         ? { ...buildMerchantPayoutPreview({
             profile: settlementProfile,
             valueUsd: plan.valueUsd,
             settledMerchantFundedUsd: settledValueUsdFor(db().facilities || [], { merchantId: settlementProfile.merchantId, model: 'MERCHANT_FUNDED' }),
-          }), profileSource: foundProfile.source }
+            termMonths: Number.isFinite(requestedTranches) ? requestedTranches : null,
+          }), profileSource: termResolution.source }
         : {
             registered: false,
             merchantId: body.merchantId ? String(body.merchantId) : null,

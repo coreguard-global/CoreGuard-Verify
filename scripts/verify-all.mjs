@@ -4076,6 +4076,7 @@ const main = async () => {
       facilityId: creation.json?.facility?.id,
       valueUsd: '40',
       settledMerchantFundedUsd: '0',
+      termMonths: 4,
       issuedAt: storedInstruction.issuedAt,
     });
     ok(
@@ -4174,6 +4175,90 @@ const main = async () => {
         inheritedFacility.json?.facility?.merchantId === 'tenant-99' &&
         inheritedFacility.json?.facility?.settlementInstruction?.merchantId === 'tenant-99',
       JSON.stringify(quoteInheriting.json?.merchantPayout).slice(0, 260)
+    );
+    const tenantLong = await signIn('tenant_long');
+    const profLong = await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: tenantLong.cookie,
+      body: { merchantId: 'tenant-long', mallId: 'long-mall', model: 'PLATFORM_FUNDED', maxTermMonths: 36, payoutAsset: 'PI', payoutDestination: 'G' + 'B'.repeat(55) },
+    });
+    ok(
+      'a tenant can raise its own term ceiling to the 36-month hard maximum',
+      profLong.status === 200 && profLong.json?.profile?.maxTermMonths === 36,
+      JSON.stringify(profLong.json?.profile).slice(0, 220)
+    );
+    const quote36 = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: quoteUser.cookie,
+      body: { amountUsd: '40', tranches: 36, referencePriceUsd: '1', merchantId: 'tenant-long', mallId: 'long-mall' },
+    });
+    ok(
+      'a 36-month quote carries the term-length fee uplift (+50 bps beyond year one: discount 300 bps on $40 = $1.20)',
+      quote36.status === 200 &&
+        (quote36.json?.plan?.tranches || []).length === 36 &&
+        quote36.json?.plan?.feeBps === 300 &&
+        quote36.json?.merchantPayout?.fees?.termUpliftBps === 50 &&
+        quote36.json?.merchantPayout?.fees?.merchantDiscountFeeUsd === '1.2' &&
+        quote36.json?.merchantPayout?.fees?.reserveContributionUsd === '0.36',
+      JSON.stringify(quote36.json?.merchantPayout?.fees).slice(0, 260)
+    );
+    const longBuyer = await signIn('tenant_long_buyer');
+    const facility36 = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: longBuyer.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 36, bnplValueUsd: '40', referencePriceUsd: '1', merchantId: 'tenant-long', mallId: 'long-mall' },
+    });
+    ok(
+      'a 36-tranche facility originates under a 36-month profile (36 monthly invoices)',
+      facility36.status === 201 && (facility36.json?.facility?.tranches || []).length === 36 && facility36.json?.facility?.settlementInstruction?.termMonthsApplied === 36,
+      `got ${facility36.status} tranches=${facility36.json?.facility?.tranches?.length}`
+    );
+    const quoteOverDefault = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: quoteUser.cookie,
+      body: { amountUsd: '40', tranches: 24, referencePriceUsd: '1', merchantId: 'tenant-5', mallId: 'grand-mall' },
+    });
+    ok(
+      'a term beyond the tenant profile maximum (default 12) is refused explicitly, never clamped (422)',
+      quoteOverDefault.status === 422 && quoteOverDefault.json?.code === 'TERM_EXCEEDS_PROFILE_MAX' && quoteOverDefault.json?.maxTermMonths === 12,
+      `got ${quoteOverDefault.status} ${JSON.stringify(quoteOverDefault.json).slice(0, 200)}`
+    );
+    const longMallOperator = await signIn('long_mall_operator');
+    await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: longMallOperator.cookie,
+      body: { merchantId: '__default__', mallId: 'long-mall', model: 'MERCHANT_FUNDED', maxTermMonths: 6, payoutAsset: 'PI', payoutDestination: 'G' + 'C'.repeat(55) },
+    });
+    const quoteOverCeiling = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: quoteUser.cookie,
+      body: { amountUsd: '40', tranches: 12, referencePriceUsd: '1', merchantId: 'tenant-long', mallId: 'long-mall' },
+    });
+    ok(
+      'a mall-wide ceiling (6 months) overrides even a tenant that chose 36',
+      quoteOverCeiling.status === 422 && quoteOverCeiling.json?.code === 'TERM_EXCEEDS_PROFILE_MAX' && quoteOverCeiling.json?.maxTermMonths === 6,
+      `got ${quoteOverCeiling.status} ${JSON.stringify(quoteOverCeiling.json).slice(0, 200)}`
+    );
+    const ackSecret = prof6.json?.profile?.settlementAckSecret;
+    const ackWrong = await req('/api/partners/settlement-instruction/ack', {
+      method: 'POST',
+      headers: { 'x-cg-ack-secret': 'deadbeef' },
+      body: { instructionId: storedInstruction.instructionId, ackRef: 'partner-ref-1' },
+    });
+    const ackUnknown = await req('/api/partners/settlement-instruction/ack', {
+      method: 'POST',
+      headers: { 'x-cg-ack-secret': ackSecret },
+      body: { instructionId: 'cgs_doesnotexist', ackRef: 'partner-ref-1' },
+    });
+    const ackOk = await req('/api/partners/settlement-instruction/ack', {
+      method: 'POST',
+      headers: { 'x-cg-ack-secret': ackSecret },
+      body: { instructionId: storedInstruction.instructionId, ackRef: 'partner-ref-1' },
+    });
+    ok(
+      'the licensed partner ack is secret-gated: wrong secret 401, unknown instruction 404, valid ack recorded',
+      !!ackSecret && ackWrong.status === 401 && ackUnknown.status === 404 && ackOk.status === 200 && ackOk.json?.executionStatus === 'PARTNER_ACKNOWLEDGED',
+      `wrong=${ackWrong.status} unknown=${ackUnknown.status} ok=${ackOk.status}`
     );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
