@@ -3,8 +3,11 @@
 // The BNPL collar needs a USD reference price that neither buyer nor
 // merchant can name for themselves. A single feed is a single point of
 // manipulation and failure, so the default resolution is a **median of
-// independent public tickers** (OKX, MEXC, Gate.io — all keyless public
-// REST endpoints), with outlier rejection:
+// independent public tickers** (OKX, MEXC, Gate.io PI/USDT spot and
+// Kraken's official PI/USD pair — all keyless public REST endpoints),
+// with outlier rejection. Kraken quotes USD directly while the other
+// venues quote USDT; both are treated as the USD reference, and the 5%
+// outlier band absorbs any USDT/USD peg difference many times over:
 //
 //   1. Fetch every configured source in parallel (per-source timeout).
 //   2. Parse and validate each ticker strictly (pair + positive price).
@@ -22,6 +25,7 @@
 const OKX_TICKER_URL = 'https://www.okx.com/api/v5/market/ticker?instId=PI-USDT';
 const MEXC_TICKER_URL = 'https://api.mexc.com/api/v3/ticker/price?symbol=PIUSDT';
 const GATE_TICKER_URL = 'https://api.gateio.ws/api/v4/spot/tickers?currency_pair=PI_USDT';
+const KRAKEN_TICKER_URL = 'https://api.kraken.com/0/public/Ticker?pair=PIUSD';
 const CACHE_MS = 30000;
 const OUTLIER_BPS = 500; // discard sources >5% from the median
 
@@ -69,10 +73,32 @@ export function parseGateTicker(json) {
   return price;
 }
 
+export function parseKrakenTicker(json) {
+  // Kraken public Ticker shape (verified live against PIUSD):
+  // { error: [], result: { PIUSD: { a: [ask, vol, vol], b: [bid, ...],
+  //   c: [lastPrice, lotVolume], v: [...], p: [...], t: [...], ... } } }
+  // Any non-empty `error` array (e.g. EQuery:Unknown asset pair) is a
+  // hard rejection, never a zero/empty price. Prices arrive padded to
+  // 9 decimals ("0.050600000"); truncate beyond micro (6dp) precision
+  // before the strict <=6dp normalizer so padding cannot fail parsing.
+  if (Array.isArray(json?.error) && json.error.length > 0) {
+    throw new Error(`Kraken ticker error: ${json.error.join('; ')}`);
+  }
+  const row = json?.result?.PIUSD;
+  if (!row || !Array.isArray(row.c) || row.c.length < 1) throw new Error('Kraken ticker missing PIUSD row');
+  let raw = String(row.c[0] ?? '').trim();
+  const dot = raw.indexOf('.');
+  if (dot >= 0) raw = raw.slice(0, dot + 1 + 6);
+  const price = normalizeDecimal(raw);
+  if (price === '0' || !(Number(price) > 0)) throw new Error('Kraken PIUSD price is not positive');
+  return price;
+}
+
 export const DEFAULT_PRICE_SOURCES = [
   { id: 'OKX', url: OKX_TICKER_URL, parse: parseOkxTicker },
   { id: 'MEXC', url: MEXC_TICKER_URL, parse: parseMexcTicker },
   { id: 'GATE', url: GATE_TICKER_URL, parse: parseGateTicker },
+  { id: 'KRAKEN', url: KRAKEN_TICKER_URL, parse: parseKrakenTicker },
 ];
 
 function medianMicro(values) {

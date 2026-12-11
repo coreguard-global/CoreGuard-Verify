@@ -1,5 +1,5 @@
 /* BNPL live demo: the embeddable CoreGuard widget, mounted with the live
- * OKX reference price, plus the worked collar example. The widget computes
+ * multi-source median reference price, plus the worked collar example. The widget computes
  * its preview locally; the binding plan is issued server-side after official
  * Pi sign-in inside the app. */
 
