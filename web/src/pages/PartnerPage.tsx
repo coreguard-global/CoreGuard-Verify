@@ -124,25 +124,25 @@ export default function PartnerPage() {
           <div className="page-hd" style={{ textAlign: 'center' }}>
             <span className="eyebrow" style={{ justifyContent: 'center' }}>
               <span className="dot" />
-              For merchants, malls, apps &amp; companies · <ModeChip prefix />
+              For merchants, malls, apps &amp; companies · BNPL gateway · <ModeChip prefix />
             </span>
             <h1 style={{ fontSize: 'clamp(28px,4.5vw,44px)', marginTop: 16 }}>
-              Real value is sustainable daily use, not price
+              Add installments. Keep your currency.
             </h1>
             <p style={{ fontSize: 17, color: 'var(--muted)', marginTop: 10 }}>
-              Real value in sustainable daily use — not in the price.
+              Sell to Pi buyers without carrying Pi price risk.
             </p>
             <p className="small muted" style={{ maxWidth: '62ch', margin: '14px auto 0' }}>
-              Accept Pi. Offer a payment plan. Get settled in Pi. Your customers become Pioneers who pay, borrow
-              on sanads, save in circles and donate — every amount denominated in Pi, every settlement proven by a
-              receipt anyone can replay.
+              Your customers pay in Pi over time. The partner is designed to be paid at origination when a
+              licensed partner is live. Settle in Pi, cash or your local currency. Every plan is sealed in a
+              receipt anyone can verify.
             </p>
             <div className="hero-actions" style={{ justifyContent: 'center' }}>
               <a className="btn btn-primary btn-lg" href="#partner-apply">
                 Apply to partner
               </a>
-              <a className="btn btn-ghost btn-lg" href="/sanad.html">
-                See how Sanad works
+              <a className="btn btn-ghost btn-lg" href="/how-it-works.html#partners">
+                See the gateway steps
               </a>
             </div>
           </div>
@@ -244,11 +244,12 @@ export default function PartnerPage() {
                   </table>
                 </div>
                 <p className="tiny dim mt-14">
-                  Two models, never mixed: merchant-funded plans (you carry the credit risk; CoreGuard documents,
-                  schedules and records — with a 15% holdback released when the plan completes), and
-                  platform-funded credit only through a licensed partner with capital and reserves. Short windows
-                  carry 0% inside the window; longer terms carry more security, not hidden charges. No default is
-                  ever promised to be zero.
+                  Two models, never mixed: partner-funded plans (designed to pay you at origination when a
+                  licensed partner is live; CoreGuard schedules and enforces) and merchant-funded pilots (you
+                  carry the credit risk;
+                  CoreGuard documents and records, with a 15% holdback released when the plan completes). Short
+                  windows carry 0% inside the window; longer terms carry more security, not hidden charges. No
+                  default is ever promised to be zero.
                 </p>
               </section>
 
@@ -260,7 +261,7 @@ export default function PartnerPage() {
                   <li>Graduated limits from settled receipts only — history raises the ceiling, lateness freezes it.</li>
                   <li>Collateral deposits in Pi above set thresholds; study and vehicle plans always secured.</li>
                   <li>A named guarantor with a verified Pi identity above higher-risk thresholds.</li>
-                  <li>Merchant holdback (15%) released on plan completion — you are never paid in full for an unfinished plan.</li>
+                  <li>Merchant holdback (15%) on merchant-funded pilots, released on plan completion.</li>
                   <li>Recorded reminders, then the acknowledgment&rsquo;s arbitration clause. Evidence first, escalation always lawful.</li>
                 </ul>
               </section>
@@ -422,10 +423,6 @@ export default function PartnerPage() {
                     <span className="tiny dim mono">owner view · pilot {metrics.pilotMode ? 'on' : 'off'}</span>
                   </div>
                   <p className="small muted">
-                    Sanads accepted {metrics.sanads.accepted} · repaid on time {metrics.sanads.repaidOnTime} ·
-                    overdue now {metrics.sanads.overdueNow} (rate {(metrics.sanads.overdueRate * 100).toFixed(1)}%)
-                  </p>
-                  <p className="small muted mt-8">
                     Plans active {metrics.plans.active} · complete {metrics.plans.complete} · Facilities active{' '}
                     {metrics.facilities.active} · complete {metrics.facilities.complete}
                   </p>

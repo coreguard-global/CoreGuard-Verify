@@ -38,7 +38,9 @@
 
 import { normalizePiAmount, piAmountToStroops } from '../piar1/packages/core/src/intent.js';
 
-export const BNPL_VERSION = 'cg-pi-bnpl/1';
+import { planBnpl, BNPL_VERSION } from '../sdk/bnpl-plan.js';
+
+export { planBnpl, BNPL_VERSION };
 export const BNPL_DEFAULTS = Object.freeze({
   bandPct: 20,
   feeBps: 250,
@@ -89,73 +91,6 @@ function validatePct(name, value, min, max) {
   const n = Math.trunc(Number(value));
   if (!Number.isFinite(n) || n < min || n > max) throw new TypeError(`${name} must be an integer in [${min}, ${max}]`);
   return n;
-}
-
-/**
- * Origination schedule for a BNPL purchase.
- *
- * value = merchant price in USD-equivalent (decimal string); the loan is
- * repaid in `tranches` value-equal installments. Per tranche the buyer
- * knows at signing: piAtFloorPi (most Pi they can ever owe for it, at the
- * band floor) and piAtCapPi (least Pi, at the band cap). The merchant
- * discount (feeBps of value) splits into reserve contribution and
- * platform net.
- */
-export function planBnpl({
-  amountUsd,
-  tranches,
-  referencePriceUsd,
-  bandPct = BNPL_DEFAULTS.bandPct,
-  feeBps = BNPL_DEFAULTS.feeBps,
-  reserveSharePctOfFee = BNPL_DEFAULTS.reserveSharePctOfFee,
-} = {}) {
-  const total = toMicro(amountUsd, 'amountUsd');
-  if (total <= 0n) throw new TypeError('amountUsd must be greater than zero');
-  const ref = toMicro(referencePriceUsd, 'referencePriceUsd');
-  if (ref <= 0n) throw new TypeError('referencePriceUsd must be greater than zero');
-  const n = Math.trunc(Number(tranches));
-  if (!Number.isFinite(n) || n < 1 || n > 60) throw new TypeError('tranches must be an integer in [1, 60]');
-  const band = validatePct('bandPct', bandPct, 1, 90);
-  const fee = validatePct('feeBps', feeBps, 0, 2000);
-  const share = validatePct('reserveSharePctOfFee', reserveSharePctOfFee, 0, 100);
-  const { floorPrice, capPrice } = bandPrices(ref, band);
-  const base = total / BigInt(n);
-  const remainder = total % BigInt(n);
-  const schedule = [];
-  for (let i = 0; i < n; i += 1) {
-    const valueMicro = base + (BigInt(i) < remainder ? 1n : 0n);
-    schedule.push({
-      seq: i + 1,
-      valueUsd: fromMicro(valueMicro),
-      maxPiAtFloor: fromStroops(ceilDiv(valueMicro * STROOP, floorPrice)),
-      minPiAtCap: fromStroops(ceilDiv(valueMicro * STROOP, capPrice)),
-    });
-  }
-  const feeTotal = (total * BigInt(fee) + 5000n) / 10000n;
-  const reserveContribution = (feeTotal * BigInt(share)) / 100n;
-  return {
-    v: BNPL_VERSION,
-    currency: 'PI',
-    valueUsd: fromMicro(total),
-    referencePriceUsd: fromMicro(ref),
-    bandPct: band,
-    floorPriceUsd: fromMicro(floorPrice),
-    capPriceUsd: fromMicro(capPrice),
-    feeBps: fee,
-    reserveSharePctOfFee: share,
-    tranches: schedule,
-    totals: {
-      valueUsd: fromMicro(total),
-      feeUsd: fromMicro(feeTotal),
-      reserveContributionUsd: fromMicro(reserveContribution),
-      platformNetUsd: fromMicro(feeTotal - reserveContribution),
-    },
-    disclosures: [
-      'Installments are value-denominated: the Pi amount per tranche floats inside the collar band and is capped beyond it.',
-      'The merchant is paid at origination by the lending partner; CoreGuard intermediates evidence and settlement only.',
-      'Volatility beyond the reserve is reported as residual exposure, never silently absorbed or hidden.',
-    ],
-  };
 }
 
 /**

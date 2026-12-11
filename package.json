@@ -56,8 +56,9 @@
     "test:attestation": "npm --prefix attestation test",
     "demo:attestation": "npm --prefix attestation run demo",
     "clean:web": "rm -rf public",
-    "build:web": "npm run clean:web && tsc --noEmit -p web/tsconfig.json && vite build --config web/vite.config.ts",
-    "dev:web": "vite --config web/vite.config.ts"
+    "sync:bnpl-plan": "node scripts/sync-bnpl-plan.mjs",
+    "build:web": "npm run sync:bnpl-plan && npm run clean:web && tsc --noEmit -p web/tsconfig.json && vite build --config web/vite.config.ts",
+    "dev:web": "npm run sync:bnpl-plan && vite --config web/vite.config.ts"
   },
   "license": "MIT",
   "dependencies": {
