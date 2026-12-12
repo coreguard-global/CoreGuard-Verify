@@ -1051,6 +1051,11 @@ async function completePayment({ intent, invoice, paymentId, session }) {
         tranche.status = 'paid';
         tranche.paidAt = paidAt;
         tranche.receiptId = receipt.receiptId;
+        // Early settlement is rewarded, never penalized (same terms,
+        // plus the standard early-repay fee credit).
+        if (tranche.dueDate && Date.parse(paidAt) < Date.parse(tranche.dueDate)) {
+          accrueRebateCredit(intent.username, Math.round(tranche.amountPi * 0.1 * 100) / 100, 'early-facility', `early:${receipt.receiptId}`);
+        }
         if (facility.tranches.every((t) => t.status === 'paid')) {
           facility.status = 'complete';
           facility.completedAt = paidAt;
@@ -1059,6 +1064,28 @@ async function completePayment({ intent, invoice, paymentId, session }) {
           event('facility.tranche_paid', { facilityId: facility.id, seq: tranche.seq, receiptId: receipt.receiptId, actor: intent.username });
         }
         save();
+      }
+    }
+    // Early payoff: one consolidated no-penalty settlement marks every
+    // remaining tranche of the facility paid at once.
+    if (invoice.kind === 'bnpl-early-payoff') {
+      const facility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
+      if (facility) {
+        let payoffTouched = false;
+        for (const t of facility.tranches || []) {
+          if (t.status !== 'paid') {
+            t.status = 'paid';
+            t.paidAt = paidAt;
+            t.receiptId = receipt.receiptId;
+            payoffTouched = true;
+          }
+        }
+        if (payoffTouched) {
+          facility.status = 'complete';
+          facility.completedAt = paidAt;
+          event('facility.early_payoff', { facilityId: facility.id, receiptId: receipt.receiptId, actor: intent.username });
+          save();
+        }
       }
     }
     // Platform service fees accrue on settlement (never on charity — donations stay fee-free).
@@ -3447,6 +3474,66 @@ route('GET', '/api/bnpl/direct-deals/mine', async (req, res, ctx) => {
     (d) => d.buyerUid === ctx.session.uid || normPiUsername(d.sellerUsername) === normPiUsername(ctx.session.username)
   );
   json(res, 200, { deals: mine });
+});
+
+// Early settlement: pay the next installment early, or all remaining
+// installments in one Pi payment — at the SAME agreed terms, with zero
+// early-settlement fee (competitors charge for this; we reward it with
+// the standard early-repay credit on the settled tranches instead).
+// 'next' returns the earliest pending tranche's existing invoice;
+// 'all' creates (or reuses) one consolidated payoff invoice that, on
+// settlement, marks every remaining tranche paid.
+route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const facility = (db().facilities || []).find((f) => f.id === String(body.facilityId || ''));
+  if (!facility) return json(res, 404, { error: 'facility not found', code: 'FACILITY_NOT_FOUND' });
+  if (facility.borrowerUid !== ctx.session.uid) {
+    return json(res, 403, { error: 'only the borrower can early-settle this plan', code: 'NOT_THE_BORROWER' });
+  }
+  const pending = (facility.tranches || []).filter((t) => t.status !== 'paid').sort((a, b) => a.seq - b.seq);
+  if (!pending.length) return json(res, 409, { error: 'nothing left to settle early', code: 'NOTHING_TO_SETTLE_EARLY' });
+  const mode = String(body.mode || 'next') === 'all' ? 'all' : 'next';
+  if (mode === 'next') {
+    const t = pending[0];
+    return json(res, 200, {
+      mode,
+      earlySettlementFeePi: '0',
+      policy: 'no-early-settlement-penalty',
+      tranche: { seq: t.seq, amountPi: t.amountPi, dueDate: t.dueDate, invoiceId: t.invoiceId },
+      remainingTranches: pending.length,
+      firstPayPath: `/app.html?invoice=${t.invoiceId}`,
+    });
+  }
+  const remainingPi = Math.round(pending.reduce((sum, t) => sum + Number(t.amountPi || 0), 0) * 100) / 100;
+  let payoff = (db().invoices || []).find((i) => i.kind === 'bnpl-early-payoff' && i.facilityId === facility.id && i.active);
+  if (!payoff) {
+    payoff = {
+      id: newId('inv'),
+      label: `Early payoff — all remaining installments`.slice(0, 120),
+      memo: `Early payoff for facility ${facility.id}`.slice(0, 120),
+      amountPi: remainingPi,
+      kind: 'bnpl-early-payoff',
+      active: true,
+      tenantId: defaultTenant().id,
+      createdBy: ctx.session.uid,
+      facilityId: facility.id,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(payoff);
+    save();
+  }
+  event('facility.early_payoff_requested', { facilityId: facility.id, mode, remainingPi, actor: ctx.session.username });
+  json(res, 200, {
+    mode,
+    earlySettlementFeePi: '0',
+    policy: 'no-early-settlement-penalty',
+    payoffInvoiceId: payoff.id,
+    amountPi: remainingPi,
+    tranchesCovered: pending.map((t) => t.seq),
+    remainingTranches: pending.length,
+    firstPayPath: `/app.html?invoice=${payoff.id}`,
+  });
 });
 
 route('GET', '/api/bnpl/mine', async (req, res, ctx) => {

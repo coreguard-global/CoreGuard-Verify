@@ -249,6 +249,7 @@ without a spec entry, so this list matches what runs.
 - `POST /api/bnpl/direct-deal` — Open a direct P2P deal: buyer names a seller who holds a MERCHANT_FUNDED settlement profile, value, term (governed by the seller ceiling, hard max 36 months) and item. Status AWAITING_SELLER — nothing is financed until the seller accepts.
 - `POST /api/bnpl/direct-deal/accept` — Seller accepts a direct deal: originates the facility (tranches, frozen settlement instruction, reserve-cover credit when opted in) and accrues the platform direct-deal fee. Only the named seller may accept.
 - `GET /api/bnpl/direct-deals/mine` — The caller’s direct deals as buyer and as seller, with status and linked facility
+- `POST /api/bnpl/early-settle` — Early settlement with zero penalty: mode=next returns the earliest pending tranche invoice; mode=all creates/reuses one consolidated payoff invoice for all remaining installments at the same agreed terms (earlySettlementFeePi is always 0). Settlement marks every covered tranche paid.
 - `POST /api/bnpl/quote` — Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement
 - `GET /api/bnpl/pq/keys` — Public keys for the BNPL post-quantum plan seal (Ed25519 + ML-DSA-65), so a verifier can pin them out of band
 - `POST /api/bnpl/pq/verify` — Verify a BNPL plan post-quantum attestation: Ed25519 AND ML-DSA-65 over the canonical plan JSON, plus the plan digest; fail-closed BLOCK on any mismatch
