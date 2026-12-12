@@ -2,7 +2,7 @@
   "name": "coreguard-pq",
   "version": "1.0.0",
   "private": true,
-  "description": "Post-quantum hybrid signatures for CoreGuard: Ed25519 + XMSS-SHA2 (RFC 8391), stateful and fail-closed. No QKD claim; ML-DSA/ML-KEM are probed, not faked.",
+  "description": "Post-quantum hybrid signatures for CoreGuard: Ed25519 + XMSS-SHA2 and XMSS^MT (RFC 8391), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and ML-KEM (FIPS 203), fail-closed and ACVP-validated where vectors exist. No QKD claim.",
   "type": "module",
   "engines": {
     "node": ">=20"

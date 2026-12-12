@@ -26,7 +26,7 @@ Offline equivalents:
 npm run test:sdk             # SDK: verify, replay determinism, tamper BLOCK, wallet guard
 npm --prefix sdk run demo
 npm run test:robot           # guard, ZK, PQ signatures/seals (110 tests)
-npm run test:pq              # XMSS + ML-KEM + ML-DSA + SLH-DSA (63 tests)
+npm run test:pq              # XMSS + XMSS^MT + ML-KEM + ML-DSA + SLH-DSA (74 tests)
 npm run verify               # 294 end-to-end checks (server on :3000)
 ```
 

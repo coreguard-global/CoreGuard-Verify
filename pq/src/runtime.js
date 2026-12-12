@@ -64,6 +64,11 @@ export function probePostQuantumRuntime() {
       supported: true,
       implementation: "pure JS over node:crypto SHA-256 (pq/src/xmss.js)",
     }),
+    xmssMt: Object.freeze({
+      standard: "RFC 8391 XMSS^MT-SHA2_20/2_256 (hypertree, up to 60/12)",
+      supported: true,
+      implementation: "pure JS over node:crypto SHA-256 (pq/src/xmssmt.js)",
+    }),
     qkd: Object.freeze({
       standard: "quantum key distribution (physical layer)",
       supported: false,

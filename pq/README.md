@@ -10,7 +10,7 @@ audited; see `docs/POST-QUANTUM.md` for exactly what is and is not built.
 ## Quick start
 
 ```sh
-npm --prefix pq test    # 63 tests: XMSS, ML-KEM + ML-DSA + SLH-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
+npm --prefix pq test    # 74 tests: XMSS, XMSS^MT, ML-KEM + ML-DSA + SLH-DSA (ACVP vectors), hybrid seal/sign, QKD fail-closed, probe
 npm --prefix pq run demo
 ```
 
@@ -47,6 +47,9 @@ Post-quantum *signatures* now come in three families: XMSS (hash-based,
 stateful), ML-DSA (FIPS 204 lattice, stateless, ACVP-validated pure
 JS in `pq/src/mldsa.js`), and SLH-DSA (FIPS 205 hash-only, stateless,
 all 12 sets in `pq/src/slhdsa.js`), each AND-combinable with Ed25519.
+XMSS^MT (`pq/src/xmssmt.js`) adds the RFC 8391 hypertree: up to 2^60
+signatures from one key, all eight SHA2-256 sets with real OIDs, same
+state rules as XMSS.
 
 Post-quantum *encryption* (confidentiality) is also here: ML-KEM
 (FIPS 203, ACVP-validated pure JS) AND-combined with X25519 into an

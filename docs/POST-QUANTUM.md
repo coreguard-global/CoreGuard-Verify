@@ -28,6 +28,7 @@ authenticity layer gets a post-quantum half now, while migration is cheap.
 | Piece | Where | Notes |
 | --- | --- | --- |
 | XMSS-SHA2 signatures (WOTS+, Merkle tree) | `pq/src/xmss.js` | RFC 8391 construction, SHA-256 instantiation (section 5.1). Standard sets h=10/16/20 carry the real IANA OIDs; smaller heights are the same construction labelled custom for tests. |
+| XMSS^MT hypertree | `pq/src/xmssmt.js` | RFC 8391 section 4.2: d layers of h/d trees. All eight SHA2-256 sets (20/2, 20/4, 40/2, 40/4, 40/8, 60/3, 60/6, 60/12) carry their real IANA OIDs; one key covers up to 2^60 signatures. BigInt index arithmetic, per-(layer, tree) seeds, burn-before-sign, MAC'd state file that persists before the signature is released, exhaustion refuses. Key generation costs one h/d tree, not one h tree. |
 | Hybrid AND combiner | `pq/src/hybrid.js` | Ed25519 **and** XMSS must both validate over a domain-separated preimage binding both public keys. Secure if either half remains secure. |
 | Stateful signer, safe by construction | `pq/src/xmss.js` | Index burned before signing; state-file signer persists the advanced state **before** releasing the signature; exhaustion refuses instead of reusing a one-time key; state file MAC-checked. |
 | Authenticated tree cache | `pq/src/xmss.js` | Derived levels cached next to the state file (MAC + root cross-check) so file signing does not rebuild 2^h leaves per signature. |
@@ -54,6 +55,11 @@ run demo` prints measured timings on the machine that runs it).
   pure-JS FIPS 203 implementation validated against NIST ACVP vectors
   (not a FIPS-validated module, not side-channel hardened; see the limits
   in `pq/src/mlkem.js`).
+- **Post-quantum TLS in transit** — TLS is terminated by the hosting
+  proxy (Vercel), not by this Node process, so the key-exchange group is
+  not ours to set; Node 22 / OpenSSL 3.0 here also has no ML-KEM. What is
+  available is the application-layer hybrid seal above, which encrypts a
+  payload with ML-KEM + X25519 before it leaves the process.
 - **Native ML-DSA from the platform library** — same situation as
   ML-KEM above: the ML-DSA here is the pure-JS FIPS 204 implementation
   (ACVP-validated), not a platform FIPS-validated module, and not
@@ -62,10 +68,12 @@ run demo` prints measured timings on the machine that runs it).
 - **Native SLH-DSA from the platform library** — same situation: the
   implementation here is pure JS (ACVP-validated), not a platform
   FIPS-validated module.
-- **XMSS^MT** — the multi-tree hypertree for 2^20+ signatures. Until it
-  exists, the answer is rotation: 1,024 signatures per h=10 key, then a
-  new key pair whose public key is published; old signatures still verify
-  against the old public key.
+- **XMSS^MT byte-compatibility with the xmss-reference codebase** — the
+  hypertree here follows RFC 8391 section 4.2 and is tested against its
+  own pinned regression vectors and the RFC section 5.4 sizes. Key
+  derivation uses the RFC 4.2.6 per-tree seed shape plus the same per-leaf
+  derivation as `pq/src/xmss.js`; it is not the reference PRFkeygen byte
+  layout, so signatures are not interchangeable with that codebase.
 
 ## State management rules
 
@@ -82,7 +90,10 @@ XMSS security collapses if one index signs twice. Therefore:
 
 ## Tests
 
-`pq/test/` (63 tests) covers every family: XMSS deterministic regression
+`pq/test/` (74 tests) covers every family: XMSS^MT (deterministic pinned
+root and signature digest, RFC section 5.4 sizes for all eight sets, OID
+byte form, tree-boundary indices, tamper matrix, exhaustion, state MAC and
+state file), XMSS deterministic regression
 vectors (pinned root and signature digest for fixed seeds, plus the
 XMSS-SHA2_10_256 REQUIRED-set root/OID/signature size), successive-index
 behaviour, the tamper matrix (message, r, WOTS, auth, wrong key, truncation →

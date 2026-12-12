@@ -18,6 +18,25 @@ export {
 } from "./xmss.js";
 
 export {
+  XMSSMT_ALGORITHMS,
+  XmssMtError,
+  createXmssmtStateFile,
+  decodeXmssmtPublicKey,
+  encodeXmssmtPublicKey,
+  generateXmssmtKeyPair,
+  loadXmssmtStateFile,
+  parseXmssmtState,
+  saveXmssmtStateFile,
+  serializeXmssmtState,
+  signWithXmssmtStateFile,
+  xmssmtAlgorithmName,
+  xmssmtPublicKeyFromState,
+  xmssmtSignatureLength,
+  xmssmtSign,
+  xmssmtVerify,
+} from "./xmssmt.js";
+
+export {
   HYBRID_DOMAIN,
   HYBRID_VERSION,
   MLDSA_HYBRID_DOMAIN,

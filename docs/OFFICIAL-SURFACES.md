@@ -71,8 +71,9 @@ Status legend:
 | ML-KEM (FIPS 203) | NIST FIPS 203 | **BUILT** — pure-JS ML-KEM-512/768/1024 validated byte-for-byte against NIST ACVP vectors; hybrid seal AND-combines it with X25519 + AES-256-GCM for PQ confidentiality | `pq/src/mlkem.js`, `pq/src/seal.js` |
 | ML-DSA (FIPS 204) | NIST FIPS 204 | **BUILT** — pure-JS ML-DSA-44/65/87 validated byte-for-byte against NIST ACVP vectors; Ed25519+ML-DSA hybrid signer available; native runtime support still probed honestly | `pq/src/mldsa.js`, `pq/src/hybrid.js`, `pq/src/runtime.js` |
 | SLH-DSA (FIPS 205) | NIST FIPS 205 | **BUILT** — pure-JS SLH-DSA (SHA2 + SHAKE, all 12 sets): ACVP-validated keygen for every set, deterministic sign/verify for 128s; Ed25519+SLH-DSA hybrid available. -s signing takes seconds in pure JS | `pq/src/slhdsa.js`, `pq/src/hybrid.js` |
-| XMSS^MT hypertree | RFC 8391 | **NOT_IMPLEMENTED** — rotation bounds XMSS h=10 at 1,024 signatures until then | `docs/POST-QUANTUM.md` |
+| XMSS^MT hypertree | RFC 8391 section 4.2 | **BUILT** — d layers of h/d trees, all eight SHA2-256 sets (20/2 through 60/12) with their real OIDs, index up to 2^60, burn-before-sign and state-file persist-before-release | `pq/src/xmssmt.js`, `docs/POST-QUANTUM.md` |
 | QKD ("quantum encryption" hardware) | quantum-optical systems | **NOT_CLAIMED** — physical photon channels/detectors; software cannot provide them. A fail-closed adapter contract refuses to run without hardware | `pq/src/qkd.js`, `pq/src/runtime.js` |
+| Post-quantum TLS in transit | hybrid TLS group (X25519MLKEM768) | **EXTERNAL** — TLS ends at the hosting proxy, so this application cannot choose its key-exchange group, and Node 22 / OpenSSL 3.0 here has no ML-KEM. Application payloads can already be sealed with the PQ hybrid (`pq/src/seal.js`) before they leave the process | `docs/POST-QUANTUM.md` |
 
 ## What "everything official" would still require
 

@@ -18,10 +18,10 @@
  * and are labelled non-standard; they have no OID and cannot be encoded as
  * an RFC public key.
  *
- * XMSS^MT (the multi-tree variant for 2^20+ signatures) is NOT implemented
- * here. The operational answer at this layer is key rotation: when a tree
- * is exhausted, generate a new key pair and publish the new public key.
- * Verification of old signatures needs only the old public key.
+ * XMSS^MT (the multi-tree variant for 2^20+ signatures) lives in
+ * pq/src/xmssmt.js; this module stays single-tree. When a tree is
+ * exhausted here, rotate: generate a new key pair and publish the new
+ * public key. Verification of old signatures needs only the old key.
  *
  * Construction follows RFC 8391 sections 2.5-2.6 (addresses, base_w),
  * 3.1 (WOTS+), 4.1 (XMSS, treeHash, ltree) and 5.1 (SHA2 instantiations).
@@ -328,7 +328,7 @@ function random32(randomBytesFn, label) {
  * @param {number} [options.h=10] tree height; 10/16/20 are the RFC 8391
  *   REQUIRED sets. h=20 key generation computes 2^20 leaves and is
  *   operationally impractical in this layer — rotate a smaller tree, or
- *   add XMSS^MT before claiming 2^20 signatures from one key.
+ *   use pq/src/xmssmt.js when you need more than 2^10 signatures.
  * @param {(n:number)=>Uint8Array} [options.randomBytes] injectable RNG.
  * @param {{secretSeedHex?:string, skPrfHex?:string, publicSeedHex?:string}} [options.seeds]
  *   deterministic seeds (tests/vectors only; production uses the RNG).
