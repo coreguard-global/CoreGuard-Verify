@@ -84,6 +84,12 @@ These are the honest remainders. None of them is hidden behind a green check.
   12 months on both rails. Non-Pi instructions track partner
   acknowledgement (`AWAITING_PARTNER_EXECUTION` → `PARTNER_ACKNOWLEDGED`
   via secret-gated ack endpoint).
+- **Pi NEXT prize pledge (conditional)**: if announced a winner,
+  any prize splits 50% financing pool/first partner · 25% platform
+  + smart-contract development under Pi core-team guidance toward
+  a supported Ecosystem application · 25% contributors, companies
+  and integrations. Published on the homepage + roadmap; never a
+  promise of winning.
 - **Token/NFT**: roadmap only (`docs/CUBE-ENERGY-ROADMAP-2027.md`, page at
   `/roadmap.html`) — Cube Energy (CUBE, fixed 200,100,000 max supply)
   launch window targeted H2 2027 and Founder Merchant NFT Q4 2027,
@@ -110,7 +116,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 659 end-to-end checks against a local sandbox server
+npm run verify              # 660 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

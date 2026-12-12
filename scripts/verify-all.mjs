@@ -4484,6 +4484,15 @@ const main = async () => {
       'see Layout.tsx / server/index.mjs / SanadPage.tsx'
     );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
+    const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
+    ok(
+      'the conditional Pi NEXT prize pledge is published on the homepage and roadmap (50/25/25, winning never promised)',
+      homeSource3.includes('If we win Pi NEXT') &&
+        homeSource3.includes('never promised') &&
+        roadmapSource.includes('Hackathon prize pledge (50 / 25 / 25)') &&
+        roadmapSource.includes('Conditional on winning'),
+      'see HomePage.tsx / RoadmapPage.tsx'
+    );
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
     ok(

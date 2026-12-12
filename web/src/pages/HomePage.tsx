@@ -113,6 +113,14 @@ export default function HomePage() {
               <p className="hero-note">
                 Testnet prototype · world-readable evidence · no revenue, customers or partners claimed
               </p>
+              <div className="card card-tight" style={{ marginTop: 18, borderColor: 'rgba(255,138,0,0.45)' }}>
+                <p className="small" style={{ margin: 0 }}>
+                  <strong>If we win Pi NEXT:</strong> 50% of any hackathon prize funds our first financing partner
+                  (or becomes the financing pool if none arrives first) · 25% builds the platform and smart
+                  contracts under Pi core-team guidance · 25% rewards contributors, companies and integrations.
+                  A pledge for winners&rsquo; announcement day — winning is never promised.
+                </p>
+              </div>
             </div>
 
             <div

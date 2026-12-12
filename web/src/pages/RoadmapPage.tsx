@@ -44,6 +44,13 @@ const PHASES = [
     desc: 'Eligibility is earned, not bought: merchants who financed customers directly (and did not take instant collection) at settled volume. Perks are real utility — lifetime fee discounts, partner-wall founding badge, marketplace access.',
   },
   {
+    status: 'active',
+    dot: '★',
+    when: 'Pi NEXT · if announced a winner',
+    title: 'Hackathon prize pledge (50 / 25 / 25)',
+    desc: '50% of any Pi NEXT prize seeds the financing pool as our first financing partner (or the pool itself if no licensed partner arrives first), 25% funds platform and smart-contract development under Pi core-team guidance toward becoming a core-supported Ecosystem application, and 25% rewards contributors, companies and integrations. Conditional on winning — announced only with winners.',
+  },
+  {
     status: '',
     dot: '·',
     when: '2028 · exploration',
