@@ -71,6 +71,34 @@ Yes
 **Acknowledgement checkbox:** ticked — the idea is public, may be
 copied or worked on by others, and contains nothing confidential.
 
+**Which kind of support will you provide to build the project?**
+
+Leadership ✓ — Business ✓ — Technical ✓ (all three)
+
+**Elaborate on how you plan to make this project happen:**
+
+CoreGuard is already live on testnet with the full BNPL engine — collar
+math, dual-rail settlement profiles, governed terms to 36 months,
+direct deals, free early settlement, sealed receipts and a portable
+repayment passport — backed by 654 automated checks green in CI.
+Execution plan: (1) hardening and merchant onboarding — ship the
+embeddable widget to malls and apps (Web2, Web3, Pi-ecosystem),
+auto-register partners on the public wall, and onboard founding
+merchants in Egypt and globally; (2) standardization path — deploy
+the tested Soroban escrow (`open_plan` + `open_plan_funded`, 11/11
+tests) after Pi core-team review of PiRC#416/#417 and
+PiNetwork/SmartContracts#19, using the Pi subscription rail as the
+interim settlement path meanwhile; (3) licensed lending/settlement
+partners for off-platform fiat/USDT execution while CoreGuard itself
+settles in Pi only; (4) Cube Energy (CUBE) launch via the official
+Pi Launchpad in H2 2027 (fixed 200,100,000 supply, engagement-tier
+distribution from the live CG Points ledger), Founder Merchant NFT
+and marketplace in Q4 2027, then audited locked-CUBE collateral for
+merchant credit and SAKK bonds. Support I provide: Leadership —
+product direction, roadmap and partnerships; Business — pricing,
+merchant/mall contracts and growth; Technical — the codebase, the
+Soroban contract, the widget SDK and partner integrations.
+
 **Arabic summary (ملخص):** اشترِ الآن وادفع لاحقًا بالـPi فقط — أقساط
 مقوّمة بالقيمة داخل طوق تقلّب ±20%، المشتري يعرف أقصى Pi ممكن يدفعه من
 يوم الشراء، والبائع مضمون له حد أدنى من احتياطي تقلّب مموّل من الرسوم،
