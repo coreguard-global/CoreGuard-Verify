@@ -534,6 +534,12 @@
                     },
                     {
                       "key": {
+                        "symbol": "funder"
+                      },
+                      "val": "void"
+                    },
+                    {
+                      "key": {
                         "symbol": "grace_secs"
                       },
                       "val": {
@@ -545,6 +551,14 @@
                         "symbol": "guarantor"
                       },
                       "val": "void"
+                    },
+                    {
+                      "key": {
+                        "symbol": "instant_bps"
+                      },
+                      "val": {
+                        "u32": 0
+                      }
                     },
                     {
                       "key": {

@@ -149,6 +149,8 @@ export function normalizeState(input) {
   if (!Array.isArray(input.partnerApplications)) input.partnerApplications = [];
   if (!Array.isArray(input.circles)) input.circles = [];
   if (!Array.isArray(input.platformFees)) input.platformFees = [];
+  if (!Array.isArray(input.partnerWidgets)) input.partnerWidgets = [];
+  if (!Array.isArray(input.settlementProfiles)) input.settlementProfiles = [];
   if (!Array.isArray(input.facilities)) input.facilities = [];
   if (!Array.isArray(input.rebateCredits)) input.rebateCredits = [];
   for (const payment of input.payments || []) {

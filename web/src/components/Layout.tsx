@@ -69,6 +69,8 @@ const MORE_LINKS: NavLink[] = [
   { href: '/merchant.html', label: 'Merchant hub' },
   { href: '/integrate.html', label: 'Connect / llms.txt', note: 'For apps, partners and AI agents' },
   { href: '/developers.html', label: 'Developers' },
+  { href: '/partner.html', label: 'Partners' },
+  { href: '/roadmap.html', label: 'Roadmap' },
   { href: '/brand.html', label: 'Brand identity' },
   { href: '/docs.html', label: 'Docs' },
   { href: '/profile.html', label: 'Trust profile' },
@@ -421,6 +423,7 @@ export function FooterFull() {
             <a href="/partner.html">Apply as partner</a>
             <a href="/merchant.html">Merchant hub</a>
             <a href="/developers.html">Integration kit</a>
+            <a href="/roadmap.html">Roadmap</a>
             <a href="/brand.html">Brand identity</a>
           </div>
           <div>

@@ -207,8 +207,9 @@ Two rails, one math:
   value-denominated plans, band-clamped effective pricing, merchant
   floor top-ups from a reserve address, moon surpluses credited to that
   reserve, drift-free scheduling, evidenced default past grace, batch
-  processing with failure isolation. 8/8 unit tests pass; WASM builds
-  at 38,420 bytes. Companion proposals are in review:
+  processing with failure isolation. 11/11 unit tests pass (including
+  the funded rail: instant payout + holdback release); WASM builds
+  at 42,174 bytes (sha256 `b661c1be…a3b`). Companion proposals are in review:
   PiRC3 specification (PiNetwork/PiRC#416) and the reference contract
   PR (PiNetwork/SmartContracts#19).
 
@@ -283,6 +284,87 @@ Seller gets paid full tranche value at origination (via the licensed
 lending partner); buyer Pi exposure is capped at signing; the platform
 earns disclosed fees; the reserve mutualizes the tail. Nobody's profit
 depends on anybody else's loss going unreported.
+
+## Dual-rail settlement switch (who finances, who waits, who earns)
+
+The widget is mounted by a mall/app, but settlement choice lives one
+level down: **every tenant (merchant) inside the mall registers its
+own settlement profile** (`POST /api/partners/settlement-profile`,
+keyed mallId/merchantId, claimed once by its Pi account). A mall with
+tenants choosing differently is the normal case, not an edge case —
+five tenants can take instant platform-funded payout while five
+finance their own customers, in the same checkout widget.
+
+| | PLATFORM_FUNDED (default) | MERCHANT_FUNDED |
+|---|---|---|
+| Who finances the customer | Licensed lending partner / escrow funder | The merchant itself |
+| Merchant gets paid | At origination: hybridInstantPct now (default 80%), holdback released per settled tranche | Each settled tranche, directly to its registered payout |
+| Customer installments go to | The funder (holdback share to merchant per settlement) | The merchant |
+| Platform earns | 250 bps merchant discount: 30% reserve, 70% net + partner settlement tiers | Volume-tiered engine fee (100→75→50 bps) + optional 50 bps reserve-cover premium |
+| Merchant incentive | Zero financing work, instant liquidity | Keeps the financing spread (~the 2.5% discount it no longer pays), 10x CG Points, Founder NFT eligibility, Direct Financier badge |
+
+Payout preference is the merchant's registered label —
+`PI` (to its bound G-address), `FIAT`, `USDT` (named network), or
+`CASH` (cash-agent) — recorded in a **digest-sealed settlement
+instruction frozen into the facility at origination**
+(`cg-settlement-instruction/1`). CoreGuard settles in Pi only; any
+non-Pi leg executes off-platform by the merchant or a licensed
+settlement partner from that instruction, under their compliance.
+Wallet rotation requires explicit confirmation, applies to future
+plans only, and can never redirect an issued instruction. On the
+Soroban rail the identical switch exists as `open_plan_funded`
+(funder + instant bps, holdback released per tranche; 11/11 tests),
+with deployment still gated on Pi core-team review.
+
+**Why merchants choose to finance directly** (the attraction stack):
+they keep the spread, pay a lower engine fee than the instant
+discount, earn CG Points at 10x the platform-funded rate (the ledger
+that maps to Pi Launchpad engagement tiers — see
+`docs/CUBE-ENERGY-ROADMAP-2027.md`), become eligible for the Q4 2027
+Founder Merchant NFT, carry a Direct Financier wall badge, and keep
+the collar floor protection (reserve top-up) when they opt into
+reserve cover. The customer's collar terms are identical on both
+rails — only the merchant leg changes.
+
+**Mall-wide default policy.** A mall/app that wants one uniform
+rail for every tenant registers a single mall-default profile
+(`merchantId: "__default__"` inside its `mallId`). Tenants with their
+own profile keep their own choice; every other tenant inherits the
+mall default's model, hybrid split, payout and fees — while plans
+and instructions still carry the actual tenant's identity, so points
+and settled volume attribute correctly at any tenant count (one
+mall integration, N independent tenants). The quote labels which
+source governed (`profileSource: "tenant" | "mall-default"`).
+
+**Term limits up to 36 months, governed per tenant and per mall.**
+Profiles carry `maxTermMonths` (tenant default 12; system hard max 36;
+a mall-default profile's value is a ceiling over every tenant in that
+mall — a tenant choosing 36 under a 6-month mall ceiling is capped at
+6). Quotes and facilities beyond the effective limit are refused
+`422 TERM_EXCEEDS_PROFILE_MAX`, never silently clamped when a profile
+governs. Longer terms pay more on both rails: beyond 12 months the
+fee rises +25 bps per additional year (36 months = +50 bps), so a
+3-year plan is also the most profitable per dollar for platform and
+merchant-financier alike. Non-Pi instructions start
+`AWAITING_PARTNER_EXECUTION`; the licensed partner acknowledges via
+`POST /api/partners/settlement-instruction/ack` with the profile's
+`settlementAckSecret` (issued to the profile owner at registration),
+which records execution against the frozen instruction.
+
+### Why the customer ever deep-links to CoreGuard (the mall owner's question)
+
+If the customer pays in full, there is no reason to leave the mall —
+and there is no step: full payment stays native to the merchant.
+The CoreGuard step exists only for installments, for a technical
+reason before it is a product one: official Pi payment consent can
+only be collected inside the Pi Browser environment via the Pi SDK,
+so any BNPL plan must bind server-side after Pi sign-in. What the
+customer buys with that one step: a reference price neither side
+names (four-venue median), a Pi schedule capped at signing, a
+portable repayment passport that raises their limit at every partner,
+sealed receipts per tranche, and cashback funded from settlement fee
+pools. What the mall buys: larger baskets from installment-capable
+customers — without financing them, unless it chooses to.
 
 ## Verification
 

@@ -176,12 +176,7 @@ export default function BnplPage() {
                 </label>
                 <label className="small muted" htmlFor="bnpl-tranches">
                   Payments
-                  <select
-                    id="bnpl-tranches"
-                    value={tranches}
-                    onChange={(e) => setTranches(e.target.value)}
-                    style={{ marginInlineStart: 6 }}
-                  >
+                  <select id="bnpl-tranches" value={tranches} onChange={(e) => setTranches(e.target.value)} style={{ marginInlineStart: 6 }}>
                     <option value="2">2</option>
                     <option value="4">4</option>
                     <option value="6">6</option>

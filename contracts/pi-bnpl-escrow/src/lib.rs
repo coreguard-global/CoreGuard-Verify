@@ -64,6 +64,7 @@ pub enum ContractError {
     TimestampOverflow = 9,
     InvalidPeriod = 10,
     GuarantorIsBuyer = 11,
+    InvalidInstantBps = 12,
 }
 
 // ---------------------------------------------------------------------------
@@ -112,11 +113,32 @@ pub struct BnplPlan {
     pub reference_price_micro: i128,
     /// Collar half-width in basis points (2000 = ±20%).
     pub band_bps: u32,
+    /// Dual-rail settlement: when a funder finances the purchase
+    /// (PLATFORM_FUNDED), tranche Pi reimburses the funder instead of the
+    /// merchant, and the merchant is paid instantly at origination.
+    /// `None` is the classic merchant-funded rail (tranches pay the
+    /// merchant directly, tranche by tranche).
+    pub funder: Option<Address>,
+    /// Share of total value (basis points) the funder pays the merchant
+    /// instantly at origination — 10_000 = 100% (full factoring), 8_000 =
+    /// the 80/20 hybrid whose 20% holdback is released to the merchant
+    /// from each settled tranche. 0 on the unfunded rail.
+    pub instant_bps: u32,
     pub period_secs: u64,
     pub grace_secs: u64,
     pub next_due_ts: u64,
     pub status: PlanStatus,
     pub created_at: u64,
+}
+
+/// Funding terms for the platform-funded rail, passed as one parameter
+/// (Soroban contract functions are capped at 10 arguments).
+#[derive(Clone, PartialEq, Debug)]
+#[contracttype]
+pub struct FundingTerms {
+    pub funder: Address,
+    /// Basis points of total value paid to the merchant instantly.
+    pub instant_bps: u32,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -331,12 +353,86 @@ impl PiBnplEscrow {
     /// band-floor price) to this contract; the first tranche is pulled
     /// immediately at the reference price. Later tranches are pulled by
     /// `process_plan` at due times at the clamped effective price.
+    /// Classic merchant-funded rail: tranches pay the merchant directly.
     #[allow(clippy::too_many_arguments)]
     pub fn open_plan(
         env: Env,
         merchant: Address,
         buyer: Address,
         guarantor: Option<Address>,
+        total_value_micro: i128,
+        tranche_count: u32,
+        reference_price_micro: i128,
+        band_bps: u32,
+        period_secs: u64,
+        grace_secs: u64,
+    ) -> Result<u64, ContractError> {
+        Self::open_plan_inner(
+            env,
+            merchant,
+            buyer,
+            guarantor,
+            None,
+            0,
+            total_value_micro,
+            tranche_count,
+            reference_price_micro,
+            band_bps,
+            period_secs,
+            grace_secs,
+        )
+    }
+
+    /// Platform-funded rail: a funder (licensed lending partner/escrow
+    /// wallet) pays the merchant `instant_bps` of the total value
+    /// immediately at origination (10_000 = full factoring, 8_000 = the
+    /// 80/20 hybrid). The first tranche and every later tranche then
+    /// reimburse the funder, except the holdback share of each settled
+    /// tranche, which is released to the merchant per settlement.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_plan_funded(
+        env: Env,
+        merchant: Address,
+        buyer: Address,
+        guarantor: Option<Address>,
+        funding: FundingTerms,
+        total_value_micro: i128,
+        tranche_count: u32,
+        reference_price_micro: i128,
+        band_bps: u32,
+        period_secs: u64,
+        grace_secs: u64,
+    ) -> Result<u64, ContractError> {
+        if funding.instant_bps == 0 || funding.instant_bps > 10_000 {
+            return Err(ContractError::InvalidInstantBps);
+        }
+        if funding.funder == merchant || funding.funder == buyer {
+            return Err(ContractError::SameParty);
+        }
+        Self::open_plan_inner(
+            env,
+            merchant,
+            buyer,
+            guarantor,
+            Some(funding.funder),
+            funding.instant_bps,
+            total_value_micro,
+            tranche_count,
+            reference_price_micro,
+            band_bps,
+            period_secs,
+            grace_secs,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn open_plan_inner(
+        env: Env,
+        merchant: Address,
+        buyer: Address,
+        guarantor: Option<Address>,
+        funder: Option<Address>,
+        instant_bps: u32,
         total_value_micro: i128,
         tranche_count: u32,
         reference_price_micro: i128,
@@ -368,6 +464,9 @@ impl PiBnplEscrow {
             }
         }
         buyer.require_auth();
+        if let Some(f) = &funder {
+            f.require_auth();
+        }
 
         let band = band_bps as i128;
         let floor_price =
@@ -402,12 +501,29 @@ impl PiBnplEscrow {
             if rem > 0 { base + 1 } else { base }
         };
         let first_pi = ceil_div(first_value * STROOP, reference_price_micro);
+        // Funded rail: the first tranche reimburses the funder; the
+        // classic rail pays the merchant directly.
+        let first_recipient = funder.clone().unwrap_or_else(|| merchant.clone());
         token_client.transfer_from(
             &env.current_contract_address(),
             &buyer,
-            &merchant,
+            &first_recipient,
             &first_pi,
         );
+        // Instant merchant payout at origination (atomic with opening:
+        // insufficient funder balance/allowance reverts the whole call).
+        if let Some(f) = &funder {
+            if instant_bps > 0 {
+                let instant_value = (total_value_micro * instant_bps as i128) / BPS_DENOM;
+                let instant_pi = ceil_div(instant_value * STROOP, reference_price_micro);
+                token_client.transfer_from(
+                    &env.current_contract_address(),
+                    f,
+                    &merchant,
+                    &instant_pi,
+                );
+            }
+        }
 
         let plan_id = next_plan_id(&env);
         let next_due = now.checked_add(period_secs).ok_or(ContractError::TimestampOverflow)?;
@@ -423,6 +539,8 @@ impl PiBnplEscrow {
             missed_count: 0,
             reference_price_micro,
             band_bps,
+            funder: funder.clone(),
+            instant_bps,
             period_secs,
             grace_secs,
             next_due_ts: next_due,
@@ -531,6 +649,10 @@ impl PiBnplEscrow {
         let spot_value = (pi_due * price_micro) / STROOP;
         let guaranteed = (value_i * (BPS_DENOM - plan.band_bps as i128)) / BPS_DENOM;
         let reserve: Option<Address> = env.storage().instance().get(&DataKey::Reserve);
+        // Funded rail: spot tranche value reimburses the funder (the
+        // merchant was already paid instantly); classic rail pays the
+        // merchant. Reserve top-ups follow the same recipient.
+        let payout_addr = plan.funder.clone().unwrap_or_else(|| plan.merchant.clone());
 
         let (merchant_pi, surplus_pi) = match &reserve {
             Some(_) if spot_value > value_i => {
@@ -558,7 +680,7 @@ impl PiBnplEscrow {
                         token_client.try_transfer_from(
                             &contract_addr,
                             reserve_addr,
-                            &plan.merchant,
+                            &payout_addr,
                             &draw_pi,
                         ),
                         Ok(Ok(()))
@@ -576,7 +698,19 @@ impl PiBnplEscrow {
             }
         }
 
-        token_client.transfer_from(&contract_addr, &plan.buyer, &plan.merchant, &merchant_pi);
+        // Hybrid holdback release: on the funded rail the un-instanted
+        // share of this tranche's value goes to the merchant now; the
+        // rest reimburses the funder. Unfunded rail: holdback is zero
+        // and the merchant receives the full spot amount as before.
+        let holdback_pi = if plan.funder.is_some() && plan.instant_bps > 0 && plan.instant_bps < 10_000 {
+            (merchant_pi * (BPS_DENOM - plan.instant_bps as i128)) / BPS_DENOM
+        } else {
+            0i128
+        };
+        token_client.transfer_from(&contract_addr, &plan.buyer, &payout_addr, &(merchant_pi - holdback_pi));
+        if holdback_pi > 0 {
+            token_client.transfer_from(&contract_addr, &plan.buyer, &plan.merchant, &holdback_pi);
+        }
         if surplus_pi > 0 {
             if let Some(reserve_addr) = &reserve {
                 token_client.transfer_from(&contract_addr, &plan.buyer, reserve_addr, &surplus_pi);

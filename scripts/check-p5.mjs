@@ -20,7 +20,7 @@ import ts from 'typescript';
 import { AR, AR_HTML } from '../web/src/lib/i18n-ar.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner', 'admin', 'bnpl', 'brand', 'charity', 'circle', 'demo', 'docs', 'how-it-works', 'integrate', 'profile', 'sanad', 'store', 'terms'];
+const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner', 'admin', 'bnpl', 'brand', 'charity', 'circle', 'demo', 'docs', 'how-it-works', 'integrate', 'profile', 'sanad', 'store', 'terms', 'roadmap'];
 const PAGE_SOURCE = {
   index: 'web/src/pages/HomePage.tsx',
   app: 'web/src/pages/PayPage.tsx',
@@ -43,6 +43,7 @@ const PAGE_SOURCE = {
   sanad: 'web/src/pages/SanadPage.tsx',
   store: 'web/src/pages/StorePage.tsx',
   terms: 'web/src/pages/TermsPage.tsx',
+  roadmap: 'web/src/pages/RoadmapPage.tsx',
 };
 
 // Budgets are for the first transfer of one page, uncompressed, from this repo
@@ -54,6 +55,8 @@ const PAGE_SOURCE = {
 // and bilingual suite sections; see the PR description for the breakdown.
 // Raised 392 -> 400KB (2026-12) for the grouped header (dropdown menus,
 // mobile panel and CTA) and the organised footer; it ships on every page.
+// The branded roadmap page's 42 Arabic dictionary entries ride the same
+// shared i18n chunk; the 400KB ceiling already covers both additions.
 const BUDGET = { html: 24 * 1024, css: 36 * 1024, js: 330 * 1024, page: 400 * 1024 };
 
 // Identifiers, endpoints, status vocabulary and version strings stay in English on

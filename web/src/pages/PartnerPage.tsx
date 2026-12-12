@@ -46,7 +46,7 @@ export default function PartnerPage() {
   const [beneficialOwner, setBeneficialOwner] = useState('');
   const [sanctionsOk, setSanctionsOk] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [wallPartners, setWallPartners] = useState<Array<{ name: string; url: string | null; logoUrl: string | null; primaryColor: string | null; registeredAt: string }>>([]);
+  const [wallPartners, setWallPartners] = useState<Array<{ name: string; url: string | null; logoUrl: string | null; primaryColor: string | null; registeredAt: string; fundingModel?: string | null; badge?: string | null }>>([]);
 
   useEffect(() => {
     let alive = true;
@@ -172,6 +172,11 @@ export default function PartnerPage() {
                       <h3 style={{ fontSize: 15 }}>{wp.name}</h3>
                     </div>
                     <p className="small muted mt-8">Accepts Pi · BNPL via CoreGuard</p>
+                    {wp.badge && (
+                      <p className="mt-8">
+                        <span className="pill pill-orange">{wp.badge}</span>
+                      </p>
+                    )}
                     {wp.url && <p className="tiny dim mt-8">{wp.url}</p>}
                   </div>
                 ))}

@@ -731,6 +731,28 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free) },
       },
     },
+    '/api/partners/settlement-profile': {
+      post: {
+        summary: 'Register/update a tenant (merchant inside a mall/app) dual-rail settlement profile: funding model (PLATFORM_FUNDED instant/hybrid vs MERCHANT_FUNDED tranche-to-merchant), hybridInstantPct, reserve cover, and payout asset/network/destination preference. Pi-only inside CoreGuard; non-Pi payout is an off-platform instruction label. Wallet rotation needs confirmWalletRotation and applies to future plans only.',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['merchantId'], additionalProperties: true, description: '{merchantId, mallId?, model?, maxTermMonths? (1-36 term ceiling), hybridInstantPct?, reserveCover?, payoutAsset? (PI|FIAT|USDT|CASH), payoutNetwork?, payoutDestination?, confirmWalletRotation?}' }),
+        responses: { 200: json(free), 401: err('Session required'), 409: err('Tenant already claimed'), 422: err('Invalid settlement profile') },
+      },
+    },
+    '/api/partners/settlement-profile/mine': {
+      get: {
+        summary: 'The caller\u2019s settlement profiles plus CG Points per tenant and in total (computed live from settled tranche value; engagement ledger, not a token)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/partners/settlement-instruction/ack': {
+      post: {
+        summary: 'Licensed settlement partner acknowledgement of a frozen non-Pi payout instruction, authenticated with the profile settlementAckSecret (x-cg-ack-secret header, issued to the profile owner at registration). Records execution status on the instruction; CoreGuard never held the non-Pi funds.',
+        requestBody: body({ type: 'object', required: ['instructionId', 'ackRef'], additionalProperties: true, description: '{instructionId, ackRef}' }),
+        responses: { 200: json(free), 401: err('Invalid ack secret'), 404: err('Instruction not found'), 422: err('Invalid acknowledgement') },
+      },
+    },
     '/api/bnpl/quote': {
       post: {
         summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',
