@@ -40,6 +40,21 @@ export default function PayPage() {
   const [replayNote, setReplayNote] = useState<React.ReactNode>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [gateDismissed, setGateDismissed] = useState(false);
+  // Eager config: the gate must know about the OAuth client id the moment
+  // it renders (it previously raced the boot effect and hid the browser
+  // fallback button, trapping users behind a hung SDK sign-in).
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const loaded = cfgRef.current ?? (await loadConfig());
+      if (!alive || !loaded) return;
+      cfgRef.current = loaded;
+      setCfg(loaded);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [paying, setPaying] = useState(false);
   const [replaying, setReplaying] = useState(false);
   const [unlocked, setUnlocked] = useState<{ title: string; kind: string; secret: string } | null>(null);

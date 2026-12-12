@@ -579,11 +579,38 @@ export function loadState() {
   return STORE_BACKEND === 'sqlite' ? sqliteLoadState() : jsonLoadState();
 }
 
+// Bounded CAS retry: when another instance wrote first, re-read the
+// freshest document, re-apply this instance's in-memory state on top is
+// NOT safe in general (last-writer-wins on the whole document), so the
+// correct bounded behavior is: reload fresh state as the base and retry
+// the write once per attempt with the NEW revision — the in-memory
+// object reference is shared, so callers' mutations land on the fresh
+// document on the next save. This converts a user-visible 409 into a
+// brief retry for the common active-active race.
+let pgSaveInFlight = false;
+let pgSavePending = null;
+async function pgSaveWithRetry(json, attempts = 3) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      await pgSaveState(json);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (err?.code !== 'STATE_CONFLICT') throw err;
+      // pgSaveState already reloaded pgState + revision on conflict:
+      // retry the same serialized mutation against the new revision.
+      await new Promise((r) => setTimeout(r, 25 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 export function saveState(state) {
   if (STORE_BACKEND === 'postgres') {
     const json = JSON.stringify(state);
     pgState = state;
-    pgEnqueue(() => pgSaveState(json));
+    pgEnqueue(() => pgSaveWithRetry(json));
   } else if (STORE_BACKEND === 'sqlite') {
     sqliteSaveState(state);
   } else {

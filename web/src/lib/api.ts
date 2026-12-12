@@ -18,12 +18,22 @@ export async function api<T = Record<string, unknown>>(
   opts: { method?: string; body?: unknown } = {},
 ): Promise<T> {
   const { method = 'GET', body } = opts;
-  const res = await fetch(path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-    credentials: 'same-origin',
-  });
+  // Transparent retry on the server's optimistic-concurrency 409:
+  // another instance wrote first and already reloaded — a fresh attempt
+  // hundreds of ms later succeeds invisibly instead of surfacing as a
+  // scary toast on sign-in/payment actions.
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    res = await fetch(path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin',
+    });
+    if (res.status !== 409 || attempt === 2) break;
+    await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+  }
+  if (!res) throw new Error('network request failed');
   let data: unknown = null;
   try {
     data = await res.json();

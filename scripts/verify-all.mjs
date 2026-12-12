@@ -3381,6 +3381,8 @@ const main = async () => {
         gateSource.includes('signin-close') &&
         readFileSync(join(ROOT, 'web/src/lib/session.ts'), 'utf8').includes('AUTH_TIMEOUT_MS') &&
         readFileSync(join(ROOT, 'web/src/lib/session.ts'), 'utf8').includes('timed out after 30s') &&
+        readFileSync(join(ROOT, 'web/src/lib/api.ts'), 'utf8').includes('res.status !== 409') &&
+        readFileSync(join(ROOT, 'server/storage.mjs'), 'utf8').includes('pgSaveWithRetry') &&
         gateSource.includes('Wallet address: Your wallet address') &&
         paySource.includes("'wallet_address'") &&
         paySource.includes('SignInGate'),
