@@ -79,6 +79,14 @@ Testnet App Visibility: public
   opposite — picking `frontend` would misdescribe the metadata
   source and can break link previews/shares that rely on
   server-rendered metadata.
+- **Backend URL** (shown when type=backend): paste the deployment
+  origin verbatim, no trailing path:
+  ```
+  https://coreguard-verify.vercel.app
+  ```
+  (One Node deployment serves frontend + API + metadata; the
+  PiNet subdomain proxies to the same origin. If a separate API
+  host is ever split out, update this field to that origin.)
 
 ## Brainstorm links (both projects)
 
