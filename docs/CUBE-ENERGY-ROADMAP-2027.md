@@ -83,6 +83,53 @@ early merchants are provably early, whatever the final formula.
    merchant credit lines and for SAKK bond issuance, only after the
    token is live, audited, and jurisdiction legal review is complete
 
+## Cube Energy for daily life (مكعبات الطاقة للحياة اليومية)
+
+CUBE is not a speculative chip attached to the product; it is the
+product's everyday energy unit — the token people will touch every
+day inside CoreGuard:
+
+| Daily use | Who benefits | How it works |
+|---|---|---|
+| Fee payment at a discount | Merchants, partners | Engine/settlement fees paid in CUBE inside the app at a published discount |
+| Cashback & rewards | Customers | On-time installments and passport growth earn CUBE-funded rewards from the same fee pools as Pi cashback |
+| Passport staking boost | Customers | Locked CUBE visibly backs a borrower's credit line (post-launch design; caps published at launch) |
+| Priority settlement | Merchants | Locked CUBE raises settlement cadence tier for instant-rail partners |
+| Partner perks & marketplace access | Merchants, malls, apps | Founding badges, partner-wall placement, NFT marketplace access |
+
+## Financing, loans & bond collateral (guarantee layer)
+
+Locked CUBE is the visible guarantee layer behind financed growth —
+capped by the fixed 200,100,000 supply, never printed beyond it:
+
+1. **Merchant credit lines** — merchants lock CUBE as collateral for
+   working-capital lines inside CoreGuard (post-launch, audited,
+   loan-to-value caps published before opening).
+2. **SAKK debt bonds** — bond issuance collateralized in part by the
+   locked-CUBE reserve bucket (30,000,000) alongside the Volatility
+   Reserve, so bondholders see the backing on-chain/explained in the
+   bond record, with any residual exposure reported to the micro-unit
+   — the same honesty rules as the BNPL collar.
+3. **Daily-life compounding** — the same locked CUBE that earns fee
+   discounts also stands behind credit, so everyday use (paying fees,
+   earning rewards, staking for passport) builds the collateral base
+   organically instead of extracting it.
+
+Every financing phase is gated: token live + audited, jurisdiction
+legal review complete, Pi rules satisfied. Collateral reduces loss;
+it does not promise repayment — `VERIFIED != SAFE` applies to bonds
+exactly as it does to receipts.
+
+## Exclusively on Pi Network — permanently
+
+- CUBE is issued **only** through the official Pi Launchpad on Pi.
+- CoreGuard settles in Pi only (Pi-only transactions inside the app,
+  per Ecosystem listing rules) — customers always installment in Pi.
+- There will **never** be a bridged, wrapped, pegged, or second-chain
+  edition of CUBE. One home network, forever: if CUBE is not on Pi,
+  it is not CUBE. (Merchants' own off-platform conversions of their
+  Pi proceeds are their private affair and do not create CUBE copies.)
+
 ## Founder Merchant NFT (Q4 2027 window)
 
 - **Who:** merchants who financed customers directly

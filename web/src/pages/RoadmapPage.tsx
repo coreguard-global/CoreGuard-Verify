@@ -135,6 +135,32 @@ export default function RoadmapPage() {
 
             <section className="card">
               <div className="card-hd">
+                <h3>Cube Energy for daily life</h3>
+                <span className="pill pill-orange">Exclusively on Pi Network</span>
+              </div>
+              <p className="card-sub">
+                One energy unit for everyday Pi life: pay platform fees at a discount, earn cashback and rewards,
+                boost your repayment passport, and unlock partner perks — inside the app you already use every day.
+              </p>
+              <p className="card-sub" style={{ marginTop: 10 }}>
+                For merchants, locked CUBE becomes financing power: lower engine fees, priority settlement, and
+                collateral for working-capital credit lines and SAKK debt bonds. Locked CUBE is the visible
+                guarantee layer behind financed growth — capped by the fixed supply, never printed beyond it.
+              </p>
+              <p className="card-sub" style={{ marginTop: 10 }}>
+                Financing roadmap: CG Points today, token utility at launch, then audited collateral pools for
+                merchant loans and bonds — every phase gated by legal review and Pi rules, with any residual
+                exposure reported to the micro-unit, never hidden.
+              </p>
+              <p className="card-sub" style={{ marginTop: 10 }}>
+                Exclusively on Pi Network, permanently: CUBE is issued only through the official Pi Launchpad on
+                Pi, CoreGuard settles in Pi only, and there will never be a bridged, wrapped, or second-chain
+                edition of CUBE. One home network, forever.
+              </p>
+            </section>
+
+            <section className="card">
+              <div className="card-hd">
                 <h3>Why merchants finance directly</h3>
                 <span className="pill pill-orange">Direct Financier</span>
               </div>

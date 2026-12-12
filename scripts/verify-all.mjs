@@ -4266,7 +4266,7 @@ const main = async () => {
     ok(
       'the branded roadmap page publishes the token/NFT plan with its gates (shield, max supply, Launchpad, Arabic)',
       roadmapSource.includes('shield-fire.png') &&
-        roadmapSource.includes('200,100,000') && roadmapSource.includes('Cube Energy') &&
+        roadmapSource.includes('200,100,000') && roadmapSource.includes('Cube Energy') && roadmapSource.includes('for daily life') && roadmapSource.includes('Exclusively on Pi Network, permanently') &&
         roadmapSource.includes('Pi Launchpad') &&
         roadmapSource.includes('Q4 2027') &&
         roadmapSource.includes('VERIFIED ≠ SAFE') &&
