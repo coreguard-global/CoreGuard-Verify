@@ -69,10 +69,39 @@ Testnet App Visibility: public
 - Idea 2 — CoreGuard BNPL:
   https://brainstorm.pinet.com/project/6b1d925c8eb4aec59dce1d6f
 
-## Category / language (Production listing form, when created)
+## Category / language (Ecosystem listing form)
 
-- Category: Finance (payments/credit) — confirm against the live
-  console category list at submission time; the listing form, not
-  this doc, is authoritative.
-- Language: English (the app also renders a full Arabic UI when the
-  Pioneer switches language; the widget follows the host page).
+Shown in the live console dropdown (verified in screenshots
+2026-12-12): Commerce, Games, Social, Education, Health & Fitness,
+Travel, Utilities, NFT, Career, Entertainment, **Finance**,
+Lifestyle, Music, Productivity, Sports.
+
+- **Category: Finance** — the product is installment credit /
+  BNPL settlement in Pi. Commerce is the runner-up (the widget
+  lives in checkout) but misleading: shoppers do not browse a
+  store here, they finance purchases. Utilities undersells it:
+  verification receipts are infrastructure, but the flagship user
+  promise is financing. Finance matches the subtitle promise and
+  the reviewer sees a payments/credit product immediately. (NFT is
+  a 2027 roadmap surface, not today's product — do not category-pick
+  the roadmap.)
+- **Languages: English + Arabic** — English is the default render;
+  the full UI switches to complete Arabic on selection (p5 gate:
+  274/274, zero missing strings), so both are honestly declared.
+- **Intro Preview Image**: ≥400x400px, PNG/JPG, ≤1MB — the 512x512
+  `shield.png` (or the logo upload already prepared for the
+  listing icon) satisfies this.
+- **Previews**: ≥750x1500px, PNG/JPG, ≤1MB each — use
+  `docs/assets/bnpl-page.png` and `docs/assets/bnpl-mobile.png`
+  rendered screens (shrink to ≤1MB if needed).
+- **Developer Public Name**: `CoreGuard Global`
+- **PiOS Compatible?** true — list the PiOS repo/PR link
+  (`pi-apps/PiOS#374`) when asked.
+- **Contact Email**: the public project mailbox.
+- **Version**: bump to the current release line (the form's old
+  `0.36.0` predates the BNPL releases; use e.g. `0.45.45`).
+- **Pi Exclusive Transactions**: confirm — CoreGuard settles in Pi
+  only; any merchant fiat/USDT preference is an off-platform
+  instruction executed by licensed partners, never an in-app rail.
+- **Pi SDK Exclusive Authentication**: confirm — Pi SNS login only;
+  no email/other login methods in the app.
