@@ -84,7 +84,11 @@ These are the honest remainders. None of them is hidden behind a green check.
   `/roadmap.html`) — Cube Energy (CUBE, fixed 200,100,000 max supply)
   launch window targeted H2 2027 and Founder Merchant NFT Q4 2027,
   both gated on Pi Launchpad mainnet approval and listing
-  requirements. No issuance, sale, or date promise exists.
+  requirements. No issuance, sale, or date promise exists. CUBE is
+  positioned as the everyday-life energy unit (fees, rewards,
+  passport, merchant credit and SAKK bond collateral) and is
+  exclusively on Pi Network by permanent design — no bridge, no
+  second-chain edition.
 
 ## Claim boundaries
 
