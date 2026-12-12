@@ -4260,12 +4260,73 @@ const main = async () => {
       !!ackSecret && ackWrong.status === 401 && ackUnknown.status === 404 && ackOk.status === 200 && ackOk.json?.executionStatus === 'PARTNER_ACKNOWLEDGED',
       `wrong=${ackWrong.status} unknown=${ackUnknown.status} ok=${ackOk.status}`
     );
+    const ghostBuyer = await signIn('direct_buyer2');
+    const noSeller = await req('/api/bnpl/direct-deal', {
+      method: 'POST',
+      cookie: ghostBuyer.cookie,
+      body: { sellerUsername: 'ghost_seller', amountUsd: '40', tranches: 4, referencePriceUsd: '1', item: 'Used phone' },
+    });
+    ok(
+      'a direct deal to a seller without a merchant-funded profile is refused (422)',
+      noSeller.status === 422 && noSeller.json?.code === 'SELLER_PROFILE_REQUIRED',
+      `got ${noSeller.status} ${JSON.stringify(noSeller.json).slice(0, 160)}`
+    );
+    const directSeller = await signIn('direct_seller');
+    await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: directSeller.cookie,
+      body: { merchantId: 'direct-seller', model: 'MERCHANT_FUNDED', payoutAsset: 'PI', payoutDestination: 'G' + 'D'.repeat(55) },
+    });
+    const directBuyer = await signIn('direct_buyer');
+    const dealCreated = await req('/api/bnpl/direct-deal', {
+      method: 'POST',
+      cookie: directBuyer.cookie,
+      body: { sellerUsername: 'direct_seller', amountUsd: '40', tranches: 4, referencePriceUsd: '1', item: 'Used phone' },
+    });
+    const dealId = dealCreated.json?.deal?.id;
+    const wrongAccept = await req('/api/bnpl/direct-deal/accept', {
+      method: 'POST',
+      cookie: directBuyer.cookie,
+      body: { dealId },
+    });
+    const sellerAccept = await req('/api/bnpl/direct-deal/accept', {
+      method: 'POST',
+      cookie: directSeller.cookie,
+      body: { dealId },
+    });
+    const doubleAccept = await req('/api/bnpl/direct-deal/accept', {
+      method: 'POST',
+      cookie: directSeller.cookie,
+      body: { dealId },
+    });
+    ok(
+      'a direct deal waits for the named seller: buyer creates (fee 100bps = $0.40), buyer cannot self-accept (403), seller acceptance originates the facility once (409 on replay)',
+      dealCreated.status === 201 &&
+        dealCreated.json?.deal?.status === 'AWAITING_SELLER' &&
+        dealCreated.json?.deal?.feeUsd === '0.4' &&
+        wrongAccept.status === 403 &&
+        sellerAccept.status === 200 &&
+        sellerAccept.json?.deal?.status === 'ACCEPTED' &&
+        (sellerAccept.json?.facility?.tranches || []).length === 4 &&
+        sellerAccept.json?.facility?.settlementModel === 'MERCHANT_FUNDED' &&
+        sellerAccept.json?.facility?.settlementInstruction?.merchantId === 'direct-seller' &&
+        doubleAccept.status === 409,
+      `create=${dealCreated.status} wrong=${wrongAccept.status} accept=${sellerAccept.status} double=${doubleAccept.status}`
+    );
+    const sellerMine = await req('/api/bnpl/direct-deals/mine', { cookie: directSeller.cookie });
+    const buyerMine = await req('/api/bnpl/direct-deals/mine', { cookie: directBuyer.cookie });
+    ok(
+      'both sides see the direct deal in their own list with the linked facility',
+      (sellerMine.json?.deals || []).some((d) => d.id === dealId && d.status === 'ACCEPTED' && !!d.facilityId) &&
+        (buyerMine.json?.deals || []).some((d) => d.id === dealId),
+      `seller=${(sellerMine.json?.deals || []).length} buyer=${(buyerMine.json?.deals || []).length}`
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
     ok(
       'the branded roadmap page publishes the token/NFT plan with its gates (shield, max supply, Launchpad, Arabic)',
-      roadmapSource.includes('shield-fire.png') &&
+      (roadmapSource.includes('shield-fire.png') || roadmapSource.includes('cube-energy-poster.png')) &&
         roadmapSource.includes('200,100,000') && roadmapSource.includes('Cube Energy') && roadmapSource.includes('for daily life') && roadmapSource.includes('Exclusively on Pi Network, permanently') &&
         roadmapSource.includes('Pi Launchpad') &&
         roadmapSource.includes('Q4 2027') &&

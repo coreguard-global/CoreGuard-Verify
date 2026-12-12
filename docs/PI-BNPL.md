@@ -351,6 +351,20 @@ merchant-financier alike. Non-Pi instructions start
 `settlementAckSecret` (issued to the profile owner at registration),
 which records execution against the frozen instruction.
 
+**Direct P2P deals.** Two Pioneers who know each other can agree a
+purchase on installments without any mall: the seller registers a
+MERCHANT_FUNDED profile once, the buyer opens a direct deal
+(`POST /api/bnpl/direct-deal`: seller, value, term governed by the
+seller ceiling up to 36 months, item), and nothing is financed until
+the seller accepts (`POST /api/bnpl/direct-deal/accept`). Acceptance
+originates the facility — tranches, frozen settlement instruction to
+the seller's registered payout, reserve-cover credit when opted in —
+and accrues the platform's direct-deal fee (the profile's tiered
+engine fee). Neither side can rewrite the deal after acceptance; the
+shield/passport rules apply exactly as on mall sales. This is the
+marketplace surface: known parties, platform-enforced discipline,
+platform fee on every deal.
+
 ### Why the customer ever deep-links to CoreGuard (the mall owner's question)
 
 If the customer pays in full, there is no reason to leave the mall —

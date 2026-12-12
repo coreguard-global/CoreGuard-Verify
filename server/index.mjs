@@ -2863,6 +2863,13 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
     if (circle.organizerUsername) known.add(String(circle.organizerUsername).toLowerCase());
     for (const m of circle.members || []) known.add(String(m).toLowerCase());
   }
+  for (const prof of db().settlementProfiles || []) {
+    if (prof.ownerUsername) known.add(String(prof.ownerUsername).toLowerCase());
+  }
+  for (const deal of db().directDeals || []) {
+    if (deal.buyerUsername) known.add(String(deal.buyerUsername).toLowerCase());
+    if (deal.sellerUsername) known.add(String(deal.sellerUsername).toLowerCase());
+  }
   const people = [...outstandingByUser.values()]
     .map((e) => ({ username: e.username, outstandingPi: sumPiAmounts(e.parts), plans: e.refs.size }))
     .filter((e) => e.outstandingPi !== '0')
@@ -2876,9 +2883,20 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
       totalInstallmentValuePi: sumPiAmounts(totalParts),
       outstandingPi: sumPiAmounts([...outstandingByUser.values()].flatMap((e) => e.parts)),
       peopleWithOutstanding: people.length,
+      directDealsAwaiting: (db().directDeals || []).filter((d) => d.status === 'AWAITING_SELLER').length,
     },
     people,
     bnplReserveUsd: String(db().bnplReserveUsd || '0'),
+    bnplOpenValueUsd: (() => {
+      let total = 0;
+      for (const f of db().facilities || []) {
+        if (!f.bnplValueUsd) continue;
+        const pending = (f.tranches || []).filter((t) => t.status !== 'paid').length;
+        total += (Number(f.bnplValueUsd) * pending) / Math.max(1, (f.tranches || []).length || 1);
+      }
+      return total.toFixed(2);
+    })(),
+    reserveStatus: evaluateOrigination({ reserveUsd: String(db().bnplReserveUsd || '0'), openValueUsd: (() => { let t = 0; for (const f of db().facilities || []) { if (!f.bnplValueUsd) continue; const pending = (f.tranches || []).filter((x) => x.status !== 'paid').length; t += (Number(f.bnplValueUsd) * pending) / Math.max(1, (f.tranches || []).length || 1); } return t.toFixed(2); })() }).status,
     settlement: {
       profiles: (db().settlementProfiles || []).length,
       platformFunded: (db().settlementProfiles || []).filter((p) => p.model === 'PLATFORM_FUNDED').length,
@@ -2943,6 +2961,11 @@ route('POST', '/api/partners/widget/register', async (req, res, ctx) => {
   if (primaryColorRaw && !/^#[0-9a-fA-F]{6}$/.test(primaryColorRaw)) {
     return json(res, 422, { error: 'primaryColor must be a #rrggbb hex color', code: 'INVALID_PARTNER' });
   }
+  const offer = body.offer ? String(body.offer).trim().slice(0, 160) : null;
+  if (offer && /[\u0000-\u001f\u007f]/.test(offer)) {
+    return json(res, 422, { error: 'offer must be plain text', code: 'INVALID_PARTNER' });
+  }
+  const category = body.category ? String(body.category).trim().slice(0, 40) : null;
   const merchantId = body.merchantId ? String(body.merchantId).trim().slice(0, 80) : null;
   const origin = body.origin ? String(body.origin).trim().slice(0, 300) : null;
   const key = merchantId || origin || url || name.toLowerCase();
@@ -2955,6 +2978,8 @@ route('POST', '/api/partners/widget/register', async (req, res, ctx) => {
     if (url) rec.url = url;
     if (logoUrl) rec.logoUrl = logoUrl;
     if (primaryColorRaw) rec.primaryColor = primaryColorRaw;
+    if (offer) rec.offer = offer;
+    if (category) rec.category = category;
     rec.lastSeenAt = nowIso;
     rec.mounts = (rec.mounts || 0) + 1;
   } else {
@@ -2968,6 +2993,8 @@ route('POST', '/api/partners/widget/register', async (req, res, ctx) => {
       logoUrl,
       primaryColor: primaryColorRaw,
       lang: body.lang ? String(body.lang).trim().slice(0, 8) : null,
+      offer,
+      category,
       registeredAt: nowIso,
       lastSeenAt: nowIso,
       mounts: 1,
@@ -3087,6 +3114,8 @@ route('GET', '/api/partners/wall', async (req, res) => {
       registeredAt: w.registeredAt,
       verified: false,
       merchantId: w.merchantId || null,
+      offer: w.offer || null,
+      category: w.category || null,
       ...(prof ? fundingBadge(prof.model) : { fundingModel: null, badge: null }),
     };
   });
@@ -3207,6 +3236,195 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
 // The borrower's own installment schedule: every facility tranche and
 // sanad installment of the caller, unified, with totals. Server-derived
 // from settled records only — a Pioneer sees exactly what is owed, when.
+// Direct P2P deals: a buyer and a seller who know each other agree a
+// purchase on installments through CoreGuard — the seller must hold a
+// MERCHANT_FUNDED profile, the buyer names seller + value + term, and
+// nothing is financed until the seller accepts. Acceptance originates
+// the facility (tranches, frozen settlement instruction, reserve-cover
+// credit when opted in) and accrues the platform's direct-deal fee.
+// The seller receives each settled tranche on its registered payout;
+// the shield/passport machinery covers evasion exactly as on malls.
+const normPiUsername = (u) => String(u || '').trim().toLowerCase().replace(/^sandbox[_-]?/, '').replace(/[^a-z0-9]/g, '');
+
+function directDealSellerProfile(sellerKey) {
+  return (db().settlementProfiles || []).find(
+    (p) => normPiUsername(p.ownerUsername) === sellerKey && p.model === 'MERCHANT_FUNDED'
+  ) || null;
+}
+
+route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const sellerKey = normPiUsername(body.sellerUsername);
+  if (!sellerKey) return json(res, 422, { error: 'sellerUsername is required', code: 'INVALID_DIRECT_DEAL' });
+  if (sellerKey === normPiUsername(ctx.session.username)) {
+    return json(res, 422, { error: 'buyer and seller cannot be the same Pioneer', code: 'SELF_DEAL_FORBIDDEN' });
+  }
+  const sellerProfile = directDealSellerProfile(sellerKey);
+  if (!sellerProfile) {
+    return json(res, 422, { error: 'seller has no merchant-funded settlement profile yet — they must register one before accepting direct deals', code: 'SELLER_PROFILE_REQUIRED' });
+  }
+  const termMonths = Math.trunc(Number(body.tranches));
+  if (!Number.isFinite(Number(body.tranches)) || termMonths < 2 || termMonths > 36) {
+    return json(res, 422, { error: 'tranches must be an integer in [2, 36]', code: 'INVALID_DIRECT_DEAL' });
+  }
+  const mallDefault = sellerProfile.mallId
+    ? (db().settlementProfiles || []).find((p) => p.tenantKey === `${sellerProfile.mallId}/__default__`)
+    : null;
+  const ceiling = Math.min(sellerProfile.maxTermMonths ?? 12, mallDefault?.maxTermMonths ?? 36);
+  if (termMonths > ceiling) {
+    return json(res, 422, { error: `requested term ${termMonths} months exceeds the seller maximum of ${ceiling} months`, code: 'TERM_EXCEEDS_PROFILE_MAX', maxTermMonths: ceiling });
+  }
+  let referencePriceUsd;
+  let priceSource;
+  try {
+    if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
+      referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
+      priceSource = 'SERVER_ENV';
+    } else if (body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '') {
+      referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, undefined);
+      priceSource = 'CLIENT_DECLARED';
+    } else {
+      const live = await getPiPriceUsd();
+      referencePriceUsd = live.priceUsd;
+      priceSource = live.source === 'MEDIAN' ? 'MULTI_SOURCE_LIVE' : `${live.source}_LIVE`;
+    }
+    const preview = buildMerchantPayoutPreview({
+      profile: sellerProfile,
+      valueUsd: String(body.amountUsd),
+      settledMerchantFundedUsd: settledValueUsdFor(db().facilities || [], { merchantId: sellerProfile.merchantId, model: 'MERCHANT_FUNDED' }),
+      termMonths,
+    });
+    db().directDeals = db().directDeals || [];
+    const deal = {
+      id: newId('deal'),
+      buyerUid: ctx.session.uid,
+      buyerUsername: ctx.session.username,
+      buyerWallet: ctx.session.walletAddress || ctx.session.wallet_address || null,
+      sellerUsername: sellerProfile.ownerUsername,
+      sellerKey,
+      sellerMerchantId: sellerProfile.merchantId,
+      mallId: sellerProfile.mallId || null,
+      item: String(body.item || 'Direct purchase').trim().slice(0, 120),
+      valueUsd: preview.totalValueUsd,
+      referencePriceUsd,
+      priceSource,
+      tranches: termMonths,
+      feeBps: preview.fees.engineFeeBps,
+      feeUsd: preview.fees.engineFeeUsd,
+      status: 'AWAITING_SELLER',
+      facilityId: null,
+      createdAt: new Date().toISOString(),
+      acceptedAt: null,
+    };
+    db().directDeals.unshift(deal);
+    save();
+    event('direct-deal.created', { dealId: deal.id, actor: ctx.session.username });
+    json(res, 201, { deal });
+  } catch (err) {
+    const unavailable = err?.code === 'PRICE_UNAVAILABLE';
+    json(res, unavailable ? 502 : 422, { error: err.message, code: unavailable ? 'PRICE_UNAVAILABLE' : 'INVALID_DIRECT_DEAL' });
+  }
+});
+
+route('POST', '/api/bnpl/direct-deal/accept', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const deal = (db().directDeals || []).find((d) => d.id === String(body.dealId || ''));
+  if (!deal) return json(res, 404, { error: 'direct deal not found', code: 'DEAL_NOT_FOUND' });
+  if (normPiUsername(ctx.session.username) !== deal.sellerKey) {
+    return json(res, 403, { error: 'only the named seller can accept this deal', code: 'NOT_THE_SELLER' });
+  }
+  if (deal.status !== 'AWAITING_SELLER') {
+    return json(res, 409, { error: 'deal is no longer awaiting acceptance', code: 'DEAL_NOT_AWAITING_ACCEPTANCE' });
+  }
+  const sellerProfile = directDealSellerProfile(deal.sellerKey);
+  if (!sellerProfile) return json(res, 422, { error: 'seller profile no longer exists', code: 'SELLER_PROFILE_REQUIRED' });
+  const amountPi = Number(usdToPiAtPrice({ valueUsd: deal.valueUsd, priceUsd: deal.referencePriceUsd }));
+  if (!Number.isFinite(amountPi) || amountPi <= 0 || amountPi > 10000) {
+    return json(res, 422, { error: 'deal value converts outside the facility limit', code: 'INVALID_DIRECT_DEAL' });
+  }
+  const terms = facilityTermsFor(computeProfile(deal.buyerUsername), 'purchase', amountPi);
+  if (!terms.eligible) {
+    return json(res, 422, { error: 'buyer is not eligible for a facility at this time', code: 'BUYER_NOT_ELIGIBLE', eligibility: terms });
+  }
+  const tenant = defaultTenant();
+  const parts = splitAmount(Math.round(amountPi * 100) / 100, deal.tranches);
+  const facilityId = newId('facility');
+  const tranches = parts.map((part, i) => {
+    const invoice = {
+      id: newId('inv'),
+      label: `${deal.item} — direct deal tranche ${i + 1}/${deal.tranches}`.slice(0, 120),
+      memo: `Direct deal ${deal.id} tranche ${i + 1}`.slice(0, 120),
+      amountPi: part,
+      kind: 'direct-deal-tranche',
+      active: true,
+      tenantId: tenant.id,
+      createdBy: deal.buyerUid,
+      facilityId,
+      createdAt: new Date().toISOString(),
+    };
+    db().invoices.unshift(invoice);
+    return {
+      seq: i + 1,
+      amountPi: part,
+      dueDate: new Date(Date.now() + (i + 1) * 30 * 86400000).toISOString(),
+      invoiceId: invoice.id,
+      status: 'pending',
+      paidAt: null,
+      receiptId: null,
+    };
+  });
+  const settledMerchantFundedUsd = settledValueUsdFor(db().facilities || [], { merchantId: sellerProfile.merchantId, model: 'MERCHANT_FUNDED' });
+  const preview = buildMerchantPayoutPreview({ profile: sellerProfile, valueUsd: deal.valueUsd, settledMerchantFundedUsd, termMonths: deal.tranches });
+  const facility = {
+    id: facilityId,
+    borrowerUid: deal.buyerUid,
+    borrowerUsername: deal.buyerUsername,
+    payerWallet: deal.buyerWallet || null,
+    purpose: 'purchase',
+    totalPi: Math.round(amountPi * 100) / 100,
+    tranches,
+    status: 'active',
+    collateralPi: terms.collateralPi,
+    guarantorRequired: terms.guarantorRequired,
+    createdAt: new Date().toISOString(),
+    completedAt: null,
+    bnplValueUsd: deal.valueUsd,
+    bnplReferencePriceUsd: deal.referencePriceUsd,
+    settlementModel: 'MERCHANT_FUNDED',
+    merchantId: sellerProfile.merchantId,
+    mallId: sellerProfile.mallId || null,
+    directDealId: deal.id,
+    settlementInstruction: buildSettlementInstruction({ profile: sellerProfile, facilityId, valueUsd: deal.valueUsd, settledMerchantFundedUsd, termMonths: deal.tranches }),
+  };
+  if (preview.fees.reserveContributionUsd !== '0') {
+    db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), preview.fees.reserveContributionUsd);
+  }
+  db().facilities.unshift(facility);
+  accruePlatformFee({
+    kind: 'direct-deal',
+    dedupeKey: `direct-deal:${deal.id}`,
+    fromUsername: deal.sellerUsername,
+    grossPi: facility.totalPi,
+    flatPi: Number(usdToPiAtPrice({ valueUsd: preview.fees.engineFeeUsd, priceUsd: deal.referencePriceUsd })),
+  });
+  deal.status = 'ACCEPTED';
+  deal.facilityId = facilityId;
+  deal.acceptedAt = new Date().toISOString();
+  save();
+  event('direct-deal.accepted', { dealId: deal.id, facilityId, actor: ctx.session.username });
+  json(res, 200, { deal, facility: facilityView(facility), firstPayPath: `/app.html?invoice=${tranches[0].invoiceId}` });
+});
+
+route('GET', '/api/bnpl/direct-deals/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const mine = (db().directDeals || []).filter(
+    (d) => d.buyerUid === ctx.session.uid || normPiUsername(d.sellerUsername) === normPiUsername(ctx.session.username)
+  );
+  json(res, 200, { deals: mine });
+});
+
 route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const installments = [];

@@ -1251,6 +1251,16 @@ export const AR: Record<string, string> = {
   "For merchants, locked CUBE becomes financing power: lower engine fees, priority settlement, and collateral for working-capital credit lines and SAKK debt bonds. Locked CUBE is the visible guarantee layer behind financed growth — capped by the fixed supply, never printed beyond it.": "للتجار، الـCUBE المقفل بيبقى قوة تمويلية: رسوم محرك أقل، وتسوية بأولوية، وضمان لخطوط ائتمان رأس المال العامل وسندات دين SAKK. الـCUBE المقفل هو طبقة الضمان المرئية ورا النمو المموّل — محكومة بالعرض الثابت، ولا تُطبع أبدًا فوقه.",
   "Financing roadmap: CG Points today, token utility at launch, then audited collateral pools for merchant loans and bonds — every phase gated by legal review and Pi rules, with any residual exposure reported to the micro-unit, never hidden.": "خارطة التمويل: نقاط CG النهاردة، ومنفعة التوكن عند الإطلاق، وبعدين أحواض ضمان مدققة لقروض التجار والسندات — كل مرحلة ببوابة مراجعة قانونية وقواعد Pi، وأي مكشوف متبقٍّ بيُبلَّغ لوحدة الميكرو، لا يُخفى أبدًا.",
   "Exclusively on Pi Network, permanently: CUBE is issued only through the official Pi Launchpad on Pi, CoreGuard settles in Pi only, and there will never be a bridged, wrapped, or second-chain edition of CUBE. One home network, forever.": "حصريًا على شبكة Pi، وبشكل دائم: الـCUBE بيُصدر فقط عبر Pi Launchpad الرسمي على Pi، وCoreGuard بيسوّي بـPi فقط، ومش هيكون فيه أبدًا نسخة جسريّة أو ملفوفة أو على سلسلة تانية من CUBE. شبكة أم واحدة، للأبد.",
+  "Open BNPL value": "قيمة BNPL المفتوحة",
+  "Reserve status": "حالة الاحتياطي",
+  "Direct deals awaiting": "صفقات مباشرة بانتظار القبول",
+  "In plain words": "بكلام بسيط",
+  "What you do, what the seller does, and what CoreGuard guarantees.": "إنت بتعمل إيه، والبائع بيعمل إيه، وCoreGuard بيضمن إيه.",
+  "For shoppers": "للمشترين",
+  "Pick your plan at the shop, confirm it here after Pi sign-in, then pay each month from your wallet. Your Pi amount per installment is capped at signing — market swings cannot raise it.": "اختار خطتك عند المحل، وأكّدها هنا بعد تسجيل دخول Pi، وبعدين ادفع كل شهر من محفظتك. مبلغ Pi لكل قسط متحدد بسقف يوم التوقيع — تقلبات السوق متقدرش تزوده.",
+  "For sellers": "للبائعين",
+  "Add the card once. Choose per sale: get paid at origination through a licensed funder, or finance your customer yourself and receive each installment. Every step is sealed in a receipt.": "ضيف الكارت مرة واحدة. واختار لكل عملية: اقبض عند المنشأ عبر مموّل مرخّص، أو موّل عميلك بنفسك واستلم كل قسط. كل خطوة مختومة في إيصال.",
+  "OKX Pi price": "سعر Pi على OKX",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as
