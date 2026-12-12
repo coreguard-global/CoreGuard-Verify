@@ -373,9 +373,14 @@ export default function SanadPage() {
                       tranche · fee {bnplPlan.totals.feeUsd}
                     </p>
                     {bnplCreditLine && (
-                      <p className="small muted mt-8">
-                        <span>Your limit:</span> {bnplCreditLine.limitPi} Pi · {bnplCreditLine.tier}
-                      </p>
+                      <>
+                        <p className="small muted mt-8">
+                          <span>Your limit:</span> {bnplCreditLine.limitPi} Pi · {bnplCreditLine.tier}
+                        </p>
+                        <p className="small muted mt-8">
+                          Your limit is set by your settled payment history and grows as you pay on time — it is never sold or bought.
+                        </p>
+                      </>
                     )}
                     <button type="button" className="btn btn-primary btn-block mt-14" disabled={bnplBusy} onClick={() => void confirmBnpl()}>
                       Create my plan
@@ -413,6 +418,38 @@ export default function SanadPage() {
                         {inst.seq}. {inst.amountPi} Pi · {String(inst.dueDate || '').slice(0, 10)} · {inst.status}
                       </div>
                     ))}
+                    {g.source === 'facility' && Number(g.outstandingPi || 0) > 0 && (
+                      <div className="flex flex-wrap mt-8" style={{ gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={async () => {
+                            try {
+                              const res = await api<any>('/api/bnpl/early-settle', { method: 'POST', body: { facilityId: g.refId, mode: 'next' } });
+                              location.href = res.firstPayPath;
+                            } catch (err) {
+                              toast(err instanceof Error ? err.message : 'Could not prepare early settlement', 'error');
+                            }
+                          }}
+                        >
+                          Pay next early
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={async () => {
+                            try {
+                              const res = await api<any>('/api/bnpl/early-settle', { method: 'POST', body: { facilityId: g.refId, mode: 'all' } });
+                              location.href = res.firstPayPath;
+                            } catch (err) {
+                              toast(err instanceof Error ? err.message : 'Could not prepare early settlement', 'error');
+                            }
+                          }}
+                        >
+                          Pay all remaining — no extra fee
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))
               )}

@@ -365,6 +365,17 @@ shield/passport rules apply exactly as on mall sales. This is the
 marketplace surface: known parties, platform-enforced discipline,
 platform fee on every deal.
 
+**Early settlement — zero penalty, by design.** Borrowers can pay
+the next installment early or settle *all* remaining installments in
+one Pi payment (`POST /api/bnpl/early-settle`, modes `next`/`all`) at
+the **same agreed terms** — `earlySettlementFeePi` is always `0`,
+unlike installment companies that charge for early payoff. Paying
+early additionally earns the standard early-repay rebate credit
+against future platform fees, exactly as on sanads/plans. Settlement
+of the consolidated payoff invoice marks every covered tranche paid
+in one sealed receipt; unprofiled and profiled plans share the same
+policy, across every merchant the borrower owes.
+
 ### Why the customer ever deep-links to CoreGuard (the mall owner's question)
 
 If the customer pays in full, there is no reason to leave the mall —

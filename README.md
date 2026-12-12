@@ -21,6 +21,10 @@
 
 <p align="center">
   <img src="docs/assets/bnpl-hero-wide.png" alt="CoreGuard BNPL wide banner — Cube Energy, the energy of everyday life, more than a token, a complete ecosystem on Pi Network." width="100%">
+
+<p align="center">
+  <a href="docs/BNPL-CARD.md"><img src="docs/assets/bnpl-card.svg" alt="The actual CoreGuard BNPL checkout card — Pay with Pi through CoreGuard. Buy Now, Pay Later, installments in Pi only. See the card gallery (EN + AR)." width="100%"></a>
+</p>
 </p>
 
 <p align="center">
@@ -379,7 +383,7 @@ in `docs/OPERATIONS.md`.
 ## Verify it yourself
 
 ```bash
-npm run verify                                   # 647 end-to-end checks, exits non-zero on failure
+npm run verify                                   # 650 end-to-end checks, exits non-zero on failure
 npm run verify:piar1-binding                     # the PIAR/1 receipt names the real payee, or is refused
 npm run verify:p1                                # two isolated tenants, restart persistence, JSON -> SQLite
 npm run verify:p3p4                              # mandates, refunds, disputes, webhooks, CSV, KPIs
@@ -734,7 +738,7 @@ server/    index.mjs (HTTP + routes) · policy.mjs (ALLOW/BLOCK/UNKNOWN) ·
 web/       React + TypeScript multi-page frontend (src/pages, src/lib, src/components);
            vite build output lands in public/ (pages, design system, brand assets,
            embed-badge.js, sdk/pi-verify.mjs)
-scripts/   verify-all.mjs (647 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
+scripts/   verify-all.mjs (650 end-to-end checks) · verify-assurance.mjs (12 adversarial cases) ·
            verify-receipt.mjs · verify-assurance-case.mjs · verify-proof.mjs (standalone verifiers) ·
            verify-postgres.mjs · verify-supabase.mjs · sync-supabase.mjs ·
            set-merchant.mjs (operator-only owner setup and handover)

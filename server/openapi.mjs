@@ -776,6 +776,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required') },
       },
     },
+    '/api/bnpl/early-settle': {
+      post: {
+        summary: 'Early settlement with zero penalty: mode=next returns the earliest pending tranche invoice; mode=all creates/reuses one consolidated payoff invoice for all remaining installments at the same agreed terms (earlySettlementFeePi is always 0). Settlement marks every covered tranche paid.',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['facilityId'], additionalProperties: true, description: '{facilityId, mode? (next|all)}' }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not the borrower'), 404: err('Facility not found'), 409: err('Nothing to settle early') },
+      },
+    },
     '/api/bnpl/quote': {
       post: {
         summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',
