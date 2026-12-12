@@ -3,8 +3,29 @@
 import type { Check, Receipt } from '../lib/types';
 import { fmtPi, shortId } from '../lib/api';
 
-/** The gold Pi mark shown beside Pi amounts. Decorative: the text says Pi. */
+/**
+ * The Pi currency mark shown beside Pi amounts: a gold π glyph on the
+ * purple Pi disc (our own rendering of the Pi currency symbol).
+ * Decorative — the adjacent text always says "Pi". Deliberately NOT
+ * the CoreGuard G-coin: mixing our brand coin into amounts made
+ * users read it as 'our currency' next to Pi.
+ */
 export function PiCoin({ size = 18 }: { size?: number }) {
+  return (
+    <img
+      className="pi-coin"
+      src="/assets/brand/pi-amount-mark.svg"
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+    />
+  );
+}
+
+/** Our gold G-coin — brand art only (hero/poster contexts), never amounts. */
+export function BrandCoin({ size = 64 }: { size?: number }) {
   return (
     <img
       className="pi-coin"

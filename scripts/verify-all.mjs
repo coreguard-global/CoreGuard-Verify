@@ -3359,6 +3359,13 @@ const main = async () => {
       layoutFull.includes('splash-phrase') && layoutFull.includes('Value comes from daily use') && phraseEverywhere,
       'see Splash in web/src/components/Layout.tsx'
     );
+    const bitsSource = readFileSync(join(ROOT, 'web/src/components/bits.tsx'), 'utf8');
+    const piCoinBlock = bitsSource.slice(bitsSource.indexOf('export function PiCoin'), bitsSource.indexOf('export function BrandCoin'));
+    ok(
+      'amounts carry the Pi currency mark (π disc), never our G-coin (brand art stays out of money figures)',
+      piCoinBlock.includes('pi-amount-mark.svg') && !piCoinBlock.includes('coin-g') && bitsSource.includes('export function BrandCoin'),
+      'see web/src/components/bits.tsx'
+    );
     const gateSource = readFileSync(join(ROOT, 'web/src/components/SignInGate.tsx'), 'utf8');
     const paySource = readFileSync(join(ROOT, 'web/src/pages/PayPage.tsx'), 'utf8');
     ok(

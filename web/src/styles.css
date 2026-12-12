@@ -1194,7 +1194,7 @@ html[dir="rtl"] .card-hd,
 }
 html[dir="rtl"] .nav-actions { margin-left: 0; margin-right: auto; }
 
-/* Pi currency mark: the gold coin shown beside Pi amounts. */
+/* Pi currency mark: gold π on the purple Pi disc beside Pi amounts (BrandCoin/G-coin is brand art, never amounts). */
 .pi-coin {
   display: inline-block;
   vertical-align: -3px;
