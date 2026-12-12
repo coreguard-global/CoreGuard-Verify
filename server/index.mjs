@@ -315,10 +315,28 @@ function readSession(req) {
   try {
     const payload = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
     if (payload.exp < now() || payload.m !== pi.mode) return null;
-    return { uid: payload.u, username: payload.n };
+    return { uid: payload.u, username: payload.n, exp: payload.exp };
   } catch {
     return null;
   }
+}
+
+/**
+ * Silent sliding renewal: an active session is quietly re-issued with a
+ * fresh TTL on authenticated requests (throttled to once per 30 minutes
+ * per token), so a Pioneer using the app stays signed in indefinitely
+ * while active — logout happens only on explicit sign-out (or 8h of
+ * total inactivity). The cookie attributes mirror the login issuance.
+ */
+function maybeRenewSession(req, res, session) {
+  if (!session?.uid) return;
+  const remaining = (session.exp || 0) - now();
+  if (remaining > SESSION_TTL - 30 * 60 * 1000) return; // recently issued
+  const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const overHttps = forwarded === 'https' || req.socket.encrypted;
+  const sameSite = overHttps ? 'SameSite=None; Secure;' : 'SameSite=Strict;';
+  const fresh = issueSession({ uid: session.uid, username: session.username });
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(fresh)}; Path=/; HttpOnly; ${sameSite} Max-Age=${SESSION_TTL / 1000}`);
 }
 
 /* -------------------------------------------------------------- CSRF guard */
@@ -6294,6 +6312,16 @@ export const requestHandler = async (req, res) => {
     session = readSession(req);
   } catch {
     session = null; // a malformed cookie is not a session, not a 500 either
+  }
+  // Silent sliding renewal for authenticated API traffic (see
+  // maybeRenewSession): active Pioneers stay signed in; only explicit
+  // sign-out (or 8h of inactivity) ends a session.
+  if (session && pathname.startsWith('/api/') && pathname !== '/api/session') {
+    try {
+      maybeRenewSession(req, res, session);
+    } catch {
+      /* renewal must never break the request it rides on */
+    }
   }
 
   // Health is what a load balancer polls; limiting it would take a store down

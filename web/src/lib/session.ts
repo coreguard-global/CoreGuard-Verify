@@ -80,6 +80,11 @@ export async function signInWithPi({
     method: 'POST',
     body: { accessToken: auth.accessToken },
   });
+  try {
+    window.dispatchEvent(new Event('cg-auth-changed'));
+  } catch {
+    /* older WebViews without Event dispatch — focus resync covers it */
+  }
   const confirmed = await confirmSession(res.user, live);
   // The wallet_address scope (when the Pioneer granted it) names the wallet
   // half of the acknowledgment — carried client-side only, never deposited.

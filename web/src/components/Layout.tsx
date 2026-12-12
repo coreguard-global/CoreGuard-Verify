@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadConfig } from '../lib/session';
+import { PiCoin } from './bits';
 import { api } from '../lib/api';
 import { currentLang, onLangChange, setLang, type Lang } from '../lib/i18n';
 import type { PublicConfig } from '../lib/types';
@@ -268,15 +269,31 @@ export function BrandMark() {
 
 export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string; label: string }> }) {
   const [isAdmin, setIsAdmin] = useState(false);
+  const [meUsername, setMeUsername] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    api<{ user: { username: string } | null }>('/api/me')
-      .then((me) => {
-        if (alive && me.user && String(me.user.username).toLowerCase() === 'eslamheshamx') setIsAdmin(true);
-      })
-      .catch(() => {});
+    const loadMe = () => {
+      api<{ user: { username: string } | null }>('/api/me')
+        .then((me) => {
+          if (!alive) return;
+          const name = me.user?.username ? String(me.user.username) : null;
+          setMeUsername(name);
+          if (name && name.toLowerCase().replace(/^sandbox_/, '') === 'eslamheshamx') setIsAdmin(true);
+        })
+        .catch(() => {});
+    };
+    loadMe();
+    // Sign-in happens on other pages/components too: re-read quietly on
+    // focus and on the shared auth event so the chip appears the moment
+    // the official Pi SDK sign-in completes — and vanishes on sign-out.
+    const onFocus = () => loadMe();
+    const onAuth = () => loadMe();
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('cg-auth-changed', onAuth);
     return () => {
       alive = false;
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('cg-auth-changed', onAuth);
     };
   }, []);
   const [mobile, setMobile] = useState(false);
@@ -305,6 +322,11 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
           <NavMenu label="More" links={more} />
         </nav>
         <div className="nav-actions">
+          {meUsername && (
+            <span className="me-chip" title={meUsername}>
+              <PiCoin size={16} /> {meUsername}
+            </span>
+          )}
           <LangSwitch />
           <a className="btn btn-primary btn-sm nav-cta" href="/app.html">
             Open app

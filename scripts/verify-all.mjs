@@ -4469,6 +4469,18 @@ const main = async () => {
         sanadSource2.includes('inst-bar'),
       'see Layout.tsx / SanadPage.tsx'
     );
+    const layoutFull2 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    const serverIndex = readFileSync(join(ROOT, 'server/index.mjs'), 'utf8');
+    const sanadFull = readFileSync(join(ROOT, 'web/src/pages/SanadPage.tsx'), 'utf8');
+    ok(
+      'the signed-in Pioneer Pi username stays visible in the header (resyncs on auth change), and sessions renew silently while active',
+      layoutFull2.includes('me-chip') &&
+        layoutFull2.includes('cg-auth-changed') &&
+        serverIndex.includes('maybeRenewSession') &&
+        serverIndex.includes('Silent sliding renewal') &&
+        sanadFull.includes('What is a sanad?'),
+      'see Layout.tsx / server/index.mjs / SanadPage.tsx'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');

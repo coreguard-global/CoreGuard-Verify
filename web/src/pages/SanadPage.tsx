@@ -523,6 +523,60 @@ export default function SanadPage() {
             </section>
           )}
 
+          <section className="card" style={{ marginBottom: 22 }}>
+            <div className="card-hd">
+              <h3>What is a sanad?</h3>
+              <span className="pill pill-orange">PROOF, NOT ENFORCEMENT</span>
+            </div>
+            <p className="small muted">
+              A sanad is a documented promise between two Pioneers: who owes what, how much, and by when — signed by
+              both Pi identities and closed only by real Pi payment receipts. It replaces chat screenshots and
+              &ldquo;I never received it&rdquo; disputes with evidence anyone can verify.
+            </p>
+            <div className="grid grid-2 mt-14">
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>How it works, step by step</h3>
+                <p className="small muted mt-8">
+                  1) The lender writes the sanad: borrower username, amount in Pi, due date, and the agreed terms —
+                  installments, an optional documented late charge, a guarantor, or a collateral deposit for larger
+                  or purpose-bound promises. 2) The borrower accepts with their verified Pi sign-in; the server
+                  seals the acknowledgment with both identities and the exact terms. 3) The borrower repays in Pi,
+                  tranche by tranche if agreed; every payment settles against its invoice and the sealed receipt
+                  marks that installment paid. 4) When the last installment settles, the sanad closes for good.
+                </p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>What the sanad protects — and what it does not</h3>
+                <p className="small muted mt-8">
+                  It proves the promise existed and whether it was kept: settled history feeds your portable trust
+                  passport and your credit limit everywhere in the ecosystem. Larger promises can require a 20%
+                  collateral deposit or a guarantor stake that stands behind them. What it never does: CoreGuard
+                  never lends, holds, collects, or guarantees repayment — the money always moves between the two
+                  Pioneers through Pi payments. Honest bound, stated plainly: no system can guarantee that everyone
+                  pays; the sanad makes evasion expensive and visible instead of silent.
+                </p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Your side at a glance</h3>
+                <p className="small muted mt-8">
+                  As a lender, your sanads show what is owed to you, what has settled, and what is overdue. As a
+                  borrower, your installments show each amount, date and status — and paying early is always free,
+                  with a credit against future platform fees. Late terms are exactly what both sides agreed and
+                  signed; nothing is added silently. Your settled outcomes travel with you in your trust profile.
+                </p>
+              </div>
+              <div className="card card-tight">
+                <h3 style={{ fontSize: 15 }}>Why not just pay directly?</h3>
+                <p className="small muted mt-8">
+                  A direct Pi transfer moves money but proves nothing: no agreed amount lock, no schedule, no
+                  record of who promised what. A sanad seals the terms first, binds every installment to evidence,
+                  and turns one payment into a reusable reputation — the passport that raises your limit at every
+                  partner who trusts settled receipts.
+                </p>
+              </div>
+            </div>
+          </section>
+
           <div className="grid grid-3 mb-14">
             <div className="card card-tight">
               <h3 style={{ fontSize: 15 }}>1 · Write the sanad</h3>
