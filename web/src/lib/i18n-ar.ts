@@ -1261,6 +1261,9 @@ export const AR: Record<string, string> = {
   "For sellers": "للبائعين",
   "Add the card once. Choose per sale: get paid at origination through a licensed funder, or finance your customer yourself and receive each installment. Every step is sealed in a receipt.": "ضيف الكارت مرة واحدة. واختار لكل عملية: اقبض عند المنشأ عبر مموّل مرخّص، أو موّل عميلك بنفسك واستلم كل قسط. كل خطوة مختومة في إيصال.",
   "OKX Pi price": "سعر Pi على OKX",
+  "Your limit is set by your settled payment history and grows as you pay on time — it is never sold or bought.": "الحد بتاعك بيتحدد من تاريخ مدفوعاتك المُسوّاة وبيكبر مع سدادك في المعاد — عمره ما بيتباع ولا بيتشرى.",
+  "Pay next early": "ادفع القسط الجاي بدري",
+  "Pay all remaining — no extra fee": "ادفع كل المتبقي — بدون رسوم زيادة",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

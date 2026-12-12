@@ -109,7 +109,7 @@ All amounts and policy decisions are server-side.
 | payments | 5 |
 | receipts | 2 |
 | verify | 1 |
-| bnpl | 6 |
+| bnpl | 7 |
 | partners | 9 |
 | store | 8 |
 | finance | 4 |

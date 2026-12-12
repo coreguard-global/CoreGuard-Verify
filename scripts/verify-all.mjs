@@ -4321,6 +4321,62 @@ const main = async () => {
         (buyerMine.json?.deals || []).some((d) => d.id === dealId),
       `seller=${(sellerMine.json?.deals || []).length} buyer=${(buyerMine.json?.deals || []).length}`
     );
+    const earlyUser = await signIn('early_settler');
+    const earlyFacility = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: earlyUser.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1' },
+    });
+    const earlyId = earlyFacility.json?.facility?.id;
+    const nextEarly = await req('/api/bnpl/early-settle', {
+      method: 'POST',
+      cookie: earlyUser.cookie,
+      body: { facilityId: earlyId, mode: 'next' },
+    });
+    ok(
+      'early settlement of the next tranche is free: same invoice, zero penalty fee',
+      earlyFacility.status === 201 &&
+        nextEarly.status === 200 &&
+        nextEarly.json?.earlySettlementFeePi === '0' &&
+        nextEarly.json?.tranche?.invoiceId === earlyFacility.json?.facility?.tranches?.[0]?.invoiceId &&
+        nextEarly.json?.tranche?.seq === 1,
+      `create=${earlyFacility.status} next=${nextEarly.status} fee=${nextEarly.json?.earlySettlementFeePi}`
+    );
+    const allEarly = await req('/api/bnpl/early-settle', {
+      method: 'POST',
+      cookie: earlyUser.cookie,
+      body: { facilityId: earlyId, mode: 'all' },
+    });
+    const payoffIntent = await req('/api/intents', {
+      method: 'POST',
+      cookie: earlyUser.cookie,
+      body: { invoiceId: allEarly.json?.payoffInvoiceId },
+    });
+    const earlyPid = 'sbx_early_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: earlyUser.cookie, body: { intentId: payoffIntent.json?.intent?.id, paymentId: earlyPid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: earlyUser.cookie, body: { intentId: payoffIntent.json?.intent?.id, paymentId: earlyPid } });
+    const mineAfterEarly = await req('/api/finance/mine', { cookie: earlyUser.cookie });
+    const facilityAfterEarly = (mineAfterEarly.json?.facilities || []).find((f) => f.id === earlyId);
+    ok(
+      'paying the consolidated early payoff (no extra fee) marks every remaining tranche paid and completes the facility',
+      allEarly.status === 200 &&
+        allEarly.json?.earlySettlementFeePi === '0' &&
+        Number(allEarly.json?.amountPi) === 40 &&
+        (allEarly.json?.tranchesCovered || []).length === 4 &&
+        facilityAfterEarly?.status === 'complete' &&
+        (facilityAfterEarly?.tranches || []).every((t) => t.status === 'paid'),
+      `all=${allEarly.status} amount=${allEarly.json?.amountPi} status=${facilityAfterEarly?.status}`
+    );
+    const cardGallery = readFileSync(join(ROOT, 'docs/BNPL-CARD.md'), 'utf8');
+    const readmeTop = readFileSync(join(ROOT, 'README.md'), 'utf8');
+    ok(
+      'the actual BNPL card (EN + AR renders) is always visible in the repo gallery and linked from the README top',
+      cardGallery.includes('bnpl-card.svg') &&
+        cardGallery.includes('bnpl-card-ar.svg') &&
+        readmeTop.includes('docs/BNPL-CARD.md') &&
+        readmeTop.includes('docs/assets/bnpl-card.svg'),
+      'see docs/BNPL-CARD.md'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
