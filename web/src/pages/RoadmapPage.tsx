@@ -34,7 +34,7 @@ const PHASES = [
     dot: '!',
     when: 'H2 2027 · targeted',
     title: 'Cube Energy token via official Pi Launchpad',
-    desc: 'Product-first launch under PiRC rules: fixed max supply of 200,000,000 CUBE, participant Pi permanently seeds liquidity, engagement score and Pi Power set your tier. Window subject to Pi approval — no date is promised.',
+    desc: 'Product-first launch under PiRC rules: fixed max supply of 200,100,000 CUBE, participant Pi permanently seeds liquidity, engagement score and Pi Power set your tier. Window subject to Pi approval — no date is promised.',
   },
   {
     status: 'warn',
@@ -108,7 +108,7 @@ export default function RoadmapPage() {
             <section className="card">
               <div className="card-hd">
                 <h3>Cube Energy token — designed for the official rules</h3>
-                <span className="pill">Max supply 200,000,000 CUBE</span>
+                <span className="pill">Max supply 200,100,000 CUBE</span>
               </div>
               <p className="card-sub" style={{ marginBottom: 14 }}>
                 Fixed supply, no mint after launch. Allocated to the people who build the network — weighted to the

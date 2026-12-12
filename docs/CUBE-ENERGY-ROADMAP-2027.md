@@ -30,7 +30,7 @@ the mainnet version is the gate this plan respects.
   merchants and customers can stake against fees, credit and rewards.
   CG Points (the internal engagement ledger) keep their separate name;
   only the launched token is CUBE. No ticker is tradable today.
-- **Max supply:** **200,000,000 CUBE, hard cap, no mint after launch**
+- **Max supply:** **200,100,000 CUBE, hard cap, no mint after launch**
 - **Rail:** issued and distributed exclusively through the official Pi
   Launchpad mechanism on Pi (no pre-sale, no off-platform sale, no
   IOU, no points-convertible instrument before launch)
@@ -46,7 +46,7 @@ the mainnet version is the gate this plan respects.
 | Customer rewards & cashback | 15% | 30,000,000 | Passport/passbook rewards, on-time streaks |
 | Reserve & future financing collateral | 15% | 30,000,000 | Protocol treasury; vesting schedule published at launch |
 | Team | 15% | 30,000,000 | 4-year vesting, 1-year cliff, published schedule |
-| Ecosystem partnerships & grants | 10% | 20,000,000 | Partner onboarding, developer grants |
+| Ecosystem partnerships & grants | 10%* | 20,100,000 | Partner onboarding, developer grants (includes the 100,000 founding allocation) |
 
 ## CG Points → engagement tiers (the distribution engine, live now)
 
@@ -67,6 +67,8 @@ At launch, points history is published as the evidence trail for
 engagement tiers. Final conversion mechanics follow whatever the
 mainnet Launchpad specifies at that time — the ledger exists so that
 early merchants are provably early, whatever the final formula.
+
+*Percentages are rounded; amounts govern. Total issued at launch: 200,100,000 CUBE (50,000,000 + 40,000,000 + 30,000,000 + 30,000,000 + 30,000,000 + 20,100,000).
 
 ## Utility (in-app only, by design)
 
