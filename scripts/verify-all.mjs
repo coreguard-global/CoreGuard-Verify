@@ -3934,7 +3934,7 @@ const main = async () => {
     const brainstorm = readFileSync(join(ROOT, 'docs/BRAINSTORM.md'), 'utf8');
     ok(
       'both brainstorm ideas are documented with the live project link',
-      brainstorm.includes('6b16fffed95cfa6b6a791af3') && brainstorm.includes('Buy Now, Pay Later for Pi'),
+      brainstorm.includes('6b16fffed95cfa6b6a791af3') && brainstorm.includes('6b1d925c8eb4aec59dce1d6f') && brainstorm.includes('Buy Now, Pay Later for Pi'),
       'see docs/BRAINSTORM.md'
     );
   }

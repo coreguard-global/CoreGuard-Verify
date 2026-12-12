@@ -1,8 +1,7 @@
 # Pi Brainstorm submissions
 
-Two ideas, prepared for [Pi Brainstorm](https://brainstorm.pinet.com).
-The first is already posted; the second is submission-ready below —
-post it at brainstorm.pinet.com and add its project link here.
+Two ideas, both posted on [Pi Brainstorm](https://brainstorm.pinet.com)
+and linked below.
 
 ## Idea 1 — CoreGuard Verify (posted)
 
@@ -13,7 +12,9 @@ server-side authorization before the wallet opens, sealed evidence
 receipts anyone can replay offline, and a portable repayment passport.
 Live on testnet: https://coreguard-verify.vercel.app
 
-## Idea 2 — CoreGuard BNPL (prepared, ready to submit)
+## Idea 2 — CoreGuard BNPL (posted)
+
+**Link:** https://brainstorm.pinet.com/project/6b1d925c8eb4aec59dce1d6f
 
 Filled to the live Brainstorm form fields on 2026-12-12 — paste
 verbatim, then add the published project link under Idea 1's pattern
@@ -106,7 +107,8 @@ Soroban contract, the widget SDK and partner integrations.
 ثنائية السكة لكل تاجر (فوري مموّل أو تمويل ذاتي)، والسداد المعجّل مجاني
 دائمًا.
 
-**Status:** testnet live (https://coreguard-verify.vercel.app),
-Soroban escrow built and tested but not deployed (PiRC#416 +
-PiRC#417, PiNetwork/SmartContracts#19 in review) — guidance welcome
-on the Pi NEXT registration and mainnet-demo criteria.
+**Status:** posted (link above); testnet live
+(https://coreguard-verify.vercel.app), Soroban escrow built and
+tested but not deployed (PiRC#416 + PiRC#417,
+PiNetwork/SmartContracts#19 in review) — guidance welcome on the
+Pi NEXT registration and mainnet-demo criteria.
