@@ -62,6 +62,24 @@ App Network: testnet
 Testnet App Visibility: public
 ```
 
+## PiNet Settings (console: PiNet tab)
+
+- **Pi Browser URL**: keep the assigned subdomain
+  (`coreguardverify3478.pinet.com`) — renaming kills the old link
+  (the numeric suffix stays either way). The registered
+  `frontend_url` is the production origin behind it.
+- **Fullscreen supported**: checked — the app is fully responsive
+  (mobile Pi Browser first; the widget is shadow-DOM embedded and
+  viewport-safe).
+- **Metadata Support Type: `backend`** — CoreGuard runs a real
+  Node server (verifies Pi payments server-side, serves
+  `/api/*`, `/llms.txt`, `/api/openapi.json`, sealed receipts), so
+  PiNet metadata should be fetched from the backend. Typical
+  frontend-only apps (no server) pick `frontend`; we are the
+  opposite — picking `frontend` would misdescribe the metadata
+  source and can break link previews/shares that rely on
+  server-rendered metadata.
+
 ## Brainstorm links (both projects)
 
 - Idea 1 — CoreGuard Verify:
