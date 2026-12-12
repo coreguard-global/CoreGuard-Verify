@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
+import { PiCoin } from '../components/bits';
 import { api } from '../lib/api';
 
 const FLOW: Array<{ t: string; s: string }> = [
@@ -150,7 +151,19 @@ export default function HomePage() {
               <div style={{ marginTop: 16, fontSize: 20, fontWeight: 800, color: '#fff', lineHeight: 1.25 }}>
                 Pay with Pi through CoreGuard
               </div>
-              <div style={{ marginTop: 4, fontSize: 13, color: 'var(--muted)' }}>Installments in Pi only</div>
+              <div
+                style={{
+                  marginTop: 4,
+                  fontSize: 13,
+                  color: 'var(--muted)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <PiCoin size={18} />
+                <span>Installments in Pi only</span>
+              </div>
               <div
                 style={{
                   margin: '14px 0',

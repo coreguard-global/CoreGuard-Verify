@@ -25,6 +25,8 @@ charge agents through the standard 402 exchange.
 
 **Category:** Developer Tools / Payments · **Network:** Testnet · **License:** MIT
 
+**Coin mark:** `/assets/brand/coin-g-512.png` — the Pi currency icon for the launchpad and launch-platform listing. It is not the app icon and it does not imply Pi Network endorsement.
+
 ## Checklist
 
 | requirement | state | who |

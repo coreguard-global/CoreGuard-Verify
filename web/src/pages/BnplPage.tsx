@@ -162,9 +162,10 @@ export default function BnplPage() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, justifyContent: 'center' }}>
-                <label className="small muted">
+                <label className="small muted" htmlFor="bnpl-amount">
                   Amount (USD)
                   <input
+                    id="bnpl-amount"
                     type="number"
                     min="1"
                     step="1"
@@ -173,9 +174,14 @@ export default function BnplPage() {
                     style={{ width: 110, marginInlineStart: 6 }}
                   />
                 </label>
-                <label className="small muted">
+                <label className="small muted" htmlFor="bnpl-tranches">
                   Payments
-                  <select value={tranches} onChange={(e) => setTranches(e.target.value)} style={{ marginInlineStart: 6 }}>
+                  <select
+                    id="bnpl-tranches"
+                    value={tranches}
+                    onChange={(e) => setTranches(e.target.value)}
+                    style={{ marginInlineStart: 6 }}
+                  >
                     <option value="2">2</option>
                     <option value="4">4</option>
                     <option value="6">6</option>

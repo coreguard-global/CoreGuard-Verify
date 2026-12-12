@@ -36,6 +36,10 @@ for (const field of ['name', 'tagline', 'shortDescription', 'longDescription', '
 }
 ok('pi-app: the privacy page exists', existsSync(join(ROOT, 'public', listing.privacyPolicyPath.replace(/^\//, ''))));
 ok('pi-app: the declared icon exists', existsSync(join(ROOT, 'public', listing.icon.replace(/^\//, ''))));
+ok(
+  'pi-app: the declared coin icon exists',
+  typeof listing.coinIcon === 'string' && existsSync(join(ROOT, 'public', listing.coinIcon.replace(/^\//, ''))),
+);
 ok('pi-app: no screenshot is listed until real ones exist', Array.isArray(listing.screenshots));
 ok('pi-app: owner actions are recorded', Array.isArray(listing.ownerActions) && listing.ownerActions.length > 0);
 ok('pi-app: no mainnet claim', listing.listingClaims?.mainnet === 'NOT_CLAIMED');

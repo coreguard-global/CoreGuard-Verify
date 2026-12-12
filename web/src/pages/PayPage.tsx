@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
-import { ChecksTable, ReceiptBlock, Stamp } from '../components/bits';
+import { ChecksTable, PiCoin, ReceiptBlock, Stamp } from '../components/bits';
 import SignInGate from '../components/SignInGate';
 import { api, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
 import { handleOAuthRedirect, initPiForMode, loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
@@ -519,7 +519,7 @@ export default function PayPage() {
                           onClick={() => setSelectedId(i.id)}
                         >
                           <span className="amount">
-                            {fmtPi(i.amountPi).replace(' Pi', '')}
+                            <PiCoin size={16} /> {fmtPi(i.amountPi).replace(' Pi', '')}
                             <small> Pi</small>
                           </span>
                           <span className="meta">
@@ -537,7 +537,13 @@ export default function PayPage() {
                     <div className="kpi">
                       <span className="label">Total</span>
                       <span className="value" id="selected-amount">
-                        {selected ? fmtPi(selected.amountPi) : '—'}
+                        {selected ? (
+                          <>
+                            <PiCoin size={18} /> {fmtPi(selected.amountPi)}
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </span>
                     </div>
                     <button className="btn btn-primary btn-lg" id="btn-pay" disabled={!selected || paying} onClick={() => void handlePay()}>

@@ -3,6 +3,21 @@
 import type { Check, Receipt } from '../lib/types';
 import { fmtPi, shortId } from '../lib/api';
 
+/** The gold Pi mark shown beside Pi amounts. Decorative: the text says Pi. */
+export function PiCoin({ size = 18 }: { size?: number }) {
+  return (
+    <img
+      className="pi-coin"
+      src="/assets/brand/coin-g-192.png"
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+    />
+  );
+}
+
 export function Pill({ verdict }: { verdict: string }) {
   const v = String(verdict || '').toUpperCase();
   const cls =

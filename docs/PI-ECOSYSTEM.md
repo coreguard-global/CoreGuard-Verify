@@ -90,6 +90,9 @@ financing with dealer networks.
 Wave 2 (regulated partners): co-branded cards, money-market/investment
 products, payroll at scale.
 
+The Pi currency mark and its launch path (launchpad → launch platform →
+mainnet gate) are recorded in `docs/COIN-ROADMAP.md`.
+
 ## Verification
 
 - `npm run verify` — **575/575** checks, including the partner-settlement

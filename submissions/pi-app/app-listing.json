@@ -13,6 +13,7 @@
   "repository": "https://github.com/coreguard-global/CoreGuard-Verify",
   "license": "MIT",
   "icon": "/assets/brand/icon-512.png",
+  "coinIcon": "/assets/brand/coin-g-512.png",
   "screenshots": [],
   "contact": {
     "email": null,

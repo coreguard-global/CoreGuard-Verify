@@ -1176,3 +1176,13 @@ html[dir="rtl"] .card-hd,
   .lang-menu-btn { font-size: 10.5px; padding: 6px 7px; }
 }
 html[dir="rtl"] .nav-actions { margin-left: 0; margin-right: auto; }
+
+/* Pi currency mark: the gold coin shown beside Pi amounts. */
+.pi-coin {
+  display: inline-block;
+  vertical-align: -3px;
+  border-radius: 50%;
+  object-fit: contain;
+  box-shadow: 0 0 10px rgba(255, 138, 0, 0.35);
+}
+.invoice .amount .pi-coin { margin-inline-end: 2px; vertical-align: -2px; }
