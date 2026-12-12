@@ -62,6 +62,26 @@ export default function BnplPage() {
   const [amount, setAmount] = useState('100');
   const [tranches, setTranches] = useState('4');
   const [lang, setLangState] = useState(currentLang);
+  const [livePrice, setLivePrice] = useState<{ priceUsd: string; source: string; sourcesUsed: string[] } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await fetch('/api/bnpl/price');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive && data && typeof data.priceUsd === 'string') {
+          setLivePrice({ priceUsd: data.priceUsd, source: String(data.source || ''), sourcesUsed: Array.isArray(data.sourcesUsed) ? data.sourcesUsed : [] });
+        }
+      } catch {
+        /* strip stays hidden; the widget shows its own honest state */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
   const g = GUARANTEE[lang === 'ar' ? 'ar' : 'en'];
 
   useEffect(() => {
@@ -143,6 +163,15 @@ export default function BnplPage() {
                 Add it to your checkout
               </a>
             </div>
+            {livePrice && (
+              <p className="hero-note">
+                Live Pi reference price: <strong>${livePrice.priceUsd}</strong>
+                {livePrice.sourcesUsed.length > 0 ? ` · median of ${livePrice.sourcesUsed.join(' · ')}` : ''} ·{' '}
+                <a href="https://www.okx.com/price/pi-network-pi" target="_blank" rel="noreferrer noopener" style={{ color: 'var(--orange-hi)' }}>
+                  OKX Pi price
+                </a>
+              </p>
+            )}
             <p className="hero-note">Testnet prototype · world-readable evidence · no revenue or partners claimed</p>
             <p className="hero-note">
               This page is checkout installments. A promise between two people is{' '}
@@ -224,6 +253,31 @@ export default function BnplPage() {
                   <p className="small muted mt-8">{s.s}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <div className="section-hd" style={{ textAlign: 'center' }}>
+              <h2>In plain words</h2>
+              <p>What you do, what the seller does, and what CoreGuard guarantees.</p>
+            </div>
+            <div className="grid grid-2">
+              <div className="card">
+                <h3>For shoppers</h3>
+                <p className="small muted mt-8">
+                  Pick your plan at the shop, confirm it here after Pi sign-in, then pay each month from your
+                  wallet. Your Pi amount per installment is capped at signing — market swings cannot raise it.
+                </p>
+              </div>
+              <div className="card">
+                <h3>For sellers</h3>
+                <p className="small muted mt-8">
+                  Add the card once. Choose per sale: get paid at origination through a licensed funder, or finance
+                  your customer yourself and receive each installment. Every step is sealed in a receipt.
+                </p>
+              </div>
             </div>
           </div>
         </section>
