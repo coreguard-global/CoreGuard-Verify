@@ -33,7 +33,7 @@ import { planBnpl } from '../../../sdk/bnpl-plan.js';
  * on their next page load — pinning ?v= is supported for hosts that want
  * a frozen version, at their own risk of going stale.
  */
-export const WIDGET_VERSION = '1.4.0';
+export const WIDGET_VERSION = '1.5.0';
 
 export const DEFAULT_BRAND = Object.freeze({
   name: 'CoreGuard',
@@ -45,6 +45,7 @@ const STRINGS = {
   en: {
     title: 'Pay with Pi through CoreGuard',
     sub: 'Buy Now, Pay Later · installments in Pi only',
+    sub2: 'Installments in Pi only',
     cta: 'Get my installment plan',
     payments: 'payments',
     upTo: 'up to',
@@ -56,6 +57,7 @@ const STRINGS = {
   ar: {
     title: 'ادفع بالـPi من خلال CoreGuard',
     sub: 'اشترِ الآن وادفع لاحقًا · أقساط بالـPi\u00a0فقط',
+    sub2: 'أقساط بالـPi فقط',
     cta: 'احصل على خطة أقساطي',
     payments: 'دفعات',
     upTo: 'حتى',
@@ -184,6 +186,7 @@ export function renderCardHtml(opts = {}, plan, lang = 'en') {
       </div>
       <div class="title">${t.title}</div>
       <div class="sub">${t.sub}</div>
+      <div class="pimark"><img class="pimark-img" src="${endpoint}/assets/brand/pi-network-official.png" alt="Pi Network" height="20" /><span class="pimark-text">${t.sub2}</span></div>
       <div class="plan">${planLine(plan, lang)}</div>
       <a class="cta" href="${escapeHtml(ctaHref(opts, plan, endpoint))}" target="_top" rel="noopener">${t.cta}</a>
       <div class="fine">${t.fine}</div>
@@ -200,6 +203,7 @@ const CSS = `
 .brand span{color:var(--cg)}
 .pill{font-size:9.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;line-height:1;color:var(--cg-hi);border:1px solid var(--cg-soft);border-radius:999px;padding:4px 9px;white-space:nowrap}
 .title{margin:13px 0 0;padding-inline-start:56px;font-size:17px;font-weight:800;color:#fff;line-height:1.3;letter-spacing:-.2px}
+.pimark{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.pimark-img{height:20px;width:auto;flex:0 0 auto}.pimark-text{font-size:12px;color:#8B96A8}
 .sub{margin-top:8px;font-size:12px;color:#8B96A8;line-height:1.45;text-wrap:pretty}
 .plan{margin-top:12px;font-size:13px;font-weight:600;line-height:1.45;color:#E9EEF6;background:rgba(255,255,255,.05);border:1px solid rgba(245,247,250,.12);border-radius:12px;padding:10px 12px;text-wrap:pretty}
 .cta{display:block;margin-top:12px;text-align:center;text-decoration:none;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,#FFC24D 0%,var(--cg) 55%,var(--cg-dark) 100%);border-radius:999px;padding:12px 16px;box-shadow:0 12px 24px -14px var(--cg-soft)}

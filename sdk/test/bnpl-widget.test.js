@@ -124,5 +124,5 @@ test('the card links to the CoreGuard app and keeps the plan inputs', () => {
   const html = renderCardHtml({ amountUsd: '100', tranches: 4, referencePriceUsd: '1' }, plan, 'ar');
   assert.match(html, /\/app\.html\?bnpl=1&amp;amountUsd=100&amp;tranches=4&amp;referencePriceUsd=1/);
   assert.match(html, /dir="rtl"/);
-  assert.equal(WIDGET_VERSION, '1.4.0');
+  assert.equal(WIDGET_VERSION, '1.5.0');
 });

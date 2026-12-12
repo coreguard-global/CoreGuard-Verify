@@ -3359,6 +3359,12 @@ const main = async () => {
       layoutFull.includes('splash-phrase') && layoutFull.includes('Value comes from daily use') && phraseEverywhere,
       'see Splash in web/src/components/Layout.tsx'
     );
+    const widgetSource2 = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
+    ok(
+      'the embeddable widget shows the full official Pi Network lockup uncropped (v1.5.0)',
+      widgetSource2.includes('pi-network-official.png') && widgetSource2.includes('pimark-img') && widgetSource2.includes('1.5.0'),
+      'see web/public/sdk/cg-bnpl-widget.js'
+    );
     const bitsSource = readFileSync(join(ROOT, 'web/src/components/bits.tsx'), 'utf8');
     const piCoinBlock = bitsSource.slice(bitsSource.indexOf('export function PiCoin'), bitsSource.indexOf('export function BrandCoin'));
     ok(
@@ -3811,7 +3817,7 @@ const main = async () => {
     const readmeTop2 = readFileSync(join(ROOT, 'README.md'), 'utf8');
     ok(
       'the BNPL card preview is visible at the top of the README and the widget self-versions',
-      readmeTop2.includes('docs/assets/bnpl-hero.png') && widgetSource.includes('WIDGET_VERSION') && widgetSource.includes("'1.4.0'") && widgetSource.includes('/assets/brand/shield.png'),
+      readmeTop2.includes('docs/assets/bnpl-hero.png') && widgetSource.includes('WIDGET_VERSION') && widgetSource.includes("'1.5.0'") && widgetSource.includes('/assets/brand/shield.png'),
       'see README.md and web/public/sdk/cg-bnpl-widget.js'
     );
     ok(

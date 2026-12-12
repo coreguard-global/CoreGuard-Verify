@@ -1225,7 +1225,8 @@ html[dir="rtl"] .card-hd,
 html[dir="rtl"] .nav-actions { margin-left: 0; margin-right: auto; }
 
 /* Pi currency mark: official Pi Network artwork beside Pi amounts (BrandCoin/G-coin is brand art, never amounts). */
-.pi-coin-official { border-radius: 0; box-shadow: none; vertical-align: -3px; }
+.pi-coin-official { border-radius: 0; box-shadow: none; vertical-align: -3px; max-width: none; }
+.inst-row .amt, .inst-tile .v { flex-wrap: wrap; }
 .pi-coin {
   display: inline-block;
   vertical-align: -3px;

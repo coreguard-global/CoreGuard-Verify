@@ -11,7 +11,7 @@
 - Full manual for AI and developers: https://coreguard-verify.vercel.app/llms-full.txt
 - OpenAPI 3.1 document: https://coreguard-verify.vercel.app/api/openapi.json
 - Repository: https://github.com/coreguard-global/CoreGuard-Verify
-- Version: app 0.1.0 · SDK 1.0.0 · BNPL widget 1.4.0
+- Version: app 0.1.0 · SDK 1.0.0 · BNPL widget 1.5.0
 
 CoreGuard does not lend, does not hold customer Pi, and never promises zero
 risk. A licensed partner funds BNPL originations when one is live. Until then,

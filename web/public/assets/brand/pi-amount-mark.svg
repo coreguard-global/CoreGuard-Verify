@@ -1,21 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pi">
-  <defs>
-    <radialGradient id="piDisc" cx="0.38" cy="0.32" r="0.95">
-      <stop offset="0" stop-color="#B06AE0"/>
-      <stop offset="0.55" stop-color="#7B3FBF"/>
-      <stop offset="1" stop-color="#4B1D8F"/>
-    </radialGradient>
-    <linearGradient id="piGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFD98A"/>
-      <stop offset="0.5" stop-color="#FFB03A"/>
-      <stop offset="1" stop-color="#E85D04"/>
-    </linearGradient>
-  </defs>
-  <circle cx="32" cy="32" r="30" fill="url(#piDisc)"/>
-  <circle cx="32" cy="32" r="30" fill="none" stroke="#FF8A00" stroke-opacity="0.55" stroke-width="2"/>
-  <circle cx="32" cy="32" r="25.5" fill="none" stroke="#FFD98A" stroke-opacity="0.5" stroke-width="1"/>
-  <g fill="url(#piGold)">
-    <rect x="15" y="17" width="34" height="6.5" rx="3"/>
-    <rect x="29" y="17" width="6.5" height="29" rx="3"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" role="img" aria-label="Pi Network">
+  <!-- Official Pi Network logo artwork (minepi.com, sha256 682ad045...03c1).
+       Square uncropped mount for tight inline slots; amounts reserve
+       horizontal space for the full wide lockup (preferred). Trademarks
+       belong to the Pi Community Company — see NOTICE. -->
+  <image href="/assets/brand/pi-network-official.png" x="0" y="192" width="500" height="116" preserveAspectRatio="xMidYMid meet"/>
 </svg>
