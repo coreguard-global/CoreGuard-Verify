@@ -3762,6 +3762,36 @@ const main = async () => {
     );
     const bnplBadQuote = await req('/api/bnpl/quote', { method: 'POST', cookie: bnplUser.cookie, body: { amountUsd: 'abc', tranches: 10, referencePriceUsd: '1' } });
     ok('a malformed BNPL quote is refused (422)', bnplBadQuote.status === 422);
+
+    // The post-quantum plan seal: Ed25519 AND ML-DSA-65 over the canonical
+    // plan JSON, verified by the server with its own pinned keys.
+    const pqSeal = bnplQuote.json?.pq;
+    const pqKeys = await req('/api/bnpl/pq/keys');
+    ok(
+      'the BNPL quote carries an Ed25519+ML-DSA-65 plan seal with the pinned signer key',
+      pqSeal?.algorithm === 'Ed25519+ML-DSA-65' &&
+        pqSeal?.envelope?.classical?.signatureHex?.length === 128 &&
+        pqSeal?.envelope?.mldsa?.signatureHex?.length >= 6600 &&
+        pqKeys.status === 200 &&
+        pqKeys.json?.mldsaPublicKeyHex === pqSeal?.signer?.mldsaPublicKeyHex &&
+        String(pqSeal?.note || '').includes('Not a FIPS-validated module'),
+      `seal=${pqSeal?.algorithm} keys=${pqKeys.status}`,
+    );
+    const pqCheck = await req('/api/bnpl/pq/verify', { method: 'POST', body: { plan: bnplQuote.json?.plan, attestation: pqSeal } });
+    ok(
+      'the server verifies the plan seal and every check passes',
+      pqCheck.status === 200 && pqCheck.json?.decision === 'PASS' && (pqCheck.json?.checks || []).every((c) => c.ok),
+      `got ${pqCheck.status} ${pqCheck.json?.decision}`,
+    );
+    const pqTamperedPlan = { ...bnplQuote.json?.plan, valueUsd: '1001' };
+    const pqTampered = await req('/api/bnpl/pq/verify', { method: 'POST', body: { plan: pqTamperedPlan, attestation: pqSeal } });
+    ok(
+      'one changed byte of the plan breaks the seal (BLOCK, 422)',
+      pqTampered.status === 422 && pqTampered.json?.decision === 'BLOCK',
+      `got ${pqTampered.status} ${pqTampered.json?.decision}`,
+    );
+    const pqNoSeal = await req('/api/bnpl/pq/verify', { method: 'POST', body: { plan: bnplQuote.json?.plan, attestation: null } });
+    ok('a plan without a seal is not passed off as sealed', pqNoSeal.status === 422 && pqNoSeal.json?.decision === 'BLOCK');
   }
 
   section('BNPL widget + my installments (partner embed surface)');

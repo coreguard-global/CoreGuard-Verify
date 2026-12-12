@@ -58,6 +58,61 @@ const GUARANTEE = {
   },
 };
 
+/* Live proof of the plan seal: the server's pinned public keys, read from
+ * a public endpoint. No claim is drawn here that the server does not make. */
+function PqSeal() {
+  const [keys, setKeys] = React.useState<{ algorithm: string; mldsaPublicKeyHex: string } | null>(null);
+  const [failed, setFailed] = React.useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/bnpl/pq/keys')
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((k) => {
+        if (alive) setKeys(k);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const fingerprint = keys ? keys.mldsaPublicKeyHex.slice(0, 40) : failed ? 'unavailable' : '…';
+
+  return (
+    <div className="card" style={{ borderColor: 'var(--orange)', background: 'rgba(255,138,0,0.05)' }}>
+      <div className="card-hd">
+        <h2 style={{ fontSize: 22 }}>Every plan carries a post-quantum seal</h2>
+        <span className="pill pill-orange">Ed25519 + ML-DSA-65</span>
+      </div>
+      <p className="small muted">
+        The server signs the plan's canonical JSON with Ed25519 and ML-DSA-65 together. Both must pass. Change one
+        byte of the plan, and the seal breaks.
+      </p>
+      <div className="grid grid-3" style={{ marginTop: 14 }}>
+        <div>
+          <span className="tiny dim">Seal</span>
+          <div style={{ fontWeight: 700 }}>3,309-byte ML-DSA-65 + 64-byte Ed25519</div>
+        </div>
+        <div>
+          <span className="tiny dim">Signer key</span>
+          <div style={{ fontWeight: 700 }}>{keys ? keys.algorithm : failed ? 'unavailable' : '…'}</div>
+        </div>
+        <div>
+          <span className="tiny dim">Fingerprint</span>
+          <div className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{fingerprint}</div>
+        </div>
+      </div>
+      <p className="tiny dim" style={{ marginTop: 12 }}>
+        Pure-JS ML-DSA-65, ACVP-validated. Not FIPS-validated, not side-channel hardened, not audited. Integrity only —
+        the plan is not encrypted.
+      </p>
+    </div>
+  );
+}
+
 export default function BnplPage() {
   const [amount, setAmount] = useState('100');
   const [tranches, setTranches] = useState('4');
@@ -226,6 +281,12 @@ export default function BnplPage() {
                 Preview at a $1.00 reference price. The binding plan uses the live multi-source median.
               </p>
             </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="wrap">
+            <PqSeal />
           </div>
         </section>
 

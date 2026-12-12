@@ -47,6 +47,7 @@ import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
 import { addUsd, evaluateOrigination, planBnpl, reserveContributionFor, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { getPiPriceUsd } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
@@ -3226,11 +3227,34 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             note: 'No settlement profile registered for this tenant yet. Customer collar terms are unchanged; the merchant leg settles outside CoreGuard commitment until the tenant registers a profile.',
           };
     }
-    json(res, 200, { plan, origination, preview, creditLine, priceSource, priceSourcesUsed, priceFetchedAt, merchantPayout, currency: 'PI' });
+    const quote = { plan, origination, preview, creditLine, priceSource, priceSourcesUsed, priceFetchedAt, merchantPayout, currency: 'PI' };
+    // Post-quantum plan attestation: Ed25519 AND ML-DSA-65 over the
+    // canonical plan JSON. A failed signing never becomes a fake signature:
+    // the quote says pq:null and names the reason.
+    try {
+      quote.pq = attestBnplPlan({ plan, subject: { uid: ctx.session.uid, username: ctx.session.username } });
+    } catch (pqErr) {
+      quote.pq = null;
+      quote.pqUnavailable = { code: 'PQ_ATTESTATION_FAILED', detail: String(pqErr?.message || pqErr) };
+    }
+    json(res, 200, quote);
   } catch (err) {
     const unavailable = err?.code === 'PRICE_UNAVAILABLE';
     json(res, unavailable ? 502 : 422, { error: err.message, code: unavailable ? 'PRICE_UNAVAILABLE' : 'INVALID_BNPL' });
   }
+});
+
+// The PQ seal on a plan is public evidence: anyone holding the plan and the
+// attestation can check it here without an account, and the server pins the
+// keys it signs with so a verifier can compare them out of band.
+route('GET', '/api/bnpl/pq/keys', async (req, res) => {
+  json(res, 200, { currency: 'PI', ...pqPlanPublicKeys() });
+});
+
+route('POST', '/api/bnpl/pq/verify', async (req, res, ctx) => {
+  const body = ctx.body || {};
+  const result = verifyBnplPlanAttestation({ attestation: body.attestation, plan: body.plan });
+  json(res, result.decision === 'PASS' ? 200 : 422, { currency: 'PI', ...result });
 });
 
 // The borrower's own installment schedule: every facility tranche and

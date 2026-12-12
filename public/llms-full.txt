@@ -250,6 +250,8 @@ without a spec entry, so this list matches what runs.
 - `POST /api/bnpl/direct-deal/accept` — Seller accepts a direct deal: originates the facility (tranches, frozen settlement instruction, reserve-cover credit when opted in) and accrues the platform direct-deal fee. Only the named seller may accept.
 - `GET /api/bnpl/direct-deals/mine` — The caller’s direct deals as buyer and as seller, with status and linked facility
 - `POST /api/bnpl/quote` — Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement
+- `GET /api/bnpl/pq/keys` — Public keys for the BNPL post-quantum plan seal (Ed25519 + ML-DSA-65), so a verifier can pin them out of band
+- `POST /api/bnpl/pq/verify` — Verify a BNPL plan post-quantum attestation: Ed25519 AND ML-DSA-65 over the canonical plan JSON, plus the plan digest; fail-closed BLOCK on any mismatch
 - `POST /api/finance/shield/passport` — Issue the caller’s repayment passport (signed receipt over verified settlements) plus deterministic RepaymentShield terms; 422 with no settled history
 - `GET /api/subscriptions/me` — CoreGuard Verify Pro status for the signed-in tenant owner (trial or paid entitlement, fail-closed)
 - `POST /api/subscriptions/claim` — Claim a verified 5 Pi subscription payment by txid (Horizon read-back, 7-day recency, single-use)

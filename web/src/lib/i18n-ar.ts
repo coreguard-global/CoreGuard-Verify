@@ -11,6 +11,17 @@ export const AR: Record<string, string> = {
     'بوستر CoreGuard BNPL الطويل — اشترِ الآن وادفع لاحقًا بالـPi، دفعة واحدة للمولات والتجار والتطبيقات والمصانع',
   'Cube Energy poster — shopping, malls, apps, automotive and smart home, powered by Pi Network, with the CG token and the NFT marketplace':
     'بوستر Cube Energy — التسوق والمولات والتطبيقات والسيارات والمنزل الذكي، مدعوم بـPi Network، مع عملة CG وسوق NFT',
+  /* --------------------------------------------------- BNPL post-quantum seal */
+  'Every plan carries a post-quantum seal': 'كل خطة بتحمل ختم ما بعد كم',
+  "The server signs the plan's canonical JSON with Ed25519 and ML-DSA-65 together. Both must pass. Change one byte of the plan, and the seal breaks.":
+    'الخادم بيوقّع JSON الخطة القانوني بـEd25519 وML-DSA-65 مع بعض. الاتنين لازم ينجحوا. لو اتغير بايت واحد في الخطة، الختم يتكسر.',
+  Seal: 'الختم',
+  'Ed25519 + ML-DSA-65': 'ختم Ed25519 + ML-DSA-65',
+  '3,309-byte ML-DSA-65 + 64-byte Ed25519': '3,309 بايت ML-DSA-65 + 64 بايت Ed25519',
+  'Signer key': 'مفتاح الموقّع',
+  Fingerprint: 'البصمة',
+  'Pure-JS ML-DSA-65, ACVP-validated. Not FIPS-validated, not side-channel hardened, not audited. Integrity only — the plan is not encrypted.':
+    'ML-DSA-65 بـJavaScript خالص، متحقَّق منه بمتجهات ACVP. مش وحدة معتمدة FIPS، ومش محصّن ضد الهجمات الجانبية، ومفيش تدقيق. السلامة فقط — الخطة مش مشفرة.',
   /* ---------------------------------------------------------------- chrome */
   'CoreGuard Pi Verify — verifiable receipts for Pi payments': 'CoreGuard Pi Verify — إيصالات قابلة للتحقق لمدفوعات Pi',
   'Pay & Verify — CoreGuard Pi Verify': 'الدفع والتحقق — CoreGuard Pi Verify',

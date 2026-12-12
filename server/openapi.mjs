@@ -784,6 +784,19 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid BNPL parameters') },
       },
     },
+    '/api/bnpl/pq/keys': {
+      get: {
+        summary: 'Public keys for the BNPL post-quantum plan seal (Ed25519 + ML-DSA-65), so a verifier can pin them out of band',
+        responses: { 200: json(free) },
+      },
+    },
+    '/api/bnpl/pq/verify': {
+      post: {
+        summary: 'Verify a BNPL plan post-quantum attestation: Ed25519 AND ML-DSA-65 over the canonical plan JSON, plus the plan digest; fail-closed BLOCK on any mismatch',
+        requestBody: body({ type: 'object', required: ['plan', 'attestation'], additionalProperties: true, description: '{plan, attestation} — both exactly as issued by POST /api/bnpl/quote' }),
+        responses: { 200: json(free), 422: err('Attestation does not match the plan') },
+      },
+    },
     '/api/finance/shield/passport': {
       post: {
         summary: 'Issue the caller\u2019s repayment passport (signed receipt over verified settlements) plus deterministic RepaymentShield terms; 422 with no settled history',
