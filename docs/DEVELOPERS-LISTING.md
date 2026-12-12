@@ -88,6 +88,37 @@ Testnet App Visibility: public
   PiNet subdomain proxies to the same origin. If a separate API
   host is ever split out, update this field to that origin.)
 
+## Pi Sign-In settings (console: Pi Sign-In tab)
+
+Verified against the code (`web/src/lib/session.ts`):
+`OAUTH_REDIRECT_PATH = '/app.html'` is the **single** OAuth return
+path in the whole app (`startOAuthSignIn` builds
+`${location.origin}/app.html`; `handleOAuthRedirect` consumes the
+fragment token there, CSRF-state-checked, then scrubs it). The
+other pages' sign-in goes through `Pi.authenticate()` inside Pi
+Browser and never uses a redirect URI.
+
+- **Enabled**: on.
+- **oAuth Client ID**: issued by the console (implicit flow only —
+  client_id only, no secret; per the console note).
+- **Redirect URIs** (exactly one, exact match):
+  ```
+  https://coreguard-verify.vercel.app/app.html
+  ```
+  Do not add other pages here: BNPL/sanad/merchant/admin sign-in
+  uses `Pi.authenticate()` in Pi Browser, not the OAuth redirect.
+  If `OAUTH_REDIRECT_PATH` ever changes in code, update this list
+  in the same release.
+
+## Privacy / TOS URLs
+
+Both required for Ecosystem Listing and live:
+
+```
+https://coreguard-verify.vercel.app/privacy.html
+https://coreguard-verify.vercel.app/terms.html
+```
+
 ## Brainstorm links (both projects)
 
 - Idea 1 — CoreGuard Verify:
