@@ -3363,7 +3363,7 @@ const main = async () => {
     const piCoinBlock = bitsSource.slice(bitsSource.indexOf('export function PiCoin'), bitsSource.indexOf('export function BrandCoin'));
     ok(
       'amounts carry the Pi currency mark (π disc), never our G-coin (brand art stays out of money figures)',
-      piCoinBlock.includes('pi-amount-mark.svg') && !piCoinBlock.includes('coin-g') && bitsSource.includes('export function BrandCoin'),
+      piCoinBlock.includes('pi-network-official.png') && !piCoinBlock.includes('coin-g') && !piCoinBlock.includes('pi-amount-mark') && bitsSource.includes('export function BrandCoin'),
       'see web/src/components/bits.tsx'
     );
     const gateSource = readFileSync(join(ROOT, 'web/src/components/SignInGate.tsx'), 'utf8');

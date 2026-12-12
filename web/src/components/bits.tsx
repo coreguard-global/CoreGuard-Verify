@@ -4,20 +4,21 @@ import type { Check, Receipt } from '../lib/types';
 import { fmtPi, shortId } from '../lib/api';
 
 /**
- * The Pi currency mark shown beside Pi amounts: a gold π glyph on the
- * purple Pi disc (our own rendering of the Pi currency symbol).
- * Decorative — the adjacent text always says "Pi". Deliberately NOT
- * the CoreGuard G-coin: mixing our brand coin into amounts made
- * users read it as 'our currency' next to Pi.
+ * The amount mark shown beside Pi figures: the **official Pi Network
+ * logo artwork** (π in the circle + wordmark, retrieved from
+ * minepi.com; attribution in NOTICE). Height-sized so the wide
+ * artwork reads at amount scale. Decorative — the adjacent text
+ * always says "Pi". Deliberately NOT our G-coin (BrandCoin below):
+ * brand art never sits inside money figures.
  */
 export function PiCoin({ size = 18 }: { size?: number }) {
   return (
     <img
-      className="pi-coin"
-      src="/assets/brand/pi-amount-mark.svg"
+      className="pi-coin pi-coin-official"
+      src="/assets/brand/pi-network-official.png"
       alt=""
-      width={size}
       height={size}
+      style={{ width: 'auto' }}
       loading="lazy"
       decoding="async"
     />
