@@ -923,6 +923,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   backdrop-filter: blur(6px);
 }
 .signin-card {
+  position: relative;
   width: min(420px, 100%);
   display: flex;
   flex-direction: column;
@@ -961,6 +962,21 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   color: var(--text);
 }
 .signin-btn { width: 100%; margin-top: 4px; }
+.signin-close {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.signin-close:hover { color: var(--text); border-color: rgba(255, 138, 0, 0.5); }
 
 /* Brand splash: first load + internal navigation transitions. Orange
    brand gradient (never black), shield badge, daily-use phrase, loader. */

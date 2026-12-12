@@ -1275,6 +1275,9 @@ export const AR: Record<string, string> = {
   "Your limit is set by your settled payment history and grows as you pay on time — it is never sold or bought.": "الحد بتاعك بيتحدد من تاريخ مدفوعاتك المُسوّاة وبيكبر مع سدادك في المعاد — عمره ما بيتباع ولا بيتشرى.",
   "Pay next early": "ادفع القسط الجاي بدري",
   "Pay all remaining — no extra fee": "ادفع كل المتبقي — بدون رسوم زيادة",
+  "Close sign-in": "إغلاق تسجيل الدخول",
+  "Sign in with Pi (browser)": "تسجيل الدخول بـPi (المتصفح)",
+  "Pi sign-in timed out after 30s — the Pi dialog did not answer. Tap again, or use “Sign in with Pi (browser)” below the button.": "انتهت مهلة تسجيل دخول Pi بعد 30 ثانية — حوار Pi لم يرد. اضغط مرة أخرى، أو استخدم «تسجيل الدخول بـPi (المتصفح)» أسفل الزر.",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

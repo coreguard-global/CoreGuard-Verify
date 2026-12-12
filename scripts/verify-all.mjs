@@ -3364,6 +3364,10 @@ const main = async () => {
     ok(
       'the app opens behind a branded Sign in with Pi gate using the official SDK scopes',
       gateSource.includes('Sign in with Pi') &&
+        gateSource.includes('Sign in with Pi (browser)') &&
+        gateSource.includes('signin-close') &&
+        readFileSync(join(ROOT, 'web/src/lib/session.ts'), 'utf8').includes('AUTH_TIMEOUT_MS') &&
+        readFileSync(join(ROOT, 'web/src/lib/session.ts'), 'utf8').includes('timed out after 30s') &&
         gateSource.includes('Wallet address: Your wallet address') &&
         paySource.includes("'wallet_address'") &&
         paySource.includes('SignInGate'),

@@ -39,6 +39,7 @@ export default function PayPage() {
   const [showReplay, setShowReplay] = useState(false);
   const [replayNote, setReplayNote] = useState<React.ReactNode>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [gateDismissed, setGateDismissed] = useState(false);
   const [paying, setPaying] = useState(false);
   const [replaying, setReplaying] = useState(false);
   const [unlocked, setUnlocked] = useState<{ title: string; kind: string; secret: string } | null>(null);
@@ -433,11 +434,20 @@ export default function PayPage() {
 
   return (
     <PageChrome>
-      {booted && !user && (
+      {booted && !user && !gateDismissed && (
         <SignInGate
           signingIn={signingIn}
           showBrowserHint={cfg?.mode === 'live' && !piBridgeLikely()}
+          showOAuthOption={Boolean(cfg?.oauthClientId)}
           onSignIn={() => void signIn()}
+          onOAuthSignIn={() => {
+            try {
+              startOAuthSignIn(cfg?.oauthClientId as string);
+            } catch (err) {
+              toast(err instanceof Error ? err.message : 'Pi browser sign-in unavailable', 'error');
+            }
+          }}
+          onDismiss={() => setGateDismissed(true)}
         />
       )}
       <main id="main" className="page">
