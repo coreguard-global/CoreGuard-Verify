@@ -16,10 +16,13 @@ interface AdminOverview {
     installmentPlans: number;
     totalInstallmentValuePi: string;
     outstandingPi: string;
+    directDealsAwaiting: number;
     peopleWithOutstanding: number;
   };
   people: Array<{ username: string; outstandingPi: string; plans: number }>;
   bnplReserveUsd: string;
+  bnplOpenValueUsd: string;
+  reserveStatus: string;
 }
 
 type ViewState = 'loading' | 'signin' | 'restricted' | 'ok';
@@ -114,6 +117,24 @@ export default function AdminPage() {
                   <div className="kpi">
                     <span className="label">Outstanding now</span>
                     <span className="value">{data.metrics.outstandingPi} Pi</span>
+                  </div>
+                </div>
+                <div className="card card-tight">
+                  <div className="kpi">
+                    <span className="label">Open BNPL value</span>
+                    <span className="value">${data.bnplOpenValueUsd}</span>
+                  </div>
+                </div>
+                <div className="card card-tight">
+                  <div className="kpi">
+                    <span className="label">Reserve status</span>
+                    <span className="value">{data.reserveStatus}</span>
+                  </div>
+                </div>
+                <div className="card card-tight">
+                  <div className="kpi">
+                    <span className="label">Direct deals awaiting</span>
+                    <span className="value">{data.metrics.directDealsAwaiting}</span>
                   </div>
                 </div>
               </div>

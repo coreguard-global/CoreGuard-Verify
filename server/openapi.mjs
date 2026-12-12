@@ -753,6 +753,29 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Invalid ack secret'), 404: err('Instruction not found'), 422: err('Invalid acknowledgement') },
       },
     },
+    '/api/bnpl/direct-deal': {
+      post: {
+        summary: 'Open a direct P2P deal: buyer names a seller who holds a MERCHANT_FUNDED settlement profile, value, term (governed by the seller ceiling, hard max 36 months) and item. Status AWAITING_SELLER — nothing is financed until the seller accepts.',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['sellerUsername', 'amountUsd', 'tranches'], additionalProperties: true, description: '{sellerUsername, amountUsd, tranches, item?, referencePriceUsd?}' }),
+        responses: { 201: json(free), 401: err('Session required'), 422: err('Invalid direct deal') },
+      },
+    },
+    '/api/bnpl/direct-deal/accept': {
+      post: {
+        summary: 'Seller accepts a direct deal: originates the facility (tranches, frozen settlement instruction, reserve-cover credit when opted in) and accrues the platform direct-deal fee. Only the named seller may accept.',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['dealId'], additionalProperties: true, description: '{dealId}' }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not the seller'), 404: err('Deal not found'), 409: err('Deal no longer awaiting acceptance'), 422: err('Buyer not eligible') },
+      },
+    },
+    '/api/bnpl/direct-deals/mine': {
+      get: {
+        summary: 'The caller\u2019s direct deals as buyer and as seller, with status and linked facility',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
     '/api/bnpl/quote': {
       post: {
         summary: 'Quote a Pi-only BNPL plan: value-denominated installments inside a volatility collar, reserve-funded floor, origination circuit breaker; optional priceNowUsd previews the first tranche settlement',
