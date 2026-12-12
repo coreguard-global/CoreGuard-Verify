@@ -81,7 +81,7 @@ These are the honest remainders. None of them is hidden behind a green check.
   acknowledgement (`AWAITING_PARTNER_EXECUTION` → `PARTNER_ACKNOWLEDGED`
   via secret-gated ack endpoint).
 - **Token/NFT**: roadmap only (`docs/CUBE-ENERGY-ROADMAP-2027.md`, page at
-  `/roadmap.html`) — Cube Energy (CUBE, fixed 200,000,000 max supply)
+  `/roadmap.html`) — Cube Energy (CUBE, fixed 200,100,000 max supply)
   launch window targeted H2 2027 and Founder Merchant NFT Q4 2027,
   both gated on Pi Launchpad mainnet approval and listing
   requirements. No issuance, sale, or date promise exists.
