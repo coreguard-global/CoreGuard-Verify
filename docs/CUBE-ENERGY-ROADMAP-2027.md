@@ -5,6 +5,8 @@
 > promise of listing, price, allocation value, or returns. Windows are
 > targets gated on official Pi processes named below. `VERIFIED ≠ SAFE`.
 
+![Cube Energy poster — shopping, malls, apps, automotive and smart home, powered by Pi Network, with the CG token and the NFT marketplace](assets/cube-energy-poster.png)
+
 ## Why a token at all (and why this shape)
 
 Pi's own ecosystem-token doctrine (PiRC1 / Pi Launchpad, released on

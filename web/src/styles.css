@@ -1115,6 +1115,7 @@ html[dir="rtl"] .card-hd,
 
 /* Brand page: shield size ramp, lockups, swatches and downloads. */
 .brand-hero-img { display: block; margin: 0 auto; max-width: 300px; width: 60%; height: auto; filter: drop-shadow(0 0 34px rgba(255, 138, 0, 0.35)); }
+.roadmap-poster { display: block; margin: 0 auto 20px; width: 100%; max-width: 560px; height: auto; border-radius: var(--r-lg); border: 1px solid rgba(255, 138, 0, 0.22); box-shadow: 0 30px 90px -40px rgba(255, 90, 31, 0.45), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
 .size-ramp { display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; padding: 22px 0 4px; }
 .size-ramp figure { text-align: center; margin: 0; }
 .size-ramp img { display: block; margin: 0 auto 10px; }

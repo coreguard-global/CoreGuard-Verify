@@ -193,6 +193,19 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="section" style={{ paddingTop: 0 }}>
+          <div className="wrap">
+            <figure className="hero-banner" style={{ margin: '24px auto 0' }}>
+              <img
+                src="/assets/brand/bnpl-hero-wide.png"
+                alt="CoreGuard BNPL wide banner — Cube Energy, the energy of everyday life, more than a token, a complete ecosystem on Pi Network"
+                width={1672}
+                height={941}
+              />
+            </figure>
+          </div>
+        </section>
+
         <section className="section" style={{ paddingTop: 8 }}>
           <div className="wrap">
             <div className="grid grid-4" id="stats-row">

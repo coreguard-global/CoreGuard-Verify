@@ -3,7 +3,7 @@
 **Status: TESTNET · NOT A MAINNET TOKEN · NO SALE, NO LISTING APPROVAL OR Pi
 NETWORK ENDORSEMENT CLAIMED.**
 
-![CoreGuard Pi coin mark — a gold coin with three hexagonal G plates, circuit traces and glowing arcs](assets/coin-g-1024.png)
+![CoreGuard Pi coin mark — a gold coin with three hexagonal G plates on a cube](assets/coin-g-1024.png)
 
 The gold G coin is the currency mark for Pi amounts on CoreGuard surfaces. It
 is brand art, not an issued token: this repository holds no token contract, no

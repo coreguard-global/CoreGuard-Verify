@@ -68,11 +68,11 @@ export default function RoadmapPage() {
         <div className="wrap">
           <div className="page-hd" style={{ textAlign: 'center' }}>
             <img
-              className="brand-hero-img"
-              src="/assets/brand/shield-fire.png"
-              alt="The CoreGuard shield — orange guard outline around a graphite G"
-              width={400}
-              height={470}
+              className="roadmap-poster"
+              src="/assets/brand/cube-energy-poster.png"
+              alt="Cube Energy poster — shopping, malls, apps, automotive and smart home, powered by Pi Network, with the CG token and the NFT marketplace"
+              width={1254}
+              height={1254}
             />
             <span className="pill pill-orange" style={{ marginTop: 16 }}>Roadmap 2026–2028</span>
             <h1 style={{ marginTop: 14 }}>

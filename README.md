@@ -19,6 +19,19 @@
   <img src="docs/assets/bnpl-hero.png" alt="CoreGuard BNPL — Buy now. Pay later. In Pi. One checkout for malls, merchants, apps and factories." width="100%">
 </p>
 
+<p align="center">
+  <img src="docs/assets/bnpl-hero-wide.png" alt="CoreGuard BNPL wide banner — Cube Energy, the energy of everyday life, more than a token, a complete ecosystem on Pi Network." width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/bnpl-hero-tall.png" alt="CoreGuard BNPL tall poster — buy now, pay later in Pi, one checkout for malls, merchants, apps and factories." width="38%">
+  <img src="docs/assets/cube-energy-poster.png" alt="Cube Energy poster — shopping, malls, apps, automotive and smart home, with the CG token and the NFT marketplace." width="38%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/coin-g-1024.png" alt="CoreGuard Pi coin mark — a gold coin with three G plates on a cube." width="120">
+</p>
+
 ## For builders and AI agents — start here
 
 One contract for Pi apps, other chains, Web2 stores, malls, merchants, partners
