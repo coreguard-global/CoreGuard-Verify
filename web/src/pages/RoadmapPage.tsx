@@ -74,6 +74,14 @@ export default function RoadmapPage() {
               width={1254}
               height={1254}
             />
+            <img
+              className="brand-hero-img"
+              src="/assets/brand/shield-fire.png"
+              alt="The CoreGuard shield — orange guard outline around a graphite G"
+              width={64}
+              height={76}
+              style={{ maxWidth: 64, width: 64, marginTop: 0, marginBottom: 6 }}
+            />
             <span className="pill pill-orange" style={{ marginTop: 16 }}>Roadmap 2026–2028</span>
             <h1 style={{ marginTop: 14 }}>
               Built in Pi.

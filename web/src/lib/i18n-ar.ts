@@ -4,6 +4,13 @@
 
 export const AR: Record<string, string> = {
   'Value comes from daily use': 'القيمة تأتي من الاستخدام اليومي',
+  /* ------------------------------------------------------------- brand art */
+  'CoreGuard BNPL wide banner — Cube Energy, the energy of everyday life, more than a token, a complete ecosystem on Pi Network':
+    'بانر CoreGuard BNPL العريض — Cube Energy، طاقة الحياة اليومية، أكثر من مجرد عملة، منظومة كاملة على Pi Network',
+  'CoreGuard BNPL tall poster — buy now, pay later in Pi, one checkout for malls, merchants, apps and factories':
+    'بوستر CoreGuard BNPL الطويل — اشترِ الآن وادفع لاحقًا بالـPi، دفعة واحدة للمولات والتجار والتطبيقات والمصانع',
+  'Cube Energy poster — shopping, malls, apps, automotive and smart home, powered by Pi Network, with the CG token and the NFT marketplace':
+    'بوستر Cube Energy — التسوق والمولات والتطبيقات والسيارات والمنزل الذكي، مدعوم بـPi Network، مع عملة CG وسوق NFT',
   /* ---------------------------------------------------------------- chrome */
   'CoreGuard Pi Verify — verifiable receipts for Pi payments': 'CoreGuard Pi Verify — إيصالات قابلة للتحقق لمدفوعات Pi',
   'Pay & Verify — CoreGuard Pi Verify': 'الدفع والتحقق — CoreGuard Pi Verify',
