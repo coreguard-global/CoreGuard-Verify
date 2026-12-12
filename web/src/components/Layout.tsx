@@ -107,7 +107,7 @@ function NavMenu({ label, links }: { label: string; links: NavLink[] }) {
     <div className="nav-menu" ref={ref}>
       <button
         type="button"
-        className={`nav-menu-btn${open ? ' active' : ''}`}
+        className={`nav-menu-btn${open || links.some((l) => isActive(l.href)) ? ' active' : ''}`}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
@@ -120,7 +120,7 @@ function NavMenu({ label, links }: { label: string; links: NavLink[] }) {
       {open && (
         <div className="nav-panel" role="menu">
           {links.map((l) => (
-            <a key={l.href} href={l.href} role="menuitem" onClick={() => setOpen(false)}>
+            <a key={l.href} href={l.href} role="menuitem" {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setOpen(false)}>
               <span>{l.label}</span>
               {l.note && <small>{l.note}</small>}
             </a>
@@ -327,7 +327,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
         <div className="wrap">
           <div className="nav-mobile-group">
             {PRIMARY_LINKS.map((l) => (
-              <a key={l.href} href={l.href} onClick={() => setMobile(false)}>
+              <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
                 {l.label}
               </a>
             ))}
@@ -338,7 +338,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
           <div className="nav-mobile-label">Guarantees</div>
           <div className="nav-mobile-group">
             {GUARANTEE_LINKS.map((l) => (
-              <a key={l.href} href={l.href} onClick={() => setMobile(false)}>
+              <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
                 {l.label}
               </a>
             ))}
@@ -346,7 +346,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
           <div className="nav-mobile-label">More</div>
           <div className="nav-mobile-group">
             {more.map((l) => (
-              <a key={l.href} href={l.href} onClick={() => setMobile(false)}>
+              <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
                 {l.label}
               </a>
             ))}

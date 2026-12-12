@@ -5,6 +5,7 @@ import { PageChrome, ModeChip } from '../components/Layout';
 import { api, fmtPi, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import { buildSchedule } from '../lib/finance';
+import { PiCoin } from '../components/bits';
 import type { SessionUser } from '../lib/types';
 
 interface SanadInstallment {
@@ -123,6 +124,7 @@ export default function SanadPage() {
   const [bnplBusy, setBnplBusy] = useState(false);
   const [bnplCreditLine, setBnplCreditLine] = useState<any>(null);
   const [mineGroups, setMineGroups] = useState<any[]>([]);
+  const [mineTotals, setMineTotals] = useState<any>(null);
 
   // BNPL deep link from a partner widget: ?bnpl=1&amountUsd=..&tranches=..&referencePriceUsd=..
   // The plan itself is always re-issued by the server after Pi sign-in;
@@ -165,7 +167,10 @@ export default function SanadPage() {
     void (async () => {
       try {
         const res = await api<any>('/api/bnpl/mine');
-        if (alive) setMineGroups(res.groups || []);
+        if (alive) {
+          setMineGroups(res.groups || []);
+          setMineTotals(res.totals || null);
+        }
       } catch {
         /* the panel simply stays empty */
       }
@@ -407,51 +412,113 @@ export default function SanadPage() {
               {mineGroups.length === 0 ? (
                 <p className="small muted">No installments yet.</p>
               ) : (
-                mineGroups.map((g) => (
-                  <div key={`${g.source}:${g.refId}`} className="mt-14">
-                    <div className="small">
-                      <strong>{g.source}</strong> · {g.count} · outstanding {g.outstandingPi} Pi
-                      {g.nextDueDate ? ` · next ${String(g.nextDueDate).slice(0, 10)}` : ''}
+                <>
+                  {mineTotals && (
+                    <div className="inst-summary">
+                      <div className="inst-tile owe">
+                        <div className="k">You owe</div>
+                        <div className="v">
+                          <PiCoin size={20} /> {mineTotals.outstandingPi} Pi
+                        </div>
+                        <div className="tiny dim">
+                          {mineTotals.nextDueDate ? `next ${String(mineTotals.nextDueDate).slice(0, 10)}` : 'nothing pending'}
+                        </div>
+                      </div>
+                      <div className="inst-tile owed">
+                        <div className="k">Owed to you</div>
+                        <div className="v">
+                          <PiCoin size={20} /> {mineTotals.receivablePi || '0'} Pi
+                        </div>
+                        <div className="tiny dim">
+                          {mineTotals.nextReceivableDate ? `next ${String(mineTotals.nextReceivableDate).slice(0, 10)}` : 'nothing owed to you'}
+                        </div>
+                      </div>
+                      <div className="inst-tile">
+                        <div className="k">Settled so far</div>
+                        <div className="v">
+                          <PiCoin size={20} /> {mineTotals.paidCount} installments
+                        </div>
+                        <div className="tiny dim">of {mineTotals.count} total</div>
+                      </div>
                     </div>
-                    {g.installments.map((inst: any, idx: number) => (
-                      <div key={idx} className="tiny dim">
-                        {inst.seq}. {inst.amountPi} Pi · {String(inst.dueDate || '').slice(0, 10)} · {inst.status}
+                  )}
+                  {mineGroups.map((g) => {
+                    const paidN = g.installments.filter((i: any) => i.status === 'paid' || i.status === 'covered').length;
+                    const pct = g.count ? Math.round((paidN / g.count) * 100) : 0;
+                    const isOwed = g.direction === 'OWED';
+                    return (
+                      <div key={`${g.source}:${g.refId}`} className={`inst-plan${Number(g.outstandingPi || 0) === 0 ? ' complete' : ''}`}>
+                        <div className="inst-head">
+                          <span className="inst-title">
+                            {g.title || (g.source === 'sanad' ? 'Sanad promise' : 'Installment plan')}
+                            {g.counterpartyUsername ? ` · ${isOwed ? 'from' : 'to'} ${g.counterpartyUsername}` : ''}
+                          </span>
+                          <span className={`pill ${isOwed ? 'pill-allow' : 'pill-orange'}`}>{isOwed ? 'Owed to you' : 'You owe'}</span>
+                        </div>
+                        <p className="small muted mt-8">
+                          {paidN} of {g.count} settled · outstanding {g.outstandingPi} Pi
+                          {g.nextDueDate ? ` · next ${String(g.nextDueDate).slice(0, 10)}` : ''}
+                        </p>
+                        <div className="inst-bar" aria-hidden="true">
+                          <span style={{ width: `${pct}%` }} />
+                        </div>
+                        {g.installments.map((inst: any, idx: number) => {
+                          const paid = inst.status === 'paid' || inst.status === 'covered';
+                          const late = !paid && inst.dueDate && Date.parse(inst.dueDate) < Date.now();
+                          return (
+                            <div key={idx} className="inst-row">
+                              <span className="seq">#{inst.seq}</span>
+                              <span className="amt">
+                                <PiCoin size={16} /> {inst.amountPi} Pi
+                              </span>
+                              <span className="due">{String(inst.dueDate || '').slice(0, 10)}</span>
+                              <span className={`pill ${paid ? 'pill-allow' : late ? 'pill-block' : 'pill-neutral'}`}>
+                                {paid ? 'paid' : late ? 'overdue' : 'pending'}
+                              </span>
+                              {inst.receiptId && (
+                                <a className="tiny" href={`/verify.html?receipt=${encodeURIComponent(inst.receiptId)}`}>
+                                  receipt
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {g.source === 'facility' && !isOwed && Number(g.outstandingPi || 0) > 0 && (
+                          <div className="flex flex-wrap mt-8" style={{ gap: 8 }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={async () => {
+                                try {
+                                  const res = await api<any>('/api/bnpl/early-settle', { method: 'POST', body: { facilityId: g.refId, mode: 'next' } });
+                                  location.href = res.firstPayPath;
+                                } catch (err) {
+                                  toast(err instanceof Error ? err.message : 'Could not prepare early settlement', 'error');
+                                }
+                              }}
+                            >
+                              Pay next early
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={async () => {
+                                try {
+                                  const res = await api<any>('/api/bnpl/early-settle', { method: 'POST', body: { facilityId: g.refId, mode: 'all' } });
+                                  location.href = res.firstPayPath;
+                                } catch (err) {
+                                  toast(err instanceof Error ? err.message : 'Could not prepare early settlement', 'error');
+                                }
+                              }}
+                            >
+                              Pay all remaining — no extra fee
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    ))}
-                    {g.source === 'facility' && Number(g.outstandingPi || 0) > 0 && (
-                      <div className="flex flex-wrap mt-8" style={{ gap: 8 }}>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={async () => {
-                            try {
-                              const res = await api<any>('/api/bnpl/early-settle', { method: 'POST', body: { facilityId: g.refId, mode: 'next' } });
-                              location.href = res.firstPayPath;
-                            } catch (err) {
-                              toast(err instanceof Error ? err.message : 'Could not prepare early settlement', 'error');
-                            }
-                          }}
-                        >
-                          Pay next early
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={async () => {
-                            try {
-                              const res = await api<any>('/api/bnpl/early-settle', { method: 'POST', body: { facilityId: g.refId, mode: 'all' } });
-                              location.href = res.firstPayPath;
-                            } catch (err) {
-                              toast(err instanceof Error ? err.message : 'Could not prepare early settlement', 'error');
-                            }
-                          }}
-                        >
-                          Pay all remaining — no extra fee
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))
+                    );
+                  })}
+                </>
               )}
             </section>
           )}

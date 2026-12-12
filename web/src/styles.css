@@ -962,6 +962,36 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   color: var(--text);
 }
 .signin-btn { width: 100%; margin-top: 4px; }
+/* Active navigation glow — the current page lights up in every menu. */
+.nav-panel a.active,
+.nav-mobile-group a.active {
+  color: var(--orange-hi);
+  background: rgba(255, 138, 0, 0.12);
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.nav-panel a.active small { color: var(--orange-hi); opacity: 0.85; }
+.nav-menu-btn.active { color: var(--orange-hi); border-color: rgba(255, 138, 0, 0.45); }
+html[dir='rtl'] .nav-panel a.active,
+html[dir='rtl'] .nav-mobile-group a.active { box-shadow: inset -3px 0 0 var(--orange); }
+/* My installments dashboard */
+.inst-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.inst-tile { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; background: var(--deep-2); }
+.inst-tile .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.inst-tile .v { font-size: 22px; font-weight: 800; margin-top: 4px; }
+.inst-tile.owe .v { color: var(--block); }
+.inst-tile.owed .v { color: var(--allow); }
+.inst-plan { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-top: 12px; background: var(--deep-2); }
+.inst-plan.complete { opacity: 0.62; }
+.inst-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.inst-title { font-weight: 700; font-size: 15px; }
+.inst-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 10px; }
+.inst-bar > span { display: block; height: 100%; background: var(--grad); }
+.inst-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.05); }
+.inst-row .seq { min-width: 76px; font-weight: 700; }
+.inst-row .amt { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.inst-row .due { color: var(--muted); font-size: 13px; }
+.inst-row .late { color: var(--block); font-weight: 700; }
+@media (max-width: 640px) { .inst-summary { grid-template-columns: 1fr; } }
 .signin-close {
   position: absolute;
   top: 10px;

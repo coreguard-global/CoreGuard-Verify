@@ -3540,8 +3540,19 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const installments = [];
   const outstandingParts = [];
+  const meKey = normPiUsername(ctx.session.username);
+  const receivableParts = [];
   for (const facility of db().facilities || []) {
-    if (facility.borrowerUid !== ctx.session.uid) continue;
+    const isBorrower = facility.borrowerUid === ctx.session.uid;
+    const isSeller = facility.merchantId &&
+      (db().settlementProfiles || []).some((pr) => pr.merchantId === facility.merchantId && normPiUsername(pr.ownerUsername) === meKey);
+    // The seller behind a facility lives in its frozen instruction.
+    const sellerUsername = facility.settlementInstruction?.tenantKey
+      ? (db().settlementProfiles || []).find((pr) => pr.tenantKey === facility.settlementInstruction.tenantKey)?.ownerUsername || null
+      : null;
+    const isSellerByInstruction = !!sellerUsername && normPiUsername(sellerUsername) === meKey;
+    if (!isBorrower && !isSeller && !isSellerByInstruction) continue;
+    const direction = isBorrower ? 'OWE' : 'OWED';
     for (const tranche of facility.tranches || []) {
       installments.push({
         source: 'facility',
@@ -3551,12 +3562,25 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
         dueDate: tranche.dueDate,
         status: tranche.status,
         receiptId: tranche.receiptId || null,
+        direction,
+        counterpartyUsername: isBorrower ? sellerUsername : facility.borrowerUsername || null,
+        merchantId: facility.merchantId || null,
+        mallId: facility.mallId || null,
+        title: facility.directDealId ? 'Direct deal purchase' : facility.merchantId ? 'Merchant purchase' : 'Installment plan',
+        bnpl: !!facility.bnplValueUsd,
       });
-      if (tranche.status !== 'paid') outstandingParts.push(String(tranche.amountPi));
+      if (tranche.status !== 'paid') {
+        if (direction === 'OWE') outstandingParts.push(String(tranche.amountPi));
+        else receivableParts.push(String(tranche.amountPi));
+      }
     }
   }
   for (const sanad of db().sanads || []) {
-    if (sanad.borrowerUid !== ctx.session.uid && !sameUsername(sanad.borrowerUsername, ctx.session.username)) continue;
+    const isBorrower = sanad.borrowerUid === ctx.session.uid || sameUsername(sanad.borrowerUsername, ctx.session.username);
+    const isLender = sanad.lenderUid === ctx.session.uid || sameUsername(sanad.lenderUsername, ctx.session.username);
+    if (!isBorrower && !isLender) continue;
+    const direction = isBorrower ? 'OWE' : 'OWED';
+    const counterpartyUsername = isBorrower ? sanad.lenderUsername || null : sanad.borrowerUsername || null;
     const list = sanad.installments && sanad.installments.length ? sanad.installments : null;
     if (list) {
       list.forEach((inst, i) => {
@@ -3568,6 +3592,9 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
           dueDate: inst.dueDate,
           status: inst.status,
           receiptId: inst.receiptId || sanad.repaidReceiptId || null,
+          direction,
+          counterpartyUsername,
+          title: 'Sanad promise',
         });
       });
     } else {
@@ -3579,9 +3606,15 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
         dueDate: sanad.dueDate || null,
         status: sanad.status === 'repaid' ? 'paid' : 'pending',
         receiptId: sanad.repaidReceiptId || null,
+        direction,
+        counterpartyUsername,
+        title: 'Sanad promise',
       });
     }
-    if (sanad.status !== 'repaid') outstandingParts.push(String(sanadView(sanad).unpaidPi));
+    if (sanad.status !== 'repaid') {
+      if (direction === 'OWE') outstandingParts.push(String(sanadView(sanad).unpaidPi));
+      else receivableParts.push(String(sanadView(sanad).unpaidPi));
+    }
   }
   installments.sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
   const pending = installments.filter((i) => i.status !== 'paid' && i.status !== 'covered');
@@ -3597,11 +3630,23 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
     g.count += 1;
     g.installments.push(inst);
   }
-  const groups = [...groupsByKey.values()].map((g) => ({
-    ...g,
-    outstandingPi: sumPiAmounts(g.installments.filter((i) => i.status !== 'paid' && i.status !== 'covered').map((i) => i.amountPi)),
-    nextDueDate: g.installments.find((i) => i.status !== 'paid' && i.status !== 'covered')?.dueDate || null,
-  }));
+  const groups = [...groupsByKey.values()].map((g) => {
+    const pendingG = g.installments.filter((i) => i.status !== 'paid' && i.status !== 'covered');
+    const first = g.installments[0] || {};
+    return {
+      ...g,
+      direction: first.direction || 'OWE',
+      counterpartyUsername: first.counterpartyUsername || null,
+      merchantId: first.merchantId || null,
+      mallId: first.mallId || null,
+      title: first.title || (g.source === 'sanad' ? 'Sanad promise' : 'Installment plan'),
+      paidCount: g.installments.filter((i) => i.status === 'paid' || i.status === 'covered').length,
+      outstandingPi: sumPiAmounts(pendingG.map((i) => i.amountPi)),
+      nextDueDate: pendingG[0]?.dueDate || null,
+    };
+  });
+  const owePending = pending.filter((i) => (i.direction || 'OWE') === 'OWE');
+  const owedPending = pending.filter((i) => i.direction === 'OWED');
   json(res, 200, {
     installments,
     groups,
@@ -3609,7 +3654,9 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
       count: installments.length,
       paidCount: installments.length - pending.length,
       outstandingPi: sumPiAmounts(outstandingParts),
-      nextDueDate: pending[0]?.dueDate || null,
+      receivablePi: sumPiAmounts(receivableParts),
+      nextDueDate: owePending[0]?.dueDate || null,
+      nextReceivableDate: owedPending[0]?.dueDate || null,
     },
   });
 });

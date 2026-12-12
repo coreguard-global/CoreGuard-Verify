@@ -4418,6 +4418,51 @@ const main = async () => {
         readmeTop.includes('docs/assets/bnpl-card.svg'),
       'see docs/BNPL-CARD.md'
     );
+    const dashSeller = await signIn('dash_seller');
+    await req('/api/partners/settlement-profile', {
+      method: 'POST',
+      cookie: dashSeller.cookie,
+      body: { merchantId: 'dash-seller', model: 'MERCHANT_FUNDED', payoutAsset: 'PI', payoutDestination: 'G' + 'E'.repeat(55) },
+    });
+    const dashBuyer = await signIn('dash_buyer');
+    const dashDeal = await req('/api/bnpl/direct-deal', {
+      method: 'POST',
+      cookie: dashBuyer.cookie,
+      body: { sellerUsername: 'dash_seller', amountUsd: '40', tranches: 4, referencePriceUsd: '1', item: 'Dash item' },
+    });
+    await req('/api/bnpl/direct-deal/accept', {
+      method: 'POST',
+      cookie: dashSeller.cookie,
+      body: { dealId: dashDeal.json?.deal?.id },
+    });
+    const buyerDash = await req('/api/bnpl/mine', { cookie: dashBuyer.cookie });
+    const sellerDash = await req('/api/bnpl/mine', { cookie: dashSeller.cookie });
+    const buyerGroup = (buyerDash.json?.groups || []).find((g) => g.merchantId === 'dash-seller');
+    const sellerGroup = (sellerDash.json?.groups || []).find((g) => g.merchantId === 'dash-seller');
+    ok(
+      'the installments dashboard API shows both directions: buyer owes the seller, seller is owed by the buyer (with counterparty names)',
+      buyerGroup?.direction === 'OWE' &&
+        buyerGroup?.counterpartyUsername &&
+        buyerDash.json?.totals?.outstandingPi === '40' &&
+        sellerGroup?.direction === 'OWED' &&
+        sellerDash.json?.totals?.receivablePi === '40' &&
+        sellerGroup?.paidCount === 0,
+      `buyer=${JSON.stringify(buyerGroup).slice(0, 160)} sellerReceivable=${sellerDash.json?.totals?.receivablePi}`
+    );
+    const layoutSource2 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    const stylesSource2 = readFileSync(join(ROOT, 'web/src/styles.css'), 'utf8');
+    const sanadSource2 = readFileSync(join(ROOT, 'web/src/pages/SanadPage.tsx'), 'utf8');
+    ok(
+      'the active page glows in dropdowns and mobile (aria-current), and the dashboard renders summary tiles with progress',
+      layoutSource2.includes("'aria-current': 'page'") &&
+        layoutSource2.includes("links.some((l) => isActive(l.href))") &&
+        stylesSource2.includes('.nav-panel a.active') &&
+        sanadSource2.includes('inst-summary') &&
+        sanadSource2.includes('You owe') &&
+        sanadSource2.includes('Owed to you') &&
+        sanadSource2.includes('inst-bar'),
+      'see Layout.tsx / SanadPage.tsx'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const layoutSource = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
     const arSource = readFileSync(join(ROOT, 'web/src/lib/i18n-ar.ts'), 'utf8');
