@@ -6294,6 +6294,7 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
   '.txt': 'text/plain; charset=utf-8',
+  '.toml': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
 };
 
@@ -6375,6 +6376,24 @@ export const requestHandler = async (req, res) => {
       });
     }
   });
+
+  // Pi token wallet-listing metadata (tokens.md): served as plain text from
+  // /.well-known/pi.toml so the Pi Server scan can verify code/issuer/name/
+  // desc/image. The issuer inside is a public G... address by design.
+  if (pathname === '/.well-known/pi.toml') {
+    try {
+      const data = await fs.readFile(path.join(PUBLIC_DIR, '.well-known', 'pi.toml'));
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(data);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('pi.toml not configured\n');
+    }
+    return;
+  }
 
   // Pi proves domain ownership by fetching this exact file. It must be plain
   // text, byte-for-byte the key from the Developer Portal, and never cached.

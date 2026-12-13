@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
+    "token:cube": "node scripts/cube-token.mjs",
     "verify": "node scripts/verify-all.mjs",
     "verify:clean": "node scripts/verify-clean.mjs",
     "verify:piar1-binding": "node scripts/verify-piar1-binding.mjs",
@@ -69,6 +70,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",

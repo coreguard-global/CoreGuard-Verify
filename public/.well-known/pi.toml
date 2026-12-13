@@ -1,0 +1,12 @@
+# Cube Energy (CUBE) — TESTNET rehearsal asset metadata for Pi Wallet listing.
+# REQUIRED fields per https://github.com/pi-apps/pi-platform-docs/blob/master/tokens.md
+# The issuer below is a PLACEHOLDER until the two fresh Pi Testnet wallets exist:
+# replace it with the real Issuer public address (G...), then rebuild + redeploy.
+# This testnet asset has NO value and is NOT the official mainnet CUBE launch
+# (mainnet stays gated on the Pi Launchpad process — docs/CUBE-ENERGY-ROADMAP-2027.md).
+[[CURRENCIES]]
+code="CUBE"
+issuer="REPLACE_WITH_TESTNET_ISSUER_PUBLIC_ADDRESS"
+name="CoreGuard Global"
+desc="Cube Energy (CUBE) testnet rehearsal asset for the CoreGuard Verify BNPL ecosystem. TESTNET ONLY: this asset has no value, is not the official mainnet CUBE launch, and confers no allocation, price, returns, or listing promise."
+image="https://coreguard-verify.vercel.app/assets/brand/coin-g-512.png"

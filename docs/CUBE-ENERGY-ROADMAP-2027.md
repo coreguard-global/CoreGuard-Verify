@@ -1,9 +1,15 @@
 # Cube Energy (CUBE) & Founder NFT — Roadmap 2026–2028
 
 > **Status of this document: a published roadmap, not an issuance.**
-> No CUBE token exists today. No NFT has been minted. Nothing here is a
-> promise of listing, price, allocation value, or returns. Windows are
+> No mainnet CUBE token exists today. No NFT has been minted. Nothing here
+> is a promise of listing, price, allocation value, or returns. Windows are
 > targets gated on official Pi processes named below. `VERIFIED ≠ SAFE`.
+> **Testnet rehearsal (2026-12-14):** a classic `CUBE` asset is being
+> issued on **Pi Testnet only** per the official Tokens guide — mechanics
+> rehearsal (trustline → mint → home domain → `pi.toml` wallet listing),
+> with **no value** and no mainnet rights. Runbook:
+> `docs/CUBE-TOKEN-TESTNET.md`; tool: `scripts/cube-token.mjs`. The
+> official mainnet launch remains Launchpad-gated below.
 
 ![Cube Energy poster — shopping, malls, apps, automotive and smart home, powered by Pi Network, with the CG token and the NFT marketplace](assets/cube-energy-poster.png)
 

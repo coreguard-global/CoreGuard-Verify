@@ -1,0 +1,95 @@
+# Cube Energy (CUBE) — Pi Testnet token rehearsal & wallet listing
+
+Built 2026-12-14 following the official guide the owner linked:
+`https://github.com/pi-apps/pi-platform-docs/blob/master/tokens.md`.
+
+## What this is — and is not
+
+- **Is:** a real classic asset `CUBE` issued on **Pi Testnet** by two fresh
+  owner wallets, with home-domain + `pi.toml` wallet listing, exactly per
+  the official Tokens guide. It proves the full issuance/listing mechanics
+  end-to-end (trustline → mint → home domain → Pi Wallet scan) and doubles
+  as the rehearsal for allocations and the liquidity pool.
+- **Is not:** the official mainnet CUBE. Mainnet issuance remains gated on
+  the **Pi Launchpad** process + approval, per
+  `docs/CUBE-ENERGY-ROADMAP-2027.md` (fixed cap 200,100,000, no pre-sale,
+  proceeds seed liquidity). The testnet asset **has no value**, confers no
+  allocation/price/listing promise, and minting it here creates no mainnet
+  rights. `VERIFIED ≠ SAFE`.
+- Supply on testnet mirrors the planned cap (`200100000`) so allocation/LP
+  rehearsal uses production-shaped numbers. Testnet resets periodically;
+  that is fine for a rehearsal.
+
+## Owner steps in Pi Wallet (the only manual gate)
+
+Secrets never travel through chat. The owner action is wallet creation only:
+
+1. In Pi Wallet, create **two new wallets**: one to be the **Issuer**, one
+   to be the **Distributor**. Give them clear names in the wallet UI.
+2. Switch each wallet to **Pi Testnet** (network dropdown in Pi Wallet) and
+   activate them; top up with Test Pi from the faucet if the balance is low
+   (fees only).
+3. Send only the two **public** addresses (`G...`) here in chat — public
+   addresses are safe to share and are what `pi.toml` needs. The 24-word
+   passphrase / secret seeds stay in Pi Wallet settings on the owner side.
+4. From wallet settings, each secret seed is later provided either by the
+   owner running the script locally, or through the session's private
+   secret card (env-only, never printed) — never pasted in chat, git, or logs.
+
+## Execution (agent/script side, after public addresses arrive)
+
+Tool: `scripts/cube-token.mjs` (hardcoded Pi Testnet Horizon + passphrase;
+mainnet is impossible in this script by construction).
+
+1. `addresses` — derives and prints both public addresses plus the ready
+   `pi.toml` block; the real issuer is then written into
+   `web/public/.well-known/pi.toml`, site rebuilt and redeployed so
+   `https://coreguard-verify.vercel.app/.well-known/pi.toml` serves it as
+   `text/plain` (server route + Vercel rewrite wired for this).
+2. `homedomain` — issuer `setOptions` homeDomain =
+   `coreguard-verify.vercel.app` (Pi Server then resolves the toml href).
+3. `trustline` — distributor establishes the first CUBE trustline
+   (the token now exists on-chain; supply still zero).
+4. `mint` — issuer pays exactly `200100000` CUBE to the distributor. The
+   script refuses a second mint if a balance already exists.
+5. `verify` — public check: Horizon asset record (toml href non-empty),
+   distributor balance, issuer `home_domain` field:
+   `https://api.testnet.minepi.com/assets?asset_code=CUBE&asset_issuer=<ISSUER_G>`
+6. `lock` (optional, last, `CONFIRM_LOCK=YES`) — issuer master weight +
+   thresholds to 0: the issuing account can never sign again, so the
+   capped supply can never be inflated from it (guide's "lock the issuing
+   account" best practice). Irreversible on that account; testnet resets
+   make it safe to rehearse.
+
+After the Pi Server scan picks up the toml href, CUBE appears in the
+**Pi Wallet (testnet)** for wallets that add the trustline. Distribution
+rehearsal then has the guide's two paths: direct payments from the
+distributor to recipient wallets that created a CUBE trustline, and/or a
+Test-Pi/CUBE liquidity pool created from the Pi Wallet Tokens page
+(owner taps; amounts are test-only).
+
+## Allocation rehearsal mapping (mirrors the roadmap buckets)
+
+| Roadmap bucket | Amount | Testnet rehearsal holder |
+|---|---|---|
+| Early merchants, malls & apps | 50,000,000 | distributor → merchant bucket wallets as they onboard |
+| Launch liquidity pool | 40,000,000 | distributor → LP in Pi Wallet (rehearsal pool) |
+| Customer rewards & cashback | 30,000,000 | distributor → rewards bucket wallet |
+| Reserve & financing collateral | 30,000,000 | distributor → reserve bucket wallet |
+| Team (vesting) | 30,000,000 | distributor → team vesting wallet |
+| Ecosystem & partnerships | 20,100,000 | distributor → ecosystem bucket wallet |
+
+Bucket wallets are created the same way (fresh Pi Wallet wallets, testnet
+activated, trustline before receiving). No bucket is funded until its
+wallet exists; the distributor holding the full rehearsal supply meanwhile
+is the documented interim state, not a hidden allocation.
+
+## Claim boundaries
+
+- Never call the testnet asset "listed CUBE" without the word testnet, and
+  never attach value, price, returns, or a conversion promise to it.
+- CG Points remain an internal ledger, not a token, with no promised
+  conversion (see `server/merchant-settlement.mjs`).
+- Mainnet CUBE copy stays exactly as published in
+  `docs/CUBE-ENERGY-ROADMAP-2027.md`: Launchpad-gated, capped at
+  200,100,000, exclusively on Pi.
