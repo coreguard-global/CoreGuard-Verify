@@ -265,6 +265,26 @@ export function pgQuery(text, params) {
  */
 export async function initStorage() {
   if (STORE_BACKEND !== 'postgres' || pgReady) return;
+  // First-boot race: several serverless instances can CREATE the same
+  // tables concurrently on a fresh database ('tuple concurrently
+  // updated'). Retry the whole init a few times with backoff — the
+  // statements are idempotent (IF NOT EXISTS / CREATE OR REPLACE).
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      await initStorageOnce();
+      return;
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err?.message || err);
+      if (!/concurrently updated|duplicate key|already exists/i.test(msg) || attempt === 3) throw err;
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+async function initStorageOnce() {
   const url = String(process.env.PI_DATABASE_URL || process.env.PI_PG_URL || '').trim();
   if (!url) throw new Error('PI_STORE=postgres requires PI_DATABASE_URL');
   const Pool = await loadPgPool();

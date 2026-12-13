@@ -56,6 +56,22 @@ What must differ for mainnet (per the official guides):
    `docs/DEVELOPERS-LISTING.md`), submit for review. PiNet
    subdomain only after Ecosystem listing.
 
+## Live deployments (2026-12-13)
+
+| Lane | Host | Domain in Portal | Data | Keys |
+|---|---|---|---|---|
+| Testnet | `coreguard-verify.vercel.app` (project coreguard-verify) | verified (existing) | existing Postgres (unchanged) | its own |
+| Mainnet | `coreguard-mainnet.vercel.app` (project coreguard-mainnet) | **owner must repoint** the mainnet app's domain to this host, then Verify Domain | **Neon `coreguard-mainnet`** (separate project, eu-central-1) | mainnet key/client-id/validation-key set as encrypted env on the mainnet project only |
+
+Domain ownership file is served from each deployment's own
+`PI_VALIDATION_KEY` env (API entry handler intercepts
+`/validation-key.txt` before static files; the bundled static
+file is the testnet fallback only). Schema init retries
+concurrent first-boot races. Remaining owner steps for mainnet:
+repoint + verify domain in the Portal, App Wallets/multisig
+approvals, real U2A payment test in Pi Browser, then the
+`/listing` form.
+
 ## Decisions recorded
 
 - **Network**: current app is **Staging/Testnet** (permanent choice

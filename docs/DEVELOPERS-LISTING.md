@@ -131,13 +131,15 @@ owner action via the console `/listing` page).
 - App Network: **mainnet**; Paired Testnet App:
   `6b171644ec71efe3b5848c1a` (the long-running testnet app —
   untouched, keeps its own domain/services/data).
-- Deploy this repo's build to a **separate domain** (the mainnet
-  app cannot reuse the testnet-verified URL), set env from
-  `.env.mainnet.example` (separate key/client-id/validation-key/
-  data), verify domain ownership there, test a real U2A payment
-  in Pi Browser, then complete the `/listing` form (category
-  **Finance**, languages English+Arabic, screenshots from
-  `docs/assets/`) and submit for review.
+- Deployed: `https://coreguard-mainnet.vercel.app` (separate
+  Vercel project, separate Neon database
+  `coreguard-mainnet`, encrypted env from
+  `.env.mainnet.example`). Owner must now repoint the Portal
+  mainnet app's domain to this host and Verify Domain (the
+  deployment serves the key from its own env), then complete
+  the `/listing` form (category **Finance**, languages
+  English+Arabic, screenshots from `docs/assets/`) and submit
+  for review. Testnet deployment is untouched.
 - `sandbox:false` is derived from the server mode automatically
   once the mainnet key is configured (`initForMode`) — never
   hardcode it.

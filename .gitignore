@@ -10,3 +10,5 @@ __pycache__/
 zk/build/
 .env.mainnet
 .env.testnet
+.vercel
+.env*

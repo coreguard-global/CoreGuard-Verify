@@ -19,6 +19,20 @@
 import { requestHandler } from '../server/index.mjs';
 
 export default function handler(req, res) {
+  // Domain ownership file: always served from the deployment's own
+  // PI_VALIDATION_KEY env (testnet and mainnet each carry their own
+  // key), never the static file bundled in public/ — the two lanes
+  // must verify against different domains with different keys.
+  if (req.url === '/validation-key.txt' || req.headers?.['x-matched-path'] === '/validation-key.txt') {
+    const key = String(process.env.PI_VALIDATION_KEY || '').trim();
+    res.writeHead(key ? 200 : 404, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(key || 'PI_VALIDATION_KEY is not configured on this deployment\n');
+    return;
+  }
   const matched = req.headers?.['x-matched-path'];
   if (matched && typeof matched === 'string' && matched.startsWith('/api')) {
     const query = typeof req.url === 'string' && req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
