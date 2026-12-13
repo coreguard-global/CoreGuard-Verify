@@ -126,6 +126,24 @@ official `developers.minepi.com/agents.md` funnel (Staging app
 exists; embed headers fixed; Production listing is the remaining
 owner action via the console `/listing` page).
 
+## Mainnet app (parallel deployment)
+
+- App Network: **mainnet**; Paired Testnet App:
+  `6b171644ec71efe3b5848c1a` (the long-running testnet app —
+  untouched, keeps its own domain/services/data).
+- Deploy this repo's build to a **separate domain** (the mainnet
+  app cannot reuse the testnet-verified URL), set env from
+  `.env.mainnet.example` (separate key/client-id/validation-key/
+  data), verify domain ownership there, test a real U2A payment
+  in Pi Browser, then complete the `/listing` form (category
+  **Finance**, languages English+Arabic, screenshots from
+  `docs/assets/`) and submit for review.
+- `sandbox:false` is derived from the server mode automatically
+  once the mainnet key is configured (`initForMode`) — never
+  hardcode it.
+- Wallet/multisig approvals (U2A incoming, A2U outgoing) are
+  Portal owner actions; check `create_wallet` before payment tests.
+
 ## Brainstorm links (both projects)
 
 - Idea 1 — CoreGuard Verify:

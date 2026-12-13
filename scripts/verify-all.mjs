@@ -4576,6 +4576,17 @@ const main = async () => {
         paySrc2.includes('onReadyForServerCompletion'),
       'see docs/OFFICIAL-GUIDES-AUDIT.md'
     );
+    const envMainnet = readFileSync(join(ROOT, '.env.mainnet.example'), 'utf8');
+    const onboardDoc = readFileSync(join(ROOT, 'docs/PI-ONBOARDING.md'), 'utf8');
+    ok(
+      'mainnet runs parallel from the same repo with separate env/data/domain (template + paired-app record, testnet untouched)',
+      envMainnet.includes('PI_NETWORK=mainnet') &&
+        envMainnet.includes('PI_API_KEY=') &&
+        !envMainnet.includes('sbx_') &&
+        onboardDoc.includes('6b171644ec71efe3b5848c1a') &&
+        onboardDoc.includes('sandbox:false'),
+      'see .env.mainnet.example / docs/PI-ONBOARDING.md'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');

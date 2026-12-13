@@ -91,6 +91,11 @@ These are the honest remainders. None of them is hidden behind a green check.
   12 months on both rails. Non-Pi instructions track partner
   acknowledgement (`AWAITING_PARTNER_EXECUTION` → `PARTNER_ACKNOWLEDGED`
   via secret-gated ack endpoint).
+- **Parallel mainnet track**: a Production (mainnet) app is
+  created and paired with the testnet app (2026-12-13); both run
+  from this repo with fully separate env/data/domains/keys
+  (`.env.mainnet.example`, `docs/PI-ONBOARDING.md`). Testnet
+  deployment is untouched.
 - **Embed headers (onboarding guide)**: static serving sends
   `frame-ancestors 'self' https://*.pinet.com https://*.minepi.com`
   (no `X-Frame-Options`) and `connect-src` incl.
@@ -136,7 +141,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 666 end-to-end checks against a local sandbox server
+npm run verify              # 667 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

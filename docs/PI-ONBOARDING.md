@@ -17,8 +17,44 @@ from here. Secrets are never requested in chat (per the guide).
 | 2 Sandbox embed + Pi Login (Staging) | Embed-ready: CSP `frame-ancestors 'self' https://*.pinet.com https://*.minepi.com`, no `X-Frame-Options`, `connect-src` incl. `socialchain.app` (fixed this release) | `server/index.mjs` static headers; verify guard |
 | 3 Pi Payments suggested with concrete plan | **Done** — U2A installments + subscription pulls; A2U only via licensed partners | `docs/PI-BNPL.md`, wire-up in `server/pi.mjs` |
 | 4 Public HTTPS `frontend_url` + ownership verify | `https://coreguard-verify.vercel.app` deployed; `/validation-key.txt` live on both lanes | Live 200s (key never logged/committed by agents) |
-| 5 Production listing | **Submitted — In Review** (owner screenshot 2026-12-13: Ecosystem Listing = In Review, Pi Sign-In Active, PiNet Active) | Copy: `docs/DEVELOPERS-LISTING.md`; Discord update draft for Sherri: `docs/DISCORD-SHERRI-DRAFT.md` |
+| 5 Production listing | **Mainnet app created + paired** (owner 2026-12-13: Network=mainnet, Paired Testnet `6b171644…`); testnet listing separately **In Review** | Deploy mainnet to its own domain with `.env.mainnet.example`, verify domain, then complete `/listing` (Finance, EN+AR) |
 | 6 Logo upload (Production) | Prepared asset exists (512 shield; listing icon needs 1024×1024 via `prepare_app_logo_upload` when the Production app is created) | `web/public/assets/brand/` |
+
+## Mainnet app (parallel track, created 2026-12-13)
+
+Owner created the **Production/Mainnet** app in the Portal
+(`CoreGuard Verify`, App Network **mainnet**, Paired Testnet App
+`6b171644ec71efe3b5848c1a` — the existing testnet app). The two
+apps run **in parallel from this one repository**; nothing about
+the testnet deployment changes (its env, domain verification,
+services 588/590 stay untouched).
+
+What must differ for mainnet (per the official guides):
+
+1. **Different verified domain** — the mainnet app cannot reuse
+   the testnet-verified URL. Deploy the same build to a second
+   host (e.g. a separate Vercel project/domain), set its
+   `frontend_url`, and verify ownership there
+   (`/validation-key.txt` served from `PI_VALIDATION_KEY` env on
+   that deployment — never committed).
+2. **Separate secrets per deployment**: mainnet `PI_API_KEY`,
+   mainnet OAuth client id, mainnet validation key
+   (template: `.env.mainnet.example`). The testnet deployment
+   keeps its own values; sessions are already mode-bound
+   (`payload.m !== pi.mode` rejects cross-lane cookies).
+3. **Separate data**: mainnet gets its own data dir/database —
+   testnet state must never leak into production.
+4. **sandbox:false derived automatically**: `initForMode` uses
+   the server mode; with a mainnet key the server reports
+   `live` + `mainnet`, so the SDK initializes `sandbox:false`
+   (leaving it true in production breaks auth/payments).
+5. **Wallet/multisig**: U2A needs the app wallet configured
+   (checklist `create_wallet`); A2U on mainnet needs the
+   Outgoing Wallet approval — owner actions in the Portal.
+6. **Listing**: complete via the console `/listing` page
+   (category **Finance**, languages EN+AR — copy in
+   `docs/DEVELOPERS-LISTING.md`), submit for review. PiNet
+   subdomain only after Ecosystem listing.
 
 ## Decisions recorded
 
