@@ -4548,6 +4548,15 @@ const main = async () => {
     );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
+    const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
+    ok(
+      'CoreGuard Global is named and linked (GitHub + LinkedIn) in the app footer, homepage pledge, and roadmap',
+      layoutFull3.includes('https://github.com/coreguard-global') &&
+        layoutFull3.includes('https://www.linkedin.com/company/coreguard-global') &&
+        homeSource3.includes('CoreGuard Global') &&
+        roadmapSource.includes('CoreGuard Global — the organization behind CoreGuard'),
+      'see Layout.tsx / HomePage.tsx / RoadmapPage.tsx'
+    );
     ok(
       'the conditional Pi NEXT prize pledge is published on the homepage and roadmap (50/25/25, winning never promised)',
       homeSource3.includes('If we win Pi NEXT') &&

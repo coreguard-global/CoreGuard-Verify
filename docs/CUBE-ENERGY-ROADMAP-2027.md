@@ -162,9 +162,13 @@ If CoreGuard is announced a winner at Pi NEXT, any prize is
 allocated **50 / 25 / 25**, published here and on the roadmap page
 so the community can hold us to it:
 
-- **50% — financing fund**: seeds CoreGuard's first financing
-  partner (a licensed lending partner), or becomes the financing
-  pool itself if no licensed partner arrives first. The pool
+- **50% — financing fund (CoreGuard Global)**: goes to
+  **CoreGuard Global** — our organization — as the first financing
+  partner for loans and credit (a licensed lending partner), or
+  becomes the financing pool itself if no licensed partner
+  arrives first. Follow the organization:
+  [LinkedIn](https://www.linkedin.com/company/coreguard-global) ·
+  [GitHub](https://github.com/coreguard-global). The pool
   funds merchant credit and SAKK-bond collateral under the same
   honesty rules (residual reported, never hidden).
 - **25% — platform & contract development under Pi core-team

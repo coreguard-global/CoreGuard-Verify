@@ -98,7 +98,8 @@ These are the honest remainders. None of them is hidden behind a green check.
   `in_app_notifications` sign-in scope; honest SIMULATED records
   without a live key/consent. (`server/pi-notifications.mjs`)
 - **Pi NEXT prize pledge (conditional)**: if announced a winner,
-  any prize splits 50% financing pool/first partner · 25% platform
+  any prize splits 50% to CoreGuard Global as financing
+  pool/first partner · 25% platform
   + smart-contract development under Pi core-team guidance toward
   a supported Ecosystem application · 25% contributors, companies
   and integrations. Published on the homepage + roadmap; never a
@@ -129,7 +130,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 662 end-to-end checks against a local sandbox server
+npm run verify              # 663 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

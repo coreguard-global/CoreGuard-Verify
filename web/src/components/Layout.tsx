@@ -449,7 +449,9 @@ export function FooterFull() {
             <a href="/brand.html">Brand identity</a>
           </div>
           <div>
-            <h4>Company</h4>
+            <h4>CoreGuard Global</h4>
+            <a href="https://github.com/coreguard-global" target="_blank" rel="noreferrer noopener">GitHub organization</a>
+            <a href="https://www.linkedin.com/company/coreguard-global" target="_blank" rel="noreferrer noopener">LinkedIn — CoreGuard Global</a>
             <a href="/docs.html">Docs</a>
             <a href="/privacy.html">Privacy</a>
             <a href="/terms.html">Terms</a>

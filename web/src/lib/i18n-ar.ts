@@ -1320,6 +1320,14 @@ export const AR: Record<string, string> = {
   "Enable installment alerts": "فعّل تنبيهات الأقساط",
   "Installment alerts enabled": "تم تفعيل تنبيهات الأقساط",
   "Could not enable alerts": "تعذّر تفعيل التنبيهات",
+  "If we win Pi NEXT:": "لو كسبنا Pi NEXT:",
+  "50% of any hackathon prize goes to CoreGuard Global — our organization — as the first financing partner for loans and credit (or as the financing pool itself if none arrives first) · 25% builds the platform and smart contracts under Pi core-team guidance · 25% rewards contributors, companies and integrations. A pledge for winners’ announcement day — winning is never promised. Follow CoreGuard Global on LinkedIn · GitHub organization.": "٥٠٪ من أي جائزة هاكثون بتروح لـCoreGuard Global — منظمتنا — كأول شريك تمويل للقروض والائتمان (أو صندوق التمويل نفسه لو مافيش شريك مرخّص جه الأول) · ٢٥٪ بيبني المنصة والعقود الذكية تحت إشراف الفريق الأساسي لـPi · ٢٥٪ بيكافئ المساهمين والشركات والتكاملات. وعد ليوم إعلان الفائزين — الفوز أبدًا مش مضمون. تابع CoreGuard Global على LinkedIn · منظمة GitHub.",
+  "CoreGuard Global — the organization behind CoreGuard": "CoreGuard Global — المنظمة وراء CoreGuard",
+  "CoreGuard Global builds and operates CoreGuard Verify: the BNPL rail, the verification engine, and the planned Cube Energy (CUBE) ecosystem. Follow the organization for releases, partner announcements, and hackathon updates.": "CoreGuard Global بتبني وتشغّل CoreGuard Verify: سكة BNPL، ومحرك التحقق، ومنظومة Cube Energy (CUBE) المخطط لها. تابع المنظمة للإصدارات وإعلانات الشركاء وتحديثات الهاكثون.",
+  "CoreGuard Global on LinkedIn": "CoreGuard Global على LinkedIn",
+  "GitHub organization": "منظمة GitHub",
+  "LinkedIn — CoreGuard Global": "LinkedIn — منظمة CoreGuard Global",
+  "FOLLOW": "تابعنا",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as
