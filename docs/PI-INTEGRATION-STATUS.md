@@ -91,6 +91,12 @@ These are the honest remainders. None of them is hidden behind a green check.
   12 months on both rails. Non-Pi instructions track partner
   acknowledgement (`AWAITING_PARTNER_EXECUTION` → `PARTNER_ACKNOWLEDGED`
   via secret-gated ack endpoint).
+- **Embed headers (onboarding guide)**: static serving sends
+  `frame-ancestors 'self' https://*.pinet.com https://*.minepi.com`
+  (no `X-Frame-Options`) and `connect-src` incl.
+  `https://socialchain.app` — Sandbox/Pi Browser embed-ready per
+  `developers.minepi.com/agents.md`; funnel state in
+  `docs/PI-ONBOARDING.md`.
 - **Pi in-app installment notifications**: official Platform API
   (`/v2/in_app_notifications/notify`) schedule per tranche —
   DUE_SOON at due−14h and SETTLED at pull, both parties, exact
@@ -130,7 +136,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 663 end-to-end checks against a local sandbox server
+npm run verify              # 664 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

@@ -4546,6 +4546,14 @@ const main = async () => {
         dispatched.every((d) => d.status === 'SIMULATED' && d.channel === 'PI_IN_APP_NOTIFICATION_CENTER' && d.payload?.title),
       `optin=${notifyOptIn.status} sched=${sched.length} firstLeadMs=${sched[0] ? Date.parse(sched[0].dueAt) - Date.parse(sched[0].notifyAt) : 'n/a'}`
     );
+    const serverSrc4 = readFileSync(join(ROOT, 'server/index.mjs'), 'utf8');
+    ok(
+      'static serving is Sandbox/Pi-Browser embed-ready per the official onboarding guide (frame-ancestors self+Pi hosts, socialchain connect-src, no X-Frame-Options)',
+      serverSrc4.includes("frame-ancestors 'self' https://*.pinet.com https://*.minepi.com") &&
+        serverSrc4.includes('https://socialchain.app') &&
+        !serverSrc4.includes("'X-Frame-Options':"),
+      'see server/index.mjs static file headers'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');

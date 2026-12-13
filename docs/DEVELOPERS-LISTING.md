@@ -119,6 +119,13 @@ https://coreguard-verify.vercel.app/privacy.html
 https://coreguard-verify.vercel.app/terms.html
 ```
 
+## Onboarding funnel status (agents.md)
+
+See `docs/PI-ONBOARDING.md` — the step-by-step state against the
+official `developers.minepi.com/agents.md` funnel (Staging app
+exists; embed headers fixed; Production listing is the remaining
+owner action via the console `/listing` page).
+
 ## Brainstorm links (both projects)
 
 - Idea 1 — CoreGuard Verify:

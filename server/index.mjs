@@ -6298,7 +6298,10 @@ async function serveStatic(req, res, pathname) {
       // script, which is why script-src keeps 'unsafe-inline'; even so, a script
       // tag pointing at another host can no longer load or exfiltrate.
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.minepi.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.minepi.com https://sdk.minepi.com; object-src 'none'; base-uri 'none'; form-action 'self'",
+        // frame-ancestors per Pi onboarding guide: only self + Pi hosts
+        // may embed us (Sandbox/Pi Browser); no X-Frame-Options header.
+        // connect-src includes socialchain.app for Pi SDK API calls.
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.minepi.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.minepi.com https://sdk.minepi.com https://socialchain.app; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com; object-src 'none'; base-uri 'none'; form-action 'self'",
       'Referrer-Policy': 'no-referrer',
       'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
     });
