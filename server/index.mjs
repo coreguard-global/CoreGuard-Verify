@@ -139,6 +139,7 @@ import { createHorizonVerifier } from './horizon.mjs';
 import {
   SUBSCRIPTION_SERVICE,
   SUBSCRIPTION_TIERS,
+  planBnplSubscriptionRail,
   subscriptionGateEnabled,
   evaluateEntitlement,
   ensureTrial,
@@ -2786,6 +2787,15 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     createdAt: new Date().toISOString(),
     completedAt: null,
   };
+  // Interim subscription rail envelope: the buyer's pre-approved
+  // allowance bound + per-tranche pull schedule (moves no funds here).
+  facility.subscriptionRail = planBnplSubscriptionRail({
+    facilityId,
+    tranches,
+    intervalDays,
+    serviceId: body.subscriptionServiceId != null ? Number(body.subscriptionServiceId) : null,
+    serviceName: body.subscriptionServiceName || null,
+  });
   if (body.merchantId) facility.merchantId = String(body.merchantId).trim().slice(0, 80);
   if (body.mallId) facility.mallId = String(body.mallId).trim().slice(0, 80);
   if (bnplContribution != null) {
@@ -3501,6 +3511,24 @@ route('GET', '/api/bnpl/direct-deals/mine', async (req, res, ctx) => {
 // 'next' returns the earliest pending tranche's existing invoice;
 // 'all' creates (or reuses) one consolidated payoff invoice that, on
 // settlement, marks every remaining tranche paid.
+route('POST', '/api/bnpl/subscription-rail', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const facility = (db().facilities || []).find((f) => f.id === String(body.facilityId || ''));
+  if (!facility) return json(res, 404, { error: 'facility not found', code: 'FACILITY_NOT_FOUND' });
+  if (facility.borrowerUid !== ctx.session.uid) {
+    return json(res, 403, { error: 'only the borrower can plan the subscription rail for this facility', code: 'NOT_THE_BORROWER' });
+  }
+  const rail = facility.subscriptionRail || planBnplSubscriptionRail({
+    facilityId: facility.id,
+    tranches: facility.tranches || [],
+    intervalDays: body.intervalDays != null ? Number(body.intervalDays) : 30,
+    serviceId: body.serviceId != null ? Number(body.serviceId) : null,
+    serviceName: body.serviceName || null,
+  });
+  json(res, 200, { rail });
+});
+
 route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};

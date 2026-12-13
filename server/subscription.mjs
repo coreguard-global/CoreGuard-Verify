@@ -112,3 +112,74 @@ export async function verifySubscriptionClaim({ txid, payee, horizonVerifier, no
   }
   return { ok: true, code: null, detail: result.detail };
 }
+
+/* ------------------------------------------------------------------ */
+/* BNPL interim subscription rail                                      */
+/*                                                                      */
+/* Until the dedicated Soroban escrow is deployed (core-team review),   */
+/* BNPL plans can ride Pi's on-chain Subscription service: the buyer     */
+/* pre-approves a token allowance once (official SDK subscription        */
+/* service), and each tranche is pulled against it at its due time.      */
+/* This module is the planning half: given a plan, it maps the plan to   */
+/* a registered subscription service tier and an explicit approval       */
+/* envelope (amount bound, period count, cadence), then schedules one    */
+/* pull per remaining tranche. It moves no funds by itself; the pull     */
+/* is executed by the existing Pi payment paths under the assurance      */
+/* layer, and every outcome is receipt-sealed. Cancellation/revocation   */
+/* is possible in this model — which is exactly why it is interim: the   */
+/* evidence layer records settled/grace/defaulted, the shield freezes    */
+/* further credit on overdue balances, and the passport carries the      */
+/* record to every partner.                                              */
+
+export const BNPL_SUBSCRIPTION_RAIL = Object.freeze({
+  version: 'cg-bnpl-subscription/1',
+  status: 'INTERIM_UNTIL_ESCROW_DEPLOYMENT',
+  // The plan's registered service is set at origination from the
+  // merchant-funded tranche cadence; the portal services below are
+  // the platform's own named tiers (see SUBSCRIPTION_TIERS) and exist
+  // today with no BNPL registration yet — see docs/PI-BNPL.md.
+  cadenceByIntervalDays: Object.freeze({ 30: 'monthly', 7: 'weekly' }),
+  disclosures: [
+    'Interim rail: tranche pulls run against the buyer\'s pre-approved subscription allowance until the dedicated Soroban escrow deploys.',
+    'The subscription can be revoked by the buyer in the Pi Subscription model; revocation after origination is recorded as evidenced default past grace, freezes the shield, and is carried in the passport.',
+    'CoreGuard never holds the pre-approved funds; the allowance is between the buyer wallet and the subscription service.',
+  ],
+});
+
+const ceilDivB = (a, b) => (a + b - 1n) / b;
+
+/**
+ * Plan a subscription-rail envelope for one facility. `pendingTranches`
+ * are the unpaid tranches (seq/amountPi strings simplified to numbers
+ * at the boundary; money math stays integer Pi units via cents).
+ */
+export function planBnplSubscriptionRail({ facilityId, tranches = [], intervalDays = 30, serviceId = null, serviceName = null } = {}) {
+  if (!facilityId) throw new TypeError('facilityId is required');
+  const cadence = BNPL_SUBSCRIPTION_RAIL.cadenceByIntervalDays[Number(intervalDays)] || 'monthly';
+  const pending = tranches.filter((t) => t.status !== 'paid').sort((a, b) => a.seq - b.seq);
+  // Exact integer Pi-cents arithmetic (amountPi has at most 2dp here).
+  let approvalCents = 0n;
+  const schedule = pending.map((t) => {
+    const cents = BigInt(Math.round(Number(t.amountPi || 0) * 100));
+    approvalCents += cents;
+    return {
+      seq: t.seq,
+      amountPi: String(Number(t.amountPi || 0)),
+      dueDate: t.dueDate || null,
+      pull: 'SUBSCRIPTION_ALLOWANCE_PULL',
+    };
+  });
+  return {
+    v: BNPL_SUBSCRIPTION_RAIL.version,
+    rail: 'PI_SUBSCRIPTION_SERVICE_INTERIM',
+    facilityId: String(facilityId),
+    serviceId: serviceId == null ? null : Number(serviceId),
+    serviceName: serviceName ? String(serviceName) : null,
+    cadence,
+    periods: schedule.length,
+    approvalAmountPi: `${approvalCents / 100n}.${(approvalCents % 100n).toString().padStart(2, '0')}`.replace(/\.00$/, ''),
+    approvalBoundNote: 'Buyer pre-approves exactly this amount (sum of remaining tranches) — the subscription service can never pull beyond the envelope.',
+    schedule,
+    disclosures: [...BNPL_SUBSCRIPTION_RAIL.disclosures],
+  };
+}

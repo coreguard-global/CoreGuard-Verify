@@ -74,6 +74,13 @@ These are the honest remainders. None of them is hidden behind a green check.
   value (1/$ merchant-funded, 0.1/$ platform-funded), designed to map
   to the official Pi Launchpad engagement-score mechanism. Points are
   not a token.
+- **BNPL subscription rail (interim)**: every facility carries a
+  `cg-bnpl-subscription/1` envelope (exact remaining-tranche
+  allowance bound + pull schedule + cadence; `POST
+  /api/bnpl/subscription-rail`) riding Pi's on-chain Subscription
+  service until the Soroban escrow deploys. Distinct from the
+  registered Pro (588) / Sprint (590) entitlement tiers.
+  Registration runbook: `docs/PI-BNPL-SUBSCRIPTION-REGISTRATION.md`.
 - **Early settlement**: next-tranche or full payoff at identical
   agreed terms with a permanently zero early fee
   (`POST /api/bnpl/early-settle`); early payment earns the standard
@@ -116,7 +123,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 660 end-to-end checks against a local sandbox server
+npm run verify              # 661 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

@@ -391,6 +391,25 @@ sealed receipts per tranche, and cashback funded from settlement fee
 pools. What the mall buys: larger baskets from installment-capable
 customers — without financing them, unless it chooses to.
 
+## Interim subscription rail (until the escrow deploys)
+
+Every facility now carries a `subscriptionRail` envelope
+(`cg-bnpl-subscription/1`, planned by `planBnplSubscriptionRail`):
+the buyer's pre-approved allowance bound (the exact sum of
+remaining tranches — the service can never pull beyond it), the
+cadence from the plan interval, and one scheduled pull per
+remaining tranche. `POST /api/bnpl/subscription-rail` re-reads the
+envelope for a facility (borrower-only). This is distinct from
+the platform's own entitlement services (Pro ID 588, Sprint ID
+590) which gate paid platform features, not installments.
+Registration runbook: `docs/PI-BNPL-SUBSCRIPTION-REGISTRATION.md`.
+Honest interim limits: the buyer can revoke the subscription
+allowance in the Pi model; revocation past grace is recorded as
+evidenced default, freezes the shield, and travels in the passport
+— the evidence layer makes the interim rail safe to operate in the
+open, and the dedicated escrow replaces it plan-by-plan once
+deployed after core-team review.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

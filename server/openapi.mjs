@@ -776,6 +776,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required') },
       },
     },
+    '/api/bnpl/subscription-rail': {
+      post: {
+        summary: 'Plan the interim Pi Subscription rail envelope for a facility: buyer pre-approved allowance bound (exact sum of remaining tranches), cadence from interval, and per-tranche pull schedule. Moves no funds; distinct from the platform Pro/Sprint entitlement services (IDs 588/590).',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['facilityId'], additionalProperties: true, description: '{facilityId, intervalDays?, serviceId?, serviceName?}' }),
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not the borrower'), 404: err('Facility not found') },
+      },
+    },
     '/api/bnpl/early-settle': {
       post: {
         summary: 'Early settlement with zero penalty: mode=next returns the earliest pending tranche invoice; mode=all creates/reuses one consolidated payoff invoice for all remaining installments at the same agreed terms (earlySettlementFeePi is always 0). Settlement marks every covered tranche paid.',

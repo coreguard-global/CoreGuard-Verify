@@ -4483,6 +4483,37 @@ const main = async () => {
         sanadFull.includes('What is a sanad?'),
       'see Layout.tsx / server/index.mjs / SanadPage.tsx'
     );
+    const railUser = await signIn('rail_user');
+    const railFacility = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: railUser.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1' },
+    });
+    const railId = railFacility.json?.facility?.id;
+    const railRead = await req('/api/bnpl/subscription-rail', {
+      method: 'POST',
+      cookie: railUser.cookie,
+      body: { facilityId: railId },
+    });
+    const railStranger = await signIn('rail_stranger');
+    const railForbidden = await req('/api/bnpl/subscription-rail', {
+      method: 'POST',
+      cookie: railStranger.cookie,
+      body: { facilityId: railId },
+    });
+    ok(
+      'every facility carries the interim subscription-rail envelope (exact remaining sum bound, 4 monthly pulls) and only the borrower can read it',
+      railFacility.status === 201 &&
+        railFacility.json?.facility?.subscriptionRail?.rail === 'PI_SUBSCRIPTION_SERVICE_INTERIM' &&
+        railFacility.json?.facility?.subscriptionRail?.approvalAmountPi === '40' &&
+        railFacility.json?.facility?.subscriptionRail?.periods === 4 &&
+        railFacility.json?.facility?.subscriptionRail?.cadence === 'monthly' &&
+        (railFacility.json?.facility?.subscriptionRail?.schedule || []).length === 4 &&
+        railRead.status === 200 &&
+        railRead.json?.rail?.facilityId === railId &&
+        railForbidden.status === 403,
+      `create=${railFacility.status} approval=${railFacility.json?.facility?.subscriptionRail?.approvalAmountPi} read=${railRead.status} stranger=${railForbidden.status}`
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     ok(
