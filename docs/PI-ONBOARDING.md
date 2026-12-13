@@ -66,11 +66,25 @@ What must differ for mainnet (per the official guides):
 Domain ownership file is served from each deployment's own
 `PI_VALIDATION_KEY` env (API entry handler intercepts
 `/validation-key.txt` before static files; the bundled static
-file is the testnet fallback only). Schema init retries
-concurrent first-boot races. Remaining owner steps for mainnet:
-repoint + verify domain in the Portal, App Wallets/multisig
-approvals, real U2A payment test in Pi Browser, then the
-`/listing` form.
+file was removed from the build entirely). Schema init retries
+concurrent first-boot races.
+
+**Live-verified 2026-12-13 (owner screenshots + probes):**
+mainnet `/validation-key.txt` serves the portal key byte-exact;
+mainnet PiNet subdomain `coreguardverify6015.pinet.com`
+resolves (200). Portal values to submit (owner taps):
+
+- **Verify Domain** (Domain tab): frontend URL
+  `https://coreguard-mainnet.vercel.app`, then Verify — the key
+  file is already live there.
+- **Pi Sign-In Redirect URIs** (after domain verifies):
+  `https://coreguard-mainnet.vercel.app/app.html` — exactly one
+  line, no quotes, no example.com.
+- **PiNet Settings**: keep `coreguardverify6015.pinet.com`;
+  Fullscreen checked; Metadata Type **`backend`**; Backend URL
+  `https://coreguard-mainnet.vercel.app`; Submit.
+- Then: App Wallets/multisig approvals, real U2A test in Pi
+  Browser, then the `/listing` form.
 
 ## Decisions recorded
 

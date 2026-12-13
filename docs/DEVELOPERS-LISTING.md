@@ -146,6 +146,18 @@ owner action via the console `/listing` page).
 - Wallet/multisig approvals (U2A incoming, A2U outgoing) are
   Portal owner actions; check `create_wallet` before payment tests.
 
+## Mainnet PiNet + Sign-In values (verified live)
+
+- **Pi Browser URL**: `https://coreguardverify6015.pinet.com`
+  (assigned; renaming kills the old link, the 6015 suffix stays)
+- **Fullscreen supported**: checked (fully responsive)
+- **Metadata Support Type**: `backend`
+- **Backend URL**: `https://coreguard-mainnet.vercel.app`
+- **Pi Sign-In Redirect URI** (after domain verification):
+  `https://coreguard-mainnet.vercel.app/app.html` — one line,
+  exact match, no quotes. (Testnet keeps its own:
+  `https://coreguard-verify.vercel.app/app.html` on its app.)
+
 ## Brainstorm links (both projects)
 
 - Idea 1 — CoreGuard Verify:
