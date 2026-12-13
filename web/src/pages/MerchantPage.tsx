@@ -119,7 +119,7 @@ export default function MerchantPage() {
     try {
       // Live mode sends only a real Pi access token (verified server-side
       // against GET /v2/me); no bridge means a clear error, never a fake token.
-      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'], sandboxToken: 'sandbox.merchant' });
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'in_app_notifications'], sandboxToken: 'sandbox.merchant' });
       sessionRef.current = u;
       setSession(u);
       await refreshIdentity();

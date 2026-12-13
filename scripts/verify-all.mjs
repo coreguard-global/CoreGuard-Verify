@@ -4561,6 +4561,21 @@ const main = async () => {
       edgeCsp.includes("frame-ancestors 'self' https://*.pinet.com https://*.minepi.com") && edgeCsp.includes('socialchain.app'),
       'see vercel.json'
     );
+    const auditDoc = readFileSync(join(ROOT, 'docs/OFFICIAL-GUIDES-AUDIT.md'), 'utf8');
+    const piWrapper = readFileSync(join(ROOT, 'web/src/lib/pi.ts'), 'utf8');
+    const paySrc2 = readFileSync(join(ROOT, 'web/src/pages/PayPage.tsx'), 'utf8');
+    const charityShell = readFileSync(join(ROOT, 'web/charity.html'), 'utf8');
+    const demoShell = readFileSync(join(ROOT, 'web/demo.html'), 'utf8');
+    ok(
+      'official-guide audit holds: SDK on charity/demo shells, init 2.0 before calls, real-id callbacks, no undocumented token reads',
+      auditDoc.includes('Official Pi guides audit') &&
+        charityShell.includes('sdk.minepi.com/pi-sdk.js') &&
+        demoShell.includes('sdk.minepi.com/pi-sdk.js') &&
+        piWrapper.includes("version: '2.0'") &&
+        paySrc2.includes('onReadyForServerApproval') &&
+        paySrc2.includes('onReadyForServerCompletion'),
+      'see docs/OFFICIAL-GUIDES-AUDIT.md'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');

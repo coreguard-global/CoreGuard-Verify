@@ -106,7 +106,7 @@ export default function StorePage() {
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
     try {
-      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'] });
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'in_app_notifications'] });
       setUser(u);
       toast(`Signed in as ${u.username}`, 'ok');
       return u;

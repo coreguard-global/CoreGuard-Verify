@@ -57,7 +57,7 @@ export default function AdminPage() {
     setBusy(true);
     try {
       const cfg = await loadConfig();
-      await signInWithPi({ cfg, scopes: ['username', 'payments', 'wallet_address'] });
+      await signInWithPi({ cfg, scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'] });
       await load();
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Sign-in failed', 'error');

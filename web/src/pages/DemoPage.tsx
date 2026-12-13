@@ -87,7 +87,7 @@ export default function DemoPage() {
   const signIn = useCallback(async (): Promise<SessionUser> => {
     // Live mode: only a real Pi token (verified at GET /v2/me) reaches the
     // session endpoint; without a Pi bridge this throws instead of faking one.
-    const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments'], onIncomplete: () => {} });
+    const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'in_app_notifications'], onIncomplete: () => {} });
     userRef.current = u;
     setUser(u);
     const verified = cfgRef.current?.mode === 'live' || u.liveVerified === true;
