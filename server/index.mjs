@@ -1633,6 +1633,9 @@ const publicConfig = () => ({
   // Pi OAuth client_id is public by design (no secret) — enables the
   // Pi.signIn() flow in Pi Browser and ordinary browsers alike.
   oauthClientId: process.env.PI_OAUTH_CLIENT_ID || null,
+  // Pi Ads (exclusive network): enabled per-deployment via env; the
+  // frontend hides every ad surface unless this is true.
+  adsEnabled: process.env.PI_ADS_ENABLED === '1',
   sdkVersions: { client: '2.0', platform: 'v2' },
   capabilities: {
     piAuth: pi.mode === 'live' ? 'LIVE' : 'SANDBOX',
@@ -2216,6 +2219,28 @@ route('POST', '/api/platform/settle', async (req, res, ctx) => {
   save();
   event('platform.settlement_invoiced', { username, totalPi, count: due.length, actor: ctx.session.username });
   json(res, 201, { invoiceId: invoice.id, totalPi, count: due.length, payPath: `/app.html?invoice=${invoice.id}` });
+});
+
+/** Rewarded ads: verify with Pi's mediator server-side; only a
+ *  'granted' status earns the (small, fixed) rebate credit. The client
+ *  result alone never credits anything (official advanced-usage rule). */
+const REWARDED_AD_REWARD_PI = 0.01;
+route('POST', '/api/ads/reward', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const adId = String((ctx.body || {}).adId || '').trim();
+  if (!adId) return json(res, 400, { error: 'adId is required' });
+  try {
+    const status = await pi.rewardedAdStatus(adId);
+    const granted = status?.mediator_ack_status === 'granted';
+    let rewardPi = '0';
+    if (granted) {
+      rewardPi = String(REWARDED_AD_REWARD_PI);
+      accrueRebateCredit(ctx.session.username, REWARDED_AD_REWARD_PI, 'rewarded-ad', `ad:${adId}`);
+    }
+    json(res, 200, { granted, mediatorAckStatus: status?.mediator_ack_status ?? null, rewardPi });
+  } catch (err) {
+    json(res, err.status && err.status < 500 ? err.status : 502, { error: 'ad status could not be verified', detail: String(err.message || err) });
+  }
 });
 
 /** Rewarded-ad verification: the client shows the ad, the server asks Pi's

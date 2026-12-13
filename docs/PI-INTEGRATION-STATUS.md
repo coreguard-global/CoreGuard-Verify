@@ -102,6 +102,11 @@ These are the honest remainders. None of them is hidden behind a green check.
   `https://socialchain.app` — Sandbox/Pi Browser embed-ready per
   `developers.minepi.com/agents.md`; funnel state in
   `docs/PI-ONBOARDING.md`.
+- **Pi Ads (exclusive)**: official Ads module integrated —
+  availability probe, interstitial between flows, rewarded ads
+  credited **only** after server-side mediator verification
+  (`POST /api/ads/reward`); gated per-deployment by
+  `PI_ADS_ENABLED` (mainnet). No other ad network is loaded.
 - **Pi in-app installment notifications**: official Platform API
   (`/v2/in_app_notifications/notify`) schedule per tranche —
   DUE_SOON at due−14h and SETTLED at pull, both parties, exact
@@ -141,7 +146,7 @@ These are the honest remainders. None of them is hidden behind a green check.
 ## Reproduce
 
 ```
-npm run verify              # 667 end-to-end checks against a local sandbox server
+npm run verify              # 669 end-to-end checks against a local sandbox server
 npm run verify:assurance    # 97 checks incl. the 12 adversarial scenarios + tamper mutations + malformed fuzz
 npm run check:p5            # 274 checks — all green (Arabic coverage completed for every page)
 npm run smoke               # 156 checks

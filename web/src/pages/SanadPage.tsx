@@ -6,6 +6,7 @@ import { api, fmtPi, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import { buildSchedule } from '../lib/finance';
 import { PiCoin } from '../components/bits';
+import { AdRewardButton, AdRewardHint } from '../components/AdBanner';
 import type { SessionUser } from '../lib/types';
 
 interface SanadInstallment {
@@ -603,7 +604,9 @@ export default function SanadPage() {
               >
                 Enable installment alerts
               </button>
+              <AdRewardButton />
             </div>
+            <AdRewardHint />
           </section>
 
           <div className="grid grid-3 mb-14">

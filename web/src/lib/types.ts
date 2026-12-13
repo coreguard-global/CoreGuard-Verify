@@ -13,6 +13,7 @@ export interface PublicConfig {
   name?: string;
   version?: string;
   oauthClientId?: string | null;
+  adsEnabled?: boolean;
   mode: string;
   network: string;
   wallet?: string;

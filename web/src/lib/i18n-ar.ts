@@ -1328,6 +1328,15 @@ export const AR: Record<string, string> = {
   "GitHub organization": "منظمة GitHub",
   "LinkedIn — CoreGuard Global": "LinkedIn — منظمة CoreGuard Global",
   "FOLLOW": "تابعنا",
+  "Watch an ad · earn a small reward": "شاهد إعلانًا · اكسب مكافأة صغيرة",
+  "Loading ad…": "جارٍ تحميل الإعلان…",
+  "Open inside Pi Browser (updated) to watch rewarded ads.": "افتح داخل Pi Browser (محدّث) لمشاهدة الإعلانات المكافأة.",
+  "Rewarded ads are temporarily unavailable — try again later.": "الإعلانات المكافأة غير متاحة مؤقتًا — حاول لاحقًا.",
+  "Ad ended without a reward (": "انتهى الإعلان من غير مكافأة (",
+  "). Nothing is granted client-side — ever.": "). لا يُمنح شيء من جهة العميل — أبدًا.",
+  "Reward verified with Pi — thank you for watching.": "تم التحقق من المكافأة مع Pi — شكرًا للمشاهدة.",
+  "Pi mediator has not granted this ad yet.": "وسيط Pi لم يمنح هذا الإعلان بعد.",
+  "Ads are served exclusively by Pi Ad Network. Rewards are verified by our server with Pi before anything is granted.": "الإعلانات تُقدَّم حصريًا عبر شبكة إعلانات Pi. المكافآت يتحقق منها سيرفرنا مع Pi قبل منح أي شيء.",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

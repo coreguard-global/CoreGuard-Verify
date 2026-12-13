@@ -784,6 +784,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 403: err('Not the borrower'), 404: err('Facility not found') },
       },
     },
+    '/api/ads/reward': {
+      post: {
+        summary: 'Rewarded-ad fulfillment: verifies the adId with Pi Platform API (ads_network status) and credits a small rebate ONLY when mediator_ack_status is granted. Client-claimed results never credit anything.',
+        security: [{ cookieAuth: [{ scopes: ['payments'] }] }],
+        requestBody: body({ type: 'object', required: ['adId'], additionalProperties: true, description: '{adId}' }),
+        responses: { 200: json(free), 401: err('Session required'), 422: err('Missing adId') },
+      },
+    },
     '/api/bnpl/notifications/opt-in': {
       post: {
         summary: 'One-tap consent for Pi in-app installment notifications (14h before due + at settlement, both directions). Requires the in_app_notifications scope granted at Pi sign-in; sending also needs the server API key (live mode), otherwise entries record as SIMULATED with the exact payload.',

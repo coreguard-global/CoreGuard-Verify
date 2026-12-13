@@ -218,6 +218,17 @@ function signInOAuth(opts: PiSignInOptions): void {
   fn(opts);
 }
 
+export async function adNetworkSupported(): Promise<boolean> {
+  const Pi = sdk();
+  if (!Pi || typeof Pi.nativeFeaturesList !== 'function') return false;
+  try {
+    const features = await Pi.nativeFeaturesList();
+    return Array.isArray(features) && features.includes('ad_network');
+  } catch {
+    return false;
+  }
+}
+
 async function showAd(type: AdType): Promise<{ result: string; adId?: string }> {
   const Pi = requireSdk('Ads.showAd');
   const fn = requireMethod<(t: AdType) => Promise<{ result: string; adId?: string }>>(

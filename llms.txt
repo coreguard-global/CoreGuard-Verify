@@ -137,7 +137,7 @@ All amounts and policy decisions are server-side.
 | metrics | 1 |
 | pinet | 1 |
 | issuer-key | 1 |
-| ads | 1 |
+| ads | 2 |
 | badge | 1 |
 | exports | 2 |
 | kpi | 1 |

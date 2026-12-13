@@ -436,6 +436,23 @@ through the interim subscription allowance (above) at the exact
 due instant, so the settled amount is the pull-time collar
 amount — never a stale estimate presented as final.
 
+## Pi Ads (exclusive network, mainnet-gated)
+
+Ads run exclusively through Pi's official Ads module
+(`Pi.Ads` via `web/src/lib/pi.ts` + `AdBanner`): availability is
+probed with `nativeFeaturesList()` (`ad_network`), then the
+official advanced flow (`isAdReady` → `requestAd` → `showAd`).
+Rewarded ads credit a small fixed rebate **only** after the
+server confirms `mediator_ack_status === 'granted'` via
+`GET /ads_network/status/{adId}` (`POST /api/ads/reward`) — the
+client result alone never credits. Interstitials are for natural
+between-flow pauses only. The whole surface is gated by
+`PI_ADS_ENABLED=1` (set on the **mainnet** deployment; testnet
+stays ad-free by default). Loading banner ads remain the Portal
+toggle (Ads Settings), not SDK-driven. Revenue follows the Pi Ad
+Network terms (approval, KYC, ≥1000 daily users, $500 threshold,
+live-environment impressions) — no revenue is promised here.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

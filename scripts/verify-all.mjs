@@ -4595,6 +4595,17 @@ const main = async () => {
         (vercelCfg2.rewrites || []).some((r) => r.source === '/validation-key.txt' && r.destination === '/api/index.js'),
       'see vercel.json / api/index.js'
     );
+    const adBannerSrc = readFileSync(join(ROOT, 'web/src/components/AdBanner.tsx'), 'utf8');
+    const serverSrcAds = readFileSync(join(ROOT, 'server/index.mjs'), 'utf8');
+    ok(
+      'Pi Ads are integrated exclusively and safely: gated by deployment flag, rewarded only after server mediator verification',
+      adBannerSrc.includes('adNetworkSupported') &&
+        adBannerSrc.includes("'/api/ads/reward'") &&
+        serverSrcAds.includes("route('POST', '/api/ads/reward'") &&
+        serverSrcAds.includes("mediator_ack_status === 'granted'") &&
+        serverSrcAds.includes("adsEnabled: process.env.PI_ADS_ENABLED === '1'"),
+      'see AdBanner.tsx / /api/ads/reward'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
