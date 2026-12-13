@@ -4587,6 +4587,14 @@ const main = async () => {
         onboardDoc.includes('sandbox:false'),
       'see .env.mainnet.example / docs/PI-ONBOARDING.md'
     );
+    const vercelCfg2 = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+    const fsExists = (await import('node:fs')).existsSync(join(ROOT, 'web/public/validation-key.txt'));
+    ok(
+      'domain validation is env-served only (no bundled static key file can shadow the per-lane env key)',
+      !fsExists &&
+        (vercelCfg2.rewrites || []).some((r) => r.source === '/validation-key.txt' && r.destination === '/api/index.js'),
+      'see vercel.json / api/index.js'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
