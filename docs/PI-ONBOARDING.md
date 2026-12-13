@@ -17,7 +17,7 @@ from here. Secrets are never requested in chat (per the guide).
 | 2 Sandbox embed + Pi Login (Staging) | Embed-ready: CSP `frame-ancestors 'self' https://*.pinet.com https://*.minepi.com`, no `X-Frame-Options`, `connect-src` incl. `socialchain.app` (fixed this release) | `server/index.mjs` static headers; verify guard |
 | 3 Pi Payments suggested with concrete plan | **Done** — U2A installments + subscription pulls; A2U only via licensed partners | `docs/PI-BNPL.md`, wire-up in `server/pi.mjs` |
 | 4 Public HTTPS `frontend_url` + ownership verify | `https://coreguard-verify.vercel.app` deployed; `/validation-key.txt` live on both lanes | Live 200s (key never logged/committed by agents) |
-| 5 Production listing | **Owner action** via console `/listing` page (cannot be done via MCP `apply_listing`; MCP rejects for Staging) | Copy ready: `docs/DEVELOPERS-LISTING.md` (name/subtitle/description/category=Finance/languages EN+AR) |
+| 5 Production listing | **Submitted — In Review** (owner screenshot 2026-12-13: Ecosystem Listing = In Review, Pi Sign-In Active, PiNet Active) | Copy: `docs/DEVELOPERS-LISTING.md`; Discord update draft for Sherri: `docs/DISCORD-SHERRI-DRAFT.md` |
 | 6 Logo upload (Production) | Prepared asset exists (512 shield; listing icon needs 1024×1024 via `prepare_app_logo_upload` when the Production app is created) | `web/public/assets/brand/` |
 
 ## Decisions recorded
