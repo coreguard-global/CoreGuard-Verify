@@ -145,6 +145,7 @@ import {
   ensureTrial,
   verifySubscriptionClaim,
 } from './subscription.mjs';
+import { dispatchPiNotifications, planTrancheNotifications } from './pi-notifications.mjs';
 import { isSubscriptionActiveOnChain } from './soroban.mjs';
 import { verifyLiveSettlement } from './x402-settle.mjs';
 
@@ -3580,6 +3581,51 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
     remainingTranches: pending.length,
     firstPayPath: `/app.html?invoice=${payoff.id}`,
   });
+});
+
+// Pi in-app notification consent + schedule reads. Consent is the
+// user's explicit choice inside our app (one tap, alongside the Pi
+// `in_app_notifications` scope granted at sign-in); DUE_SOON (14h)
+// + SETTLED notices cover both directions. Without consent or a
+// server API key, dispatch records SIMULATED entries with the exact
+// would-be payload — never faked as delivered.
+route('POST', '/api/bnpl/notifications/opt-in', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  db().notificationConsents ??= {};
+  const key = normPiUsername(ctx.session.username);
+  const enabled = (ctx.body || {}).enabled !== false;
+  if (enabled) db().notificationConsents[key] = { enabled: true, at: new Date().toISOString(), uid: ctx.session.uid };
+  else delete db().notificationConsents[key];
+  save();
+  json(res, 200, { enabled, username: ctx.session.username });
+});
+
+route('GET', '/api/bnpl/notifications/mine', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const key = normPiUsername(ctx.session.username);
+  const consent = (db().notificationConsents || {})[key] || null;
+  const mine = [];
+  for (const f of db().facilities || []) {
+    const sellerUsername = f.settlementInstruction?.tenantKey
+      ? (db().settlementProfiles || []).find((pr) => pr.tenantKey === f.settlementInstruction.tenantKey)?.ownerUsername || null
+      : null;
+    const plan = planTrancheNotifications({ facility: f, buyerUsername: f.borrowerUsername || null, sellerUsername });
+    for (const e of plan.entries) if (normPiUsername(e.recipientUsername) === key) mine.push(e);
+  }
+  for (const sanad of db().sanads || []) {
+    const fakeFacility = {
+      id: sanad.id,
+      tranches: (sanad.installments && sanad.installments.length ? sanad.installments : [{ seq: 1, amountPi: sanad.amountPi, dueDate: sanad.dueDate, status: sanad.status === 'repaid' ? 'paid' : 'pending' }]),
+    };
+    const plan = planTrancheNotifications({
+      facility: fakeFacility,
+      buyerUsername: sanad.borrowerUsername || null,
+      lenderUsername: sanad.lenderUsername || null,
+    });
+    for (const e of plan.entries) if (normPiUsername(e.recipientUsername) === key) mine.push(e);
+  }
+  mine.sort((a, b) => String(a.notifyAt).localeCompare(String(b.notifyAt)));
+  json(res, 200, { consent, schedule: mine });
 });
 
 route('GET', '/api/bnpl/mine', async (req, res, ctx) => {

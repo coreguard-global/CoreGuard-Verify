@@ -27,6 +27,7 @@ import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement
 import { addUsd, evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
 import { DEFAULT_PRICE_SOURCES, getPiPriceUsd, parseGateTicker, parseKrakenTicker, parseMexcTicker, parseOkxTicker, resetPiPriceCache } from '../server/pi-price.mjs';
 import { buildSettlementInstruction as buildMerchantInstruction, computeCgPoints, verifySettlementInstruction } from '../server/merchant-settlement.mjs';
+import { dispatchPiNotifications, planTrancheNotifications } from '../server/pi-notifications.mjs';
 import { buildTree, inclusionProof, verifyInclusion } from '../server/merkle.mjs';
 import { createGuard, createMemoryGuardStore, inputCommitment, outputCommitment, verifyGuardLog } from '../server/cg-guard.mjs';
 import { createFileGuardStore } from '../server/guard-store.mjs';
@@ -4513,6 +4514,37 @@ const main = async () => {
         railRead.json?.rail?.facilityId === railId &&
         railForbidden.status === 403,
       `create=${railFacility.status} approval=${railFacility.json?.facility?.subscriptionRail?.approvalAmountPi} read=${railRead.status} stranger=${railForbidden.status}`
+    );
+    const notifyUser = await signIn('notify_user');
+    const notifyFacility = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: notifyUser.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1' },
+    });
+    const notifyOptIn = await req('/api/bnpl/notifications/opt-in', {
+      method: 'POST',
+      cookie: notifyUser.cookie,
+      body: { enabled: true },
+    });
+    const notifyMine = await req('/api/bnpl/notifications/mine', { cookie: notifyUser.cookie });
+    const sched = notifyMine.json?.schedule || [];
+    const planCheck = planTrancheNotifications({ facility: notifyFacility.json?.facility, buyerUsername: 'notify_user' });
+    const dispatched = await dispatchPiNotifications({
+      entries: planCheck.entries,
+      consents: { notify_user: true },
+      apiKey: '',
+      now: 1700000000000,
+    });
+    ok(
+      'installment alerts: one-tap consent recorded, 14h-lead schedule for the buyer, sandbox dispatch honest SIMULATED with exact payload',
+      notifyFacility.status === 201 &&
+        notifyOptIn.status === 200 && notifyOptIn.json?.enabled === true &&
+        notifyMine.json?.consent?.enabled === true &&
+        sched.length === 4 &&
+        sched.every((e) => e.kind === 'DUE_SOON' && e.direction === 'OWE' && e.windowHours === 14) &&
+        (Date.parse(sched[0].dueAt) - Date.parse(sched[0].notifyAt)) === 14 * 60 * 60 * 1000 &&
+        dispatched.every((d) => d.status === 'SIMULATED' && d.channel === 'PI_IN_APP_NOTIFICATION_CENTER' && d.payload?.title),
+      `optin=${notifyOptIn.status} sched=${sched.length} firstLeadMs=${sched[0] ? Date.parse(sched[0].dueAt) - Date.parse(sched[0].notifyAt) : 'n/a'}`
     );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');

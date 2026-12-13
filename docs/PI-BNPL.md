@@ -410,6 +410,32 @@ evidenced default, freezes the shield, and travels in the passport
 open, and the dedicated escrow replaces it plan-by-plan once
 deployed after core-team review.
 
+## Pi in-app notifications (official Platform API)
+
+Installment alerts ride Pi's official Notification Center
+(`POST /v2/in_app_notifications/notify`, Server API Key — the
+bell in the Pi app the owner screenshotted). Per pending tranche
+the server plans, for **both parties** (buyer + seller/lender):
+
+- **DUE_SOON** at due−14h (the instant is UTC-exact; display is
+  the viewer's local time): buyer sees the approximate Pi figure
+  and the collar note; seller sees the incoming receivable.
+- **SETTLED** at pull time with the exact deducted/received Pi
+  amount and fee itemization (0 early fee; agreed plan fee
+  already in terms).
+
+Delivery is honest by construction: sending requires (a) a live
+Server API Key and (b) the recipient's consent — the one-tap
+in-app opt-in (`POST /api/bnpl/notifications/opt-in`) together
+with the `in_app_notifications` scope granted at Pi sign-in
+(the scope is now requested in the main sign-in paths). Without
+either, entries record as `SIMULATED` with the exact would-be
+payload (official limits: 256/request, 48/user/day; best-effort
+per-user delivery per Pi's reference). Pulls at due time execute
+through the interim subscription allowance (above) at the exact
+due instant, so the settled amount is the pull-time collar
+amount — never a stale estimate presented as final.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

@@ -205,7 +205,7 @@ export default function SanadPage() {
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
     try {
-      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'wallet_address'] });
+      const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'] });
       setUser(u);
       toast(`Signed in as ${u.username}`, 'ok');
       return u;
@@ -574,6 +574,35 @@ export default function SanadPage() {
                   partner who trusts settled receipts.
                 </p>
               </div>
+            </div>
+          </section>
+
+          <section className="card" style={{ marginBottom: 22 }}>
+            <div className="card-hd">
+              <h3>Installment alerts in Pi</h3>
+              <span className="pill pill-orange">14H BEFORE · AT SETTLEMENT</span>
+            </div>
+            <p className="small muted">
+              Get a Pi notification 14 hours before each installment is due and again the moment it settles —
+              for what you owe and for what is owed to you. Amounts stay honest: the due-soon notice shows the
+              approximate Pi figure (it floats inside your agreed collar until pull time) and the settled notice
+              states the exact amount deducted. Enable once; change or turn off any time.
+            </p>
+            <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={async () => {
+                  try {
+                    await api('/api/bnpl/notifications/opt-in', { method: 'POST', body: { enabled: true } });
+                    toast('Installment alerts enabled', 'ok');
+                  } catch (err) {
+                    toast(err instanceof Error ? err.message : 'Could not enable alerts', 'error');
+                  }
+                }}
+              >
+                Enable installment alerts
+              </button>
             </div>
           </section>
 

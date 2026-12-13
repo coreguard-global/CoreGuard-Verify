@@ -784,6 +784,21 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 403: err('Not the borrower'), 404: err('Facility not found') },
       },
     },
+    '/api/bnpl/notifications/opt-in': {
+      post: {
+        summary: 'One-tap consent for Pi in-app installment notifications (14h before due + at settlement, both directions). Requires the in_app_notifications scope granted at Pi sign-in; sending also needs the server API key (live mode), otherwise entries record as SIMULATED with the exact payload.',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: [], additionalProperties: true, description: '{enabled?: boolean}' }),
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/bnpl/notifications/mine': {
+      get: {
+        summary: 'The caller\u2019s notification consent and upcoming DUE_SOON schedule (14h lead, both directions, all plans)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
     '/api/bnpl/early-settle': {
       post: {
         summary: 'Early settlement with zero penalty: mode=next returns the earliest pending tranche invoice; mode=all creates/reuses one consolidated payoff invoice for all remaining installments at the same agreed terms (earlySettlementFeePi is always 0). Settlement marks every covered tranche paid.',

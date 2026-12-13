@@ -1314,6 +1314,12 @@ export const AR: Record<string, string> = {
   "50% of any hackathon prize funds our first financing partner (or becomes the financing pool if none arrives first) · 25% builds the platform and smart contracts under Pi core-team guidance · 25% rewards contributors, companies and integrations. A pledge for winners’ announcement day — winning is never promised.": "٥٠٪ من أي جائزة هاكثون بيموّل أول شريك تمويل عندنا (أو يبقى هو صندوق التمويل لو مافيش شريك جه الأول) · ٢٥٪ بيبني المنصة والعقود الذكية تحت إشراف الفريق الأساسي لـPi · ٢٥٪ بيكافئ المساهمين والشركات والتكاملات. وعد ليوم إعلان الفائزين — الفوز أبدًا مش مضمون.",
   "Pi NEXT · if announced a winner — Hackathon prize pledge (50 / 25 / 25)": "Pi NEXT · لو اتعلن فائز — تعهّد جائزة الهاكثون (٥٠ / ٢٥ / ٢٥)",
   "50% of any Pi NEXT prize seeds the financing pool as our first financing partner (or the pool itself if no licensed partner arrives first), 25% funds platform and smart-contract development under Pi core-team guidance toward becoming a core-supported Ecosystem application, and 25% rewards contributors, companies and integrations. Conditional on winning — announced only with winners.": "٥٠٪ من أي جائزة Pi NEXT بتزرع صندوق التمويل كأول شريك تمويل عندنا (أو الصندوق نفسه لو مافيش شريك مرخّص جه الأول)، و٢٥٪ بيموّل تطوير المنصة والعقود الذكية تحت إشراف الفريق الأساسي لـPi نحو تطبيق منظومة أساسي مدعوم، و٢٥٪ بيكافئ المساهمين والشركات والتكاملات. مشروط بالفوز — بيُعلن بس مع الفائزين.",
+  "Installment alerts in Pi": "تنبيهات الأقساط في Pi",
+  "14H BEFORE · AT SETTLEMENT": "قبلها بـ14 ساعة · عند التسوية",
+  "Get a Pi notification 14 hours before each installment is due and again the moment it settles — for what you owe and for what is owed to you. Amounts stay honest: the due-soon notice shows the approximate Pi figure (it floats inside your agreed collar until pull time) and the settled notice states the exact amount deducted. Enable once; change or turn off any time.": "بيجيلك إشعار Pi قبل كل قسط بـ14 ساعة، وإشعار تاني لحظة تسويته — للي عليك وللي ليك. المبالغ صادقة: إشعار قبل الميعاد بيوريك رقم Pi تقريبي (بيطفو جوه طوقك المتفق عليه لحد وقت الخصم)، وإشعار التسوية بيقول المبلغ الدقيق اللي اتخصم. فعّل مرة واحدة؛ وغيّر أو اقفل في أي وقت.",
+  "Enable installment alerts": "فعّل تنبيهات الأقساط",
+  "Installment alerts enabled": "تم تفعيل تنبيهات الأقساط",
+  "Could not enable alerts": "تعذّر تفعيل التنبيهات",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

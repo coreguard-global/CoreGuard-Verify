@@ -167,7 +167,7 @@ export default function PayPage() {
       // it is verified server-side against GET /v2/me before a session exists.
       const u = await signInWithPi({
         cfg: activeCfg,
-        scopes: ['username', 'payments', 'wallet_address'],
+        scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'],
         onIncomplete: onIncompletePayment,
       });
       applyUser(u);
