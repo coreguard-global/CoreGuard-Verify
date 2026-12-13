@@ -4554,6 +4554,13 @@ const main = async () => {
         !serverSrc4.includes("'X-Frame-Options':"),
       'see server/index.mjs static file headers'
     );
+    const vercelCfg = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+    const edgeCsp = (vercelCfg.headers || []).flatMap((h) => h.headers || []).find((h) => h.key === 'Content-Security-Policy')?.value || '';
+    ok(
+      'edge serving (Vercel) carries the same embed CSP as the Node server (frame-ancestors + socialchain)',
+      edgeCsp.includes("frame-ancestors 'self' https://*.pinet.com https://*.minepi.com") && edgeCsp.includes('socialchain.app'),
+      'see vercel.json'
+    );
     const roadmapSource = readFileSync(join(ROOT, 'web/src/pages/RoadmapPage.tsx'), 'utf8');
     const homeSource3 = readFileSync(join(ROOT, 'web/src/pages/HomePage.tsx'), 'utf8');
     const layoutFull3 = readFileSync(join(ROOT, 'web/src/components/Layout.tsx'), 'utf8');
