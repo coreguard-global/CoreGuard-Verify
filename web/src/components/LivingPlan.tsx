@@ -13,6 +13,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { copyText, toast } from '../lib/api';
 import { tf } from '../lib/i18n';
+import { PiCoin } from './bits';
 
 const SIGNING_PRICE = 1;
 const BAND_PCT = 20;
@@ -311,7 +312,11 @@ export function LivingPlan() {
                 <div className="lp-node" key={n}>
                   <span className="lp-node-dot" aria-hidden="true" />
                   <span className="lp-node-month">M{n}</span>
-                  {plan.tranches <= 6 && <span className="lp-node-amount">{pi(plan.payPi).replace(' Pi', '')}</span>}
+                  {plan.tranches <= 6 && (
+                    <span className="lp-node-amount">
+                      <PiCoin size={13} /> {pi(plan.payPi).replace(' Pi', '')}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>

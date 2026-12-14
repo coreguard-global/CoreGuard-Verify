@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
 import { LivingPlan } from '../components/LivingPlan';
+import { PiCoin } from '../components/bits';
 import { currentLang, onLangChange } from '../lib/i18n';
 
 const STEPS: Array<{ t: string; s: string }> = [
@@ -391,17 +392,23 @@ export default function BnplPage() {
                 <tbody>
                   <tr>
                     <td className="mono">$1.00</td>
-                    <td>100 Pi</td>
+                    <td>
+                      <PiCoin size={14} /> 100 Pi
+                    </td>
                     <td>$100 — the reserve does not move</td>
                   </tr>
                   <tr>
                     <td className="mono">$0.05</td>
-                    <td>125 Pi — your signing-day maximum</td>
+                    <td>
+                      <PiCoin size={14} /> 125 Pi — your signing-day maximum
+                    </td>
                     <td>$80 — the reserve pays the $73.75 gap</td>
                   </tr>
                   <tr>
                     <td className="mono">$10.00</td>
-                    <td>83.33 Pi</td>
+                    <td>
+                      <PiCoin size={14} /> 83.33 Pi
+                    </td>
                     <td>$100 — the surplus funds the reserve</td>
                   </tr>
                 </tbody>

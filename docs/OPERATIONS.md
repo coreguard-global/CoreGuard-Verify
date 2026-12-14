@@ -66,8 +66,10 @@ A short `PI_SESSION_SECRET`/`PI_RECEIPT_SECRET` or an unreadable issuer key
 ## Two lanes, one repository
 
 The testnet app and the mainnet app run the same code as two deployments. The
-lane is `PI_NETWORK`; it is fixed per deployment, exactly as Pi fixes a network
-per registered app. What keeps them apart:
+lane is derived once from the Pi transport's own network (which itself reads
+`PI_NETWORK`, fixed per deployment exactly as Pi fixes a network per
+registered app), so the guard, the config and the transport can never
+disagree. What keeps them apart:
 
 - **separate `PI_DATA_DIR`** (or separate Postgres database) per lane;
 - **a boot guard**: a process whose receipts name a known other lane refuses to
@@ -77,6 +79,17 @@ per registered app. What keeps them apart:
   never hard-code `testnet` on a mainnet deployment;
 - **`node scripts/verify-lanes.mjs`** boots both lanes in temp directories and
   checks the guard, including the explicit bypass.
+
+**Recorded production state (2026-12-14):** the mainnet Postgres database
+holds 288 receipts naming `testnet` from 2026-12-05 (seeded before the lane
+guard existed; only 1 receipt names `mainnet`). Sealed receipts are never
+rewritten or deleted to make the guard pass. The mainnet deployment
+therefore runs the explicit, published bypass
+(`PI_ALLOW_MIXED_LANE=1`, reported as `laneGuard: BYPASSED` in `/api/config`
+and the lane rail) until the owner decides the legacy evidence's fate
+(archive vs. keep). The testnet deployment is clean and runs `ENFORCED` —
+do not set the bypass there. Both deployments publish `PI_TESTNET_URL` /
+`PI_MAINNET_URL` so the lane rail links across deliberately.
 
 The guard proves separation of evidence, not of keys: each deployment still
 needs its own `PI_API_KEY`, wallet and secrets. The other lane is a link in the

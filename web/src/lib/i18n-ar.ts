@@ -1490,6 +1490,7 @@ export const AR: Record<string, string> = {
   "Reward verified with Pi — thank you for watching.": "تم التحقق من المكافأة مع Pi — شكرًا للمشاهدة.",
   "Pi mediator has not granted this ad yet.": "وسيط Pi لم يمنح هذا الإعلان بعد.",
   "Ads are served exclusively by Pi Ad Network. Rewards are verified by our server with Pi before anything is granted.": "الإعلانات تُقدَّم حصريًا عبر شبكة إعلانات Pi. المكافآت يتحقق منها سيرفرنا مع Pi قبل منح أي شيء.",
+  "Choose your point of view": "اختر وجهة نظرك",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

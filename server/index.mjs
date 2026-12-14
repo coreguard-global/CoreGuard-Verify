@@ -158,7 +158,10 @@ const pi = createPiTransport(process.env);
 const VERSION = '0.1.0';
 // Testnet and mainnet are separate deployments of this same code. The lane is
 // read once so every response, log line and guard agrees with the transport.
-const LANE = lanePublic(process.env);
+// It is derived from the transport's own network (single source of truth),
+// not re-read from env separately: if PI_NETWORK were unset on a deployment
+// the transport and the lane could otherwise silently disagree.
+const LANE = lanePublic({ ...process.env, PI_NETWORK: pi.network });
 const ASSURANCE_PROTOCOL = 'cg-assurance/1';
 
 // Per-issuer receipt HMAC key (schema v2).
