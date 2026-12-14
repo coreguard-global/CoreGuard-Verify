@@ -74,6 +74,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "bip39": "^3.1.2",
+    "ed25519-hd-key": "^2.0.0",
     "typescript": "^5.9.3",
     "vite": "^6.4.6"
   }

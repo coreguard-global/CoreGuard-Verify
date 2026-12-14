@@ -32,6 +32,35 @@ Roles follow creation order (first = Issuer, second = Distributor). Only
 public `G...` addresses are recorded anywhere; secret seeds are supplied
 exclusively through env at signing time and are never stored in this repo.
 
+## Mint record (2026-12-14, Pi Testnet — executed and Horizon-verified)
+
+Signing ran env-only via the session secret card; the script's preflight
+refused to proceed until each supplied secret derived to its recorded
+wallet address above. On-chain transactions (Pi Testnet):
+
+| Step | Ledger | Transaction |
+|---|---|---|
+| Issuer home domain set (`coreguard-verify.vercel.app`) | 28216233 | `b28dba98d9bcbde49bde29a74ec99086e6064f8f247012a63ef4dd5fd4a42f25` |
+| Distributor trustline created | 28216235 | `271d7402446c0fd5319504fae3ca0e7da93e79dde6537116294b207580586619` |
+| Minted 200,100,000 CUBE to distributor | 28216237 | `2b9c57a2257dfc2d2364e843242fe5c3349d29c9b720b464927e24dfa9131ccc` |
+| Issuer locked (master weight + thresholds → 0) | 28216240 | `0aba2b47ab9b8e6667aa9bbe2204013856003505cbf7cbf47773f2af583fb5a1` |
+
+Post-mint Horizon state (independently re-queried): asset
+`CUBE:GBTI2…PPMS` with toml href
+`https://coreguard-verify.vercel.app/.well-known/pi.toml`, distributor
+balance exactly `200100000.0000000` CUBE (1 authorized account, no auth
+required/revocable/clawback flags), issuer `home_domain` set and signer
+weight 0 with all thresholds 0 — the issuing account can never sign again,
+so the capped rehearsal supply can never be inflated from it. Pi Wallet
+listing appears after the Pi Server scan picks up the toml href; testnet
+asset, no value, no mainnet rights (Launchpad gate unchanged).
+
+Note on secret material format: the script accepts either a Stellar
+secret seed (`S...`) or a 24-word Pi Wallet passphrase (BIP39 + SLIP-0010
+derivation), and in both cases hard-refuses unless the derived public key
+equals the recorded wallet for that slot. In the executed run, the
+`S...` secret seeds matched directly.
+
 ## Owner steps in Pi Wallet (the only manual gate)
 
 Secrets never travel through chat. The owner action is wallet creation only:

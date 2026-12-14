@@ -28,6 +28,18 @@
  */
 
 import { Horizon, Keypair, Asset, TransactionBuilder, Operation } from '@stellar/stellar-sdk';
+import * as bip39 from 'bip39';
+import { derivePath } from 'ed25519-hd-key';
+
+// The two recorded Pi Testnet wallets for this issuance (public addresses).
+// Used as a hard preflight: whatever secret material is supplied (S-seed or
+// 24-word passphrase) MUST derive to exactly these addresses, or signing
+// refuses to proceed. This makes a wrong wallet incapable of signing.
+const EXPECTED_PUBLIC = {
+  CUBE_ISSUER_SECRET: 'GBTI2XKSSM7HBEWQZKMRMPJANOTAT6KZNVL6UJMYVFGEQZT3HXP2PPMS',
+  CUBE_DISTRIBUTOR_SECRET: 'GDFR7KRCYJ6KOTMMIHAAT23JRW3BYZ4DQ6ANTXIQM6JFB3PIPUMPOY7O',
+};
+const DERIVATION_PATHS = ["m/44'/148'/0'", "m/44'/148'/0'/0'"];
 
 const CODE = 'CUBE';
 const SUPPLY = '200100000'; // mirrors the planned mainnet cap; TESTNET ONLY, no value
@@ -42,10 +54,32 @@ const PASSPHRASE = 'Pi Testnet'; // hardcoded on purpose — mainnet impossible 
 const server = new Horizon.Server(HORIZON_URL);
 
 function keypairFromEnv(name) {
-  const secret = String(process.env[name] || '').trim();
-  if (!secret) throw new Error(`${name} is not set (secret seeds come from env only, never chat/flags)`);
-  if (!/^S[A-Z2-7]{55}$/.test(secret)) throw new Error(`${name} does not look like a Stellar secret seed`);
-  return Keypair.fromSecret(secret);
+  const secret = String(process.env[name] || '').trim().replace(/\s+/g, (m0) => (m0.includes('\n') ? ' ' : m0));
+  if (!secret) throw new Error(`${name} is not set (secret material comes from env only, never chat/flags)`);
+  const expected = EXPECTED_PUBLIC[name];
+  let kp = null;
+  if (/^S[A-Z2-7]{55}$/.test(secret)) {
+    kp = Keypair.fromSecret(secret);
+  } else if (secret.split(' ').length === 24 && bip39.validateMnemonic(secret)) {
+    // Pi Wallet passphrase (24 words): BIP39 seed + SLIP-0010 Ed25519
+    // derivation (Stellar path). Candidates are tried until one derives to
+    // the recorded wallet address — a mismatch aborts before any signing.
+    const seedHex = Buffer.from(bip39.mnemonicToSeedSync(secret)).toString('hex');
+    for (const path of DERIVATION_PATHS) {
+      try {
+        const { key } = derivePath(path, seedHex);
+        const candidate = Keypair.fromRawEd25519Seed(Buffer.from(key));
+        if (!expected || candidate.publicKey() === expected) { kp = candidate; break; }
+      } catch { /* try next candidate path */ }
+    }
+    if (!kp) throw new Error(`${name}: passphrase did not derive to the recorded wallet address for this env slot`);
+  } else {
+    throw new Error(`${name} must be a Stellar secret seed (S..., 56 chars) or a 24-word Pi Wallet passphrase`);
+  }
+  if (expected && kp.publicKey() !== expected) {
+    throw new Error(`${name}: supplied secret derives to ${kp.publicKey()}, not the recorded wallet ${expected} — wrong wallet for this slot, refusing`);
+  }
+  return kp;
 }
 
 async function baseFee() {
