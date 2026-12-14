@@ -91,6 +91,22 @@ and the lane rail) until the owner decides the legacy evidence's fate
 do not set the bypass there. Both deployments publish `PI_TESTNET_URL` /
 `PI_MAINNET_URL` so the lane rail links across deliberately.
 
+**Cleanup attempt recorded (2026-12-15):** at the owner's request the 288
+phantom receipts were audited first — all 288 are `mode: sandbox` attack-lab
+artefacts (`Badge Shield` ×140, `Double charge probe` ×100, `Verification
+run — temp` ×40, `Cancel probe` ×8; the single `mainnet`/`live` receipt is
+real and stays). All 288 were exported via the public API before any change
+(local archive outside the repo, sha256
+`7e1d4f6fef4786f194cb59cd2d25be3abdfd4b4deff14c1592918465d495ffe0` for the
+JSONL / `5ee6aa9560b1a568bae4e7d6c9494baaba519dfda4e99885581bcab53bbbea07`
+for the gzipped copy). The DELETE was then **refused by the database's
+append-only trigger** (`coreguard_receipts_append_only`) — sealed evidence
+cannot be deleted by bypassing its own protection, and this codebase will
+not disable that trigger ad hoc. Nothing was removed (289 rows intact). A
+governed purge — maintenance window, trigger suspension, predicate delete,
+trigger restore, re-anchor — remains an explicit owner decision; until
+then mainnet stays visibly `BYPASSED`.
+
 The guard proves separation of evidence, not of keys: each deployment still
 needs its own `PI_API_KEY`, wallet and secrets. The other lane is a link in the
 rail (`PI_TESTNET_URL` / `PI_MAINNET_URL`), never a server-to-server probe, so a

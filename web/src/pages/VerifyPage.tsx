@@ -274,12 +274,14 @@ export default function VerifyPage() {
               <section className="card">
                 <div className="card-hd">
                   <h3>By receipt id</h3>
-                  <span className="tiny dim mono">uid is not required</span>
+                  <span className="tiny dim">uid is not required</span>
                 </div>
                 <div className="flex" style={{ gap: 10 }}>
                   <input
                     id="receipt-id"
                     type="text"
+                    dir="ltr"
+                    style={{ textAlign: 'left' }}
                     placeholder="rcpt_…"
                     className="grow"
                     value={receiptIdInput}

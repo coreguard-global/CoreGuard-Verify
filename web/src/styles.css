@@ -1875,3 +1875,21 @@ html[dir="rtl"] .passport-stamp { transform: rotate(4deg); }
   .command-overlay { animation: none; }
   .lp-band-marker { transition: none; }
 }
+
+html { scrollbar-width: thin; scrollbar-color: rgba(255,138,0,.5) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(255,138,0,.45); border-radius: 999px; }
+.nav-in, .brand, .nav-actions, .lane-rail-in, .lane-rail-note, .me-chip, .me-name { min-width: 0; }
+.brand, .brand img { flex: none; }
+.nav-actions { margin-inline-start: auto; }
+.me-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .wrap { padding-inline: 14px; }
+  .nav-in { gap: 10px; height: 60px; }
+  .brand { gap: 8px; font-size: 15px; }
+  .me-chip { max-width: 104px; font-size: 12px; padding: 5px 9px; gap: 5px; }
+  .lang-menu-btn { min-height: 34px; padding: 0 10px; font-size: 12px; gap: 5px; }
+  .lang-btn-meter, .lang-caret { display: none; }
+  .lane-rail-in { gap: 8px; min-height: 32px; }
+  .lane-rail-keys kbd { display: none; }
+}

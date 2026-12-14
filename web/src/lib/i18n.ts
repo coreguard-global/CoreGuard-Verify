@@ -103,13 +103,21 @@ function notifyLang(): void {
 }
 const activeDict = (): LocaleDict | null => DICTS[lang] || null;
 
+/** Dictionary lookup tolerant of CSS text-transforms: several eyebrow/badge
+ *  strings are keyed in UPPERCASE in the dictionaries while the JSX renders
+ *  them sentence-case (uppercased only visually). Exact match wins; the
+ *  case variants are fallbacks, never overrides. */
+function dictLookup(dict: LocaleDict, key: string): string | undefined {
+  return dict.plain[key] || dict.plain[key.toUpperCase()] || dict.plain[key.toLowerCase()];
+}
+
 export const t = (text: string): string => {
   const dict = activeDict();
-  return dict ? dict.plain[norm(text)] || text : text;
+  return dict ? dictLookup(dict, norm(text)) || text : text;
 };
 export const tf = (key: string, vars: Record<string, string | number> = {}): string => {
   const dict = activeDict();
-  const template = (dict && dict.plain[norm(key)]) || key;
+  const template = (dict && dictLookup(dict, norm(key))) || key;
   return template.replace(/\{(\w+)\}/g, (all, name: string) => String(vars[name] ?? all));
 };
 
@@ -143,18 +151,19 @@ function translateElement(el: Element): void {
   for (const name of ATTRS) {
     const attr = el.getAttribute(name);
     if (attr === null) continue;
-    const key = norm(attr);
-    if (!dict.plain[key]) continue;
+    const translated = dictLookup(dict, norm(attr));
+    if (!translated) continue;
     saveOriginal(el);
-    el.setAttribute(name, dict.plain[key]);
+    el.setAttribute(name, translated);
   }
 
   if (el.children.length > 0) return;
   const raw = el.textContent ?? '';
   const key = norm(raw);
-  if (!key || !dict.plain[key]) return;
+  const translated = key ? dictLookup(dict, key) : undefined;
+  if (!key || !translated) return;
   saveOriginal(el);
-  if (raw !== dict.plain[key]) el.textContent = dict.plain[key];
+  if (raw !== translated) el.textContent = translated;
 }
 
 function translateTree(root: Element): void {

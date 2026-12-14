@@ -322,7 +322,8 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
         <div className="nav-actions">
           {meUsername && (
             <span className="me-chip" title={meUsername}>
-              <PiCoin size={16} /> {meUsername}
+              <PiCoin size={16} />
+              <span className="me-name">{meUsername}</span>
             </span>
           )}
           <LangSwitch />
