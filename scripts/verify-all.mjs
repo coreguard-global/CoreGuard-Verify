@@ -1699,6 +1699,37 @@ const main = async () => {
     `configured=${pinet.json?.validationKeyConfigured} status=${keyFile.status}`
   );
 
+  section('Cube Energy token metadata (pi.toml)');
+  const toml = await req('/.well-known/pi.toml');
+  ok('pi.toml is published', toml.status === 200, `got ${toml.status}`);
+  ok(
+    'pi.toml is served as plain text, per the official Tokens guide',
+    /^text\/plain\b/i.test(toml.headers.get('content-type') || ''),
+    `content-type=${toml.headers.get('content-type')}`
+  );
+  const tomlBody = toml.status === 200 ? toml.text : '';
+  const tomlField = (name) => (tomlBody.match(new RegExp(`^${name}\\s*=\\s*"([^"]*)"`, 'm')) || [])[1] || '';
+  for (const field of ['code', 'issuer', 'name', 'desc', 'image']) {
+    ok(`pi.toml carries the required "${field}" field`, tomlField(field).length > 0);
+  }
+  ok('pi.toml declares exactly one CURRENCIES section', (tomlBody.match(/^\[\[CURRENCIES\]\]$/gm) || []).length === 1);
+  ok('pi.toml token code is CUBE', tomlField('code') === 'CUBE');
+  ok(
+    'pi.toml issuer is a real Pi Testnet G-address or the marked placeholder',
+    /^G[A-Z2-7]{55}$/.test(tomlField('issuer')) || tomlField('issuer') === 'REPLACE_WITH_TESTNET_ISSUER_PUBLIC_ADDRESS',
+    tomlField('issuer')
+  );
+  ok(
+    'pi.toml image is https and points at an asset that ships',
+    /^https:\/\/[^/]+\/assets\//.test(tomlField('image')) &&
+      existsSync(join(ROOT, 'web', 'public', tomlField('image').replace(/^https:\/\/[^/]+/, ''))),
+    tomlField('image')
+  );
+  ok(
+    'pi.toml states it is testnet-only with no value',
+    /testnet/i.test(tomlField('desc')) && /no value/i.test(tomlField('desc'))
+  );
+
   section('Server edges');
   const traversal = await req('/..%2f..%2f..%2fetc%2fpasswd');
   ok('path traversal is refused', traversal.status === 403 || traversal.status === 404, `got ${traversal.status}`);

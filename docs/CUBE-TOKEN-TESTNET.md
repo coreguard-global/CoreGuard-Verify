@@ -20,6 +20,18 @@ Built 2026-12-14 following the official guide the owner linked:
   rehearsal uses production-shaped numbers. Testnet resets periodically;
   that is fine for a rehearsal.
 
+## Recorded wallets (2026-12-14, public addresses only)
+
+Created by the owner in Pi Wallet on Pi Testnet (100 Test-Pi faucet each,
+verified on-chain via Horizon account lookup):
+
+- **Issuer** (first created, 16:24): `GBTI2XKSSM7HBEWQZKMRMPJANOTAT6KZNVL6UJMYVFGEQZT3HXP2PPMS`
+- **Distributor** (second created, 16:25): `GDFR7KRCYJ6KOTMMIHAAT23JRW3BYZ4DQ6ANTXIQM6JFB3PIPUMPOY7O`
+
+Roles follow creation order (first = Issuer, second = Distributor). Only
+public `G...` addresses are recorded anywhere; secret seeds are supplied
+exclusively through env at signing time and are never stored in this repo.
+
 ## Owner steps in Pi Wallet (the only manual gate)
 
 Secrets never travel through chat. The owner action is wallet creation only:
