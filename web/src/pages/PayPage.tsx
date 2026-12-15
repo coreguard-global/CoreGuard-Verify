@@ -387,6 +387,13 @@ export default function PayPage() {
   /* Boot: config + SDK init, then session restore / immediate Pi sign-in. */
   useEffect(() => {
     let alive = true;
+    // Boot watchdog: the gate must appear even if the Pi SDK dialog, the
+    // config fetch or /api/me never answers (seen in Pi Browser as an
+    // endless blank loading screen). Booting is idempotent — a late
+    // finish simply applies its user when it lands.
+    const bootWatchdog = setTimeout(() => {
+      if (alive) setBooted(true);
+    }, 12000);
     void (async () => {
       const loaded = await loadConfig();
       if (!alive) return;
@@ -407,7 +414,12 @@ export default function PayPage() {
           setBooted(true);
           return;
         }
-        const me = await api<{ user: SessionUser | null }>('/api/me');
+        const me = await Promise.race([
+          api<{ user: SessionUser | null }>('/api/me'),
+          new Promise<{ user: SessionUser | null }>((resolve) =>
+            setTimeout(() => resolve({ user: null }), 8000)
+          ),
+        ]).catch(() => ({ user: null }));
         if (!alive) return;
         if (me.user) applyUser(me.user);
         if (piBridgeLikely()) {
@@ -416,7 +428,10 @@ export default function PayPage() {
           // onIncompletePaymentFound handler with the SDK (without it a
           // stale interrupted payment can silently block the next wallet
           // opening) and starts real Pi authentication immediately.
-          await signIn();
+          // Bounded: a Pi dialog that never answers must not trap the page
+          // behind the splash. The gate appears after 8s and sign-in can be
+          // retried from it; a late success still applies its user.
+          await Promise.race([signIn(), new Promise((resolve) => setTimeout(resolve, 8000))]);
         }
         setBooted(true);
       } catch {
@@ -426,6 +441,7 @@ export default function PayPage() {
     })();
     return () => {
       alive = false;
+      clearTimeout(bootWatchdog);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

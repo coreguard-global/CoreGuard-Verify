@@ -1491,6 +1491,9 @@ export const AR: Record<string, string> = {
   "Pi mediator has not granted this ad yet.": "وسيط Pi لم يمنح هذا الإعلان بعد.",
   "Ads are served exclusively by Pi Ad Network. Rewards are verified by our server with Pi before anything is granted.": "الإعلانات تُقدَّم حصريًا عبر شبكة إعلانات Pi. المكافآت يتحقق منها سيرفرنا مع Pi قبل منح أي شيء.",
   "Choose your point of view": "اختر وجهة نظرك",
+  "This page hit a snag": "حدثت مشكلة في هذه الصفحة",
+  "Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and installments are safe on the server.": "لم يُخصم شيء. أعد التحميل للمحاولة مرة أخرى، أو افتح إحدى الأسطح الرئيسية بالأسفل — إيصالاتك وأقساطك في أمان على الخادم.",
+  "Reload page": "أعد تحميل الصفحة",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

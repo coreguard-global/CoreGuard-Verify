@@ -1876,6 +1876,23 @@ html[dir="rtl"] .passport-stamp { transform: rotate(4deg); }
   .lp-band-marker { transition: none; }
 }
 
+/* Smart mobile menu + identity chip + crash recovery (2026-12 audit).
+   The menu scrolls inside its own panel (never the page behind it), every
+   destination carries an expressive icon, the signed-in chip leads with a
+   small pi glyph and the username, and a crashed page recovers in-brand
+   instead of showing a blank screen. */
+.nav-mobile.open { max-height: calc(100dvh - 128px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.nav-mobile .wrap { padding-bottom: 30px; }
+.nav-mobile-group a.nav-mobile-link { display: inline-flex; align-items: center; gap: 9px; }
+.nav-mobile-group a[aria-current="page"] { color: var(--orange-hi); background: rgba(255,138,0,.12); box-shadow: inset 3px 0 0 var(--orange); }
+.nav-ic { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 9px; border: 1px solid rgba(255,138,0,.22); background: rgba(255,138,0,.1); color: var(--orange-hi); }
+.nav-ic svg { display: block; }
+.me-pi { display: inline-grid; place-items: center; width: 19px; height: 19px; flex: none; border-radius: 50%; background: var(--grad); color: #170d00; font-weight: 800; font-size: 12px; line-height: 1; }
+.page-recovery { max-width: 560px; margin: 48px auto; text-align: center; padding: 36px 28px; }
+.page-recovery-mark { margin: 0 auto 14px; }
+.page-recovery p { color: var(--muted); line-height: 1.6; }
+.page-recovery-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+
 html { scrollbar-width: thin; scrollbar-color: rgba(255,138,0,.5) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,138,0,.45); border-radius: 999px; }

@@ -23,9 +23,9 @@
 <meta name="twitter:description" content="Verifiable Pi payments: prior authorization, fail-closed policy, and receipts anyone can replay. VERIFIED ≠ SAFE · Testnet prototype.">
 <meta name="twitter:image" content="https://coreguard-verify.vercel.app/assets/brand/og-cover.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <script type="module" crossorigin src="/assets/index-BP2CPHG_.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/Layout-DMp2AFVN.js">
-  <link rel="stylesheet" crossorigin href="/assets/Layout-D6v1DN-g.css">
+  <script type="module" crossorigin src="/assets/index-CNWdNOKX.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/Layout-3dtlxCqN.js">
+  <link rel="stylesheet" crossorigin href="/assets/Layout-glu7ZPZK.css">
 </head>
 <body>
 <div id="root"><div class="splash splash-static" data-cg-loading><div class="splash-in"><img class="splash-logo" src="/assets/brand/shield-fire.png" alt="" width="104" height="104"><div class="splash-word">Core<span>Guard</span></div><div class="splash-phrase">Value comes from daily use</div><div class="splash-bar"><span></span></div></div></div></div>
@@ -43,10 +43,25 @@
   }
   function tick() {
     if (rootIsStillFallback()) {
+      var already = false;
       try {
-        if (sessionStorage.getItem(RELOAD_KEY)) return;
-        sessionStorage.setItem(RELOAD_KEY, '1');
+        already = !!sessionStorage.getItem(RELOAD_KEY);
+        if (!already) sessionStorage.setItem(RELOAD_KEY, '1');
       } catch (e) {}
+      if (already) {
+        // One automatic reload already happened and the app still has not
+        // mounted: stop reloading and offer a way forward instead of an
+        // endless loading screen.
+        if (!document.getElementById('cg-recovery')) {
+          var box = document.createElement('div');
+          box.id = 'cg-recovery';
+          box.setAttribute('style', 'text-align:center;padding:8px 20px;font-family:system-ui,sans-serif;color:#f5f7fa');
+          box.innerHTML = '<p style="font-size:16px;margin:0 0 14px">CoreGuard is taking longer than usual to load.<br><span style="font-size:13px;color:#93a1b4">جارٍ التحميل…</span></p><p style="margin:0"><a href="/" style="color:#ff8a00;margin:0 8px">Home</a><a href="/bnpl.html" style="color:#ff8a00;margin:0 8px">Buy now, pay later</a><a href="/verify.html" style="color:#ff8a00;margin:0 8px">Verify</a></p><p style="margin:14px 0 0"><button onclick="location.reload()" style="padding:10px 22px;border-radius:999px;border:0;background:#ff8a00;color:#170d00;font-weight:700;cursor:pointer">Reload</button></p>';
+          var fb = root && root.querySelector('[data-cg-loading]');
+          if (fb) fb.appendChild(box); else if (root) root.appendChild(box);
+        }
+        return;
+      }
       location.reload();
       return;
     }

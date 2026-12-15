@@ -33,29 +33,130 @@ interface NavLink {
   href: string;
   label: string;
   note?: string;
+  icon?: string;
 }
 
 /** Home and BNPL stay next to each other. The guarantee surfaces stay together. */
 const PRIMARY_LINKS: NavLink[] = [
-  { href: '/', label: 'Home' },
-  { href: '/bnpl.html', label: 'Buy now, pay later' },
-  { href: '/how-it-works.html', label: 'How it works' },
+  { href: '/', label: 'Home', icon: 'home' },
+  { href: '/bnpl.html', label: 'Buy now, pay later', icon: 'bnpl' },
+  { href: '/how-it-works.html', label: 'How it works', icon: 'how' },
 ];
 
 const GUARANTEE_LINKS: NavLink[] = [
-  { href: '/how-it-works.html#guarantees', label: 'Repayment shield', note: 'How a plan is enforced' },
-  { href: '/sanad.html', label: 'Sanad promises', note: 'A promise between two people' },
-  { href: '/verify.html', label: 'Verify receipts', note: 'Check the evidence yourself' },
+  { href: '/how-it-works.html#guarantees', label: 'Repayment shield', note: 'How a plan is enforced', icon: 'shield' },
+  { href: '/sanad.html', label: 'Sanad promises', note: 'A promise between two people', icon: 'sanad' },
+  { href: '/verify.html', label: 'Verify receipts', note: 'Check the evidence yourself', icon: 'verify' },
 ];
 
 const MORE_LINKS: NavLink[] = [
-  { href: '/docs.html', label: 'Docs' },
-  { href: '/developers.html', label: 'Developers' },
-  { href: '/integrate.html', label: 'Connect / llms.txt', note: 'For apps, partners and AI agents' },
-  { href: '/roadmap.html', label: 'Roadmap' },
-  { href: '/brand.html', label: 'Brand identity' },
-  { href: '/profile.html', label: 'Trust profile' },
+  { href: '/docs.html', label: 'Docs', icon: 'docs' },
+  { href: '/developers.html', label: 'Developers', icon: 'dev' },
+  { href: '/integrate.html', label: 'Connect / llms.txt', note: 'For apps, partners and AI agents', icon: 'integrate' },
+  { href: '/roadmap.html', label: 'Roadmap', icon: 'roadmap' },
+  { href: '/brand.html', label: 'Brand identity', icon: 'brand' },
+  { href: '/profile.html', label: 'Trust profile', icon: 'profile' },
 ];
+
+/** Product-menu icons by product name (the mobile menu's expressive layer). */
+const PRODUCT_ICONS: Record<string, string> = {
+  SANAD: 'sanad',
+  SOUQ: 'store',
+  HADIA: 'gift',
+  DAWRA: 'cycle',
+  SAKK: 'card',
+  SALAF: 'invoiceUp',
+  QARD: 'handcoin',
+  ZAYN: 'plane',
+  TARIQ: 'car',
+  NAMAA: 'chart',
+  MIZAN: 'scale',
+  Verify: 'verify',
+  'Attack lab': 'bug',
+  'Trust profile': 'profile',
+  'Merchant hub': 'tag',
+  Developers: 'dev',
+  Docs: 'docs',
+  Partners: 'partners',
+  Brand: 'brand',
+  Roadmap: 'roadmap',
+};
+
+/**
+ * One expressive stroke icon per destination. The glyph is the label made
+ * visual: a storefront awning for SOUQ, a gift for HADIA, a balance for
+ * MIZAN. `currentColor` + the brand chip in CSS keep the set coherent.
+ */
+function NavIcon({ name }: { name?: string }) {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  };
+  const shield = 'M12 3l7 2.6V11c0 4.8-3 8.2-7 9.8C8 19.2 5 15.8 5 11V5.6L12 3Z';
+  switch (name) {
+    case 'home':
+      return (<svg {...common}><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V21h13V9.5" /></svg>);
+    case 'bnpl':
+      return (<svg {...common}><path d="M4 7h16l-1.4 13H5.4L4 7Z" /><path d="M9 7a3 3 0 0 1 6 0" /><circle cx="12" cy="13.5" r="2.4" /><path d="M12 12v1.5l1.2 1" /></svg>);
+    case 'how':
+      return (<svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M10 8.6v6.8L15.5 12 10 8.6Z" /></svg>);
+    case 'partners':
+      return (<svg {...common}><circle cx="9" cy="8.2" r="3.2" /><path d="M3.6 19.4c.7-3.1 2.7-4.6 5.4-4.6s4.7 1.5 5.4 4.6" /><path d="M15.5 5.4a3.2 3.2 0 0 1 0 5.9M17.8 15.2c1.5.7 2.4 2.1 2.8 4.2" /></svg>);
+    case 'shield':
+      return (<svg {...common}><path d={shield} /><path d="m9 11.8 2.2 2.2 4-4.4" /></svg>);
+    case 'sanad':
+      return (<svg {...common}><path d="M7 3h7l4 4v14H7V3Z" /><path d="M14 3v4h4" /><path d="m9.6 14.6 1.8 1.8 3.4-3.8" /></svg>);
+    case 'verify':
+      return (<svg {...common}><path d={shield} /><circle cx="11" cy="11" r="2.8" /><path d="m13.2 13.2 2.3 2.3" /></svg>);
+    case 'docs':
+      return (<svg {...common}><path d="M6 3.5h13v17H6z" /><path d="M9 3.5v17" /><path d="M12 8.5h4M12 12h4" /></svg>);
+    case 'dev':
+      return (<svg {...common}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m9.5 9.5-2.5 2.5 2.5 2.5M14.5 9.5l2.5 2.5-2.5 2.5" /></svg>);
+    case 'integrate':
+      return (<svg {...common}><circle cx="6" cy="6" r="2.6" /><circle cx="18" cy="9" r="2.6" /><circle cx="9" cy="18.5" r="2.6" /><path d="m8.3 7.2 7 1.1M7.2 8.4l1 7.4M16.4 11.3l-5 5.2" /></svg>);
+    case 'roadmap':
+      return (<svg {...common}><path d="M5 21V4" /><path d="M5 4.5h11l-2.4 3.7L16 12H5" /></svg>);
+    case 'brand':
+      return (<svg {...common}><path d="M7 3.8h10L20.5 9 12 20.5 3.5 9 7 3.8Z" /><path d="M3.5 9h17M12 20.5 9 9l2-5.2M12 20.5 15 9l-2-5.2" /></svg>);
+    case 'profile':
+      return (<svg {...common}><circle cx="11" cy="8" r="3.4" /><path d="M4.5 20c.8-3.4 3.1-5.1 6.5-5.1 1.5 0 2.8.4 3.9 1.1" /><path d="m15.5 17.5 1.8 1.8 3.4-3.8" /></svg>);
+    case 'admin':
+      return (<svg {...common}><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5" /><circle cx="12" cy="15.2" r="1.3" /></svg>);
+    case 'store':
+      return (<svg {...common}><path d="M4 9.5 5.2 4.5h13.6L20 9.5" /><path d="M4 9.5a2.3 2.3 0 0 0 4 1.6 2.4 2.4 0 0 0 4 0 2.4 2.4 0 0 0 4 0 2.3 2.3 0 0 0 4-1.6" /><path d="M5.8 12.6V20h12.4v-7.4" /><path d="M9.5 20v-4.5h5V20" /></svg>);
+    case 'gift':
+      return (<svg {...common}><rect x="4" y="10" width="16" height="10" rx="1" /><path d="M12 10v10" /><path d="M3.5 6.5h17V10h-17z" /><path d="M12 6.5c-2.2.2-4-1-4-2.4C8 2.7 9 2 10 2.2c1.3.3 1.9 2.3 2 4.3ZM12 6.5c2.2.2 4-1 4-2.4 0-1.4-1-2.1-2-1.9-1.3.3-1.9 2.3-2 4.3Z" /></svg>);
+    case 'cycle':
+      return (<svg {...common}><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6" /><path d="M18.6 2.8v3.8h-3.8" /><path d="M3.5 12a8.5 8.5 0 0 1 2.6-6" /><path d="M5.4 21.2v-3.8h3.8" /></svg>);
+    case 'card':
+      return (<svg {...common}><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18" /><path d="M6.5 15h4" /></svg>);
+    case 'invoiceUp':
+      return (<svg {...common}><path d="M6 3h8l4 4v14H6V3Z" /><path d="M14 3v4h4" /><path d="M12 17.5v-6M9.6 13.9 12 11.5l2.4 2.4" /></svg>);
+    case 'handcoin':
+      return (<svg {...common}><circle cx="10.5" cy="9.5" r="5.5" /><path d="M7.8 7.6h5.4M10.5 7.6v5.8M8.4 13.4h4.2" /><path d="M3.5 15.5c1.6 3 4.3 4.7 7.7 4.7h6.3c1.8 0 3-1.3 3-3s-1.2-3-3-3h-6" /></svg>);
+    case 'plane':
+      return (<svg {...common}><path d="M3 11.2 21 3.8l-6.8 17.4-2.7-7.4L3 11.2Z" /><path d="M11.5 13.8 21 3.8" /></svg>);
+    case 'car':
+      return (<svg {...common}><path d="M4 15.5 6 9.8A2 2 0 0 1 7.9 8.4h8.2c.8 0 1.6.5 1.9 1.3l2 5.8" /><path d="M3.5 15.5h17v4h-2.6" /><path d="M6.5 19.5H4m13.5 0h-6" /><circle cx="7.4" cy="17.4" r="1.7" /><circle cx="16.6" cy="17.4" r="1.7" /></svg>);
+    case 'chart':
+      return (<svg {...common}><path d="M4 4v16h16" /><path d="m7 15.5 3.8-3.8 2.7 2.4L18 9.8" /><path d="M14.5 9.8H18v3.5" /></svg>);
+    case 'scale':
+      return (<svg {...common}><path d="M12 4v13" /><path d="M6 20.5h12" /><path d="M12 6.5 5.5 8l-2 5a3.6 3.6 0 0 0 6 0l-2-5" /><path d="M12 6.5 18.5 8l2 5a3.6 3.6 0 0 1-6 0l2-5" /><path d="M8.5 4.5h7" /></svg>);
+    case 'bug':
+      return (<svg {...common}><ellipse cx="12" cy="14" rx="4.6" ry="6" /><path d="M12 8V5.5M12 5.5 9.5 3M12 5.5 14.5 3" /><path d="M7.5 11H3.8M7.4 14.5H3.5M7.8 18H4M16.5 11h3.7M16.6 14.5h3.9M16.2 18h3.8" /></svg>);
+    case 'tag':
+      return (<svg {...common}><path d="M3.5 12.5v-8a1 1 0 0 1 1-1h8L20 11l-8.5 8.5-8-7Z" /><circle cx="8" cy="8" r="1.4" /></svg>);
+    default:
+      return (<svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="7.8" r="0.6" fill="currentColor" /></svg>);
+  }
+}
 
 function isActive(href: string): boolean {
   const path = href.split('#')[0];
@@ -295,6 +396,16 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
     };
   }, []);
   const [mobile, setMobile] = useState(false);
+  // The mobile menu scrolls inside its own panel; the page behind it must
+  // not scroll along (touch chaining showed up as a stuck-feeling sheet).
+  useEffect(() => {
+    if (!mobile) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobile]);
   const cfg = useConfig();
   const more = isAdmin
     ? [...MORE_LINKS, { href: '/admin.html', label: 'Admin' }]
@@ -322,8 +433,8 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
         <div className="nav-actions">
           {meUsername && (
             <span className="me-chip" title={meUsername}>
-              <PiCoin size={16} />
-              <span className="me-name">{meUsername}</span>
+              <span className="me-pi" aria-hidden="true">π</span>
+              <span className="me-name" dir="ltr">@{meUsername}</span>
             </span>
           )}
           <LangSwitch />
@@ -348,18 +459,21 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
         <div className="wrap">
           <div className="nav-mobile-group">
             {PRIMARY_LINKS.map((l) => (
-              <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
+              <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
+                <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon} /></span>
                 {l.label}
               </a>
             ))}
-            <a href="/how-it-works.html#partners" onClick={() => setMobile(false)}>
+            <a href="/how-it-works.html#partners" className="nav-mobile-link" onClick={() => setMobile(false)}>
+              <span className="nav-ic" aria-hidden="true"><NavIcon name="partners" /></span>
               Partners
             </a>
           </div>
           <div className="nav-mobile-label">Guarantees</div>
           <div className="nav-mobile-group">
             {GUARANTEE_LINKS.map((l) => (
-              <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
+              <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
+                <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon} /></span>
                 {l.label}
               </a>
             ))}
@@ -369,7 +483,8 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
               <div className="nav-mobile-label">{group.label}</div>
               <div className="nav-mobile-group">
                 {group.items.map((item) => (
-                  <a key={item.name} href={item.href} onClick={() => setMobile(false)}>
+                  <a key={item.name} href={item.href} className="nav-mobile-link" onClick={() => setMobile(false)}>
+                    <span className="nav-ic" aria-hidden="true"><NavIcon name={PRODUCT_ICONS[item.name]} /></span>
                     {item.name} · {item.note}
                   </a>
                 ))}
@@ -379,7 +494,8 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
           <div className="nav-mobile-label">More</div>
           <div className="nav-mobile-group">
             {more.map((l) => (
-              <a key={l.href} href={l.href} {...(isActive(l.href) ? { className: 'active', 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
+              <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
+                <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon || (l.href === '/admin.html' ? 'admin' : undefined)} /></span>
                 {l.label}
               </a>
             ))}
@@ -574,6 +690,46 @@ function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
   );
 }
 
+/**
+ * Last-resort boundary: a render crash inside one page must never leave a
+ * pioneer staring at a blank screen (seen in Pi Browser on the Pay page).
+ * The chrome survives; the recovery card offers a reload and plain links.
+ */
+class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err: unknown) {
+    console.error('page crash recovered by boundary', err);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main id="main" className="page">
+        <div className="wrap">
+          <section className="card page-recovery">
+            <img className="page-recovery-mark" src="/assets/brand/shield.png" alt="" width={54} height={54} />
+            <h2>This page hit a snag</h2>
+            <p>
+              Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and
+              installments are safe on the server.
+            </p>
+            <div className="page-recovery-actions">
+              <button type="button" className="btn btn-primary" onClick={() => location.reload()}>
+                Reload page
+              </button>
+              <a className="btn btn-ghost" href="/">Home</a>
+              <a className="btn btn-ghost" href="/bnpl.html">Buy now, pay later</a>
+              <a className="btn btn-ghost" href="/verify.html">Verify a receipt</a>
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  }
+}
+
 export function PageChrome({
   children,
   footer = 'base',
@@ -617,7 +773,7 @@ export function PageChrome({
       </a>
       <LaneRail />
       <Header extraLinks={extraLinks} />
-      {children}
+      <PageErrorBoundary>{children}</PageErrorBoundary>
       {footer === 'base' && <FooterBase />}
       {footer === 'full' && <FooterFull />}
       <CommandDesk />
