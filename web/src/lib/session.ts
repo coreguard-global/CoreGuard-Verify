@@ -41,6 +41,15 @@ export async function signInWithPi({
   let authError: unknown = null;
 
   const cg = window.CGPi;
+  // Page shells without the static SDK tag: load it on demand first, so a
+  // Pi Browser visit never fails with a misleading "unavailable here".
+  if (cg && !cg.sdkLoaded?.()) {
+    try {
+      await cg.ensureSdk?.();
+    } catch {
+      /* fall through to the fail-closed branch below */
+    }
+  }
   if (cg?.sdkLoaded?.()) {
     cg.initForMode?.(cfg?.mode);
     try {

@@ -679,6 +679,20 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
       }
       toast(`Signed in as ${u.username}`, 'ok');
     } catch (err) {
+      // No usable SDK bridge on this page/browser: fall back to the official
+      // Pi OAuth redirect instead of dead-ending on an error toast.
+      const code = (err as { code?: string } | null)?.code;
+      if (code === 'PI_BROWSER_REQUIRED') {
+        const cfg2 = await loadConfig().catch(() => null);
+        if (cfg2?.oauthClientId) {
+          try {
+            startOAuthSignIn(cfg2.oauthClientId);
+            return;
+          } catch {
+            /* fall through to the toast below */
+          }
+        }
+      }
       toast(err instanceof Error ? err.message : 'Sign-in failed', 'error');
     } finally {
       setIdBusy(false);

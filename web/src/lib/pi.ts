@@ -107,12 +107,41 @@ export interface CGPiApi {
   getHostAppInfo: () => Promise<unknown>;
   getHostAppName: () => Promise<string>;
   sdkLoaded: () => boolean;
+  ensureSdk: () => Promise<boolean>;
   sandboxFlag: () => boolean | null;
   sdkUrl: string;
 }
 
 const PI_SDK_URL = 'https://sdk.minepi.com/pi-sdk.js';
 const sdk = (): PiSdk | undefined => (typeof window !== 'undefined' ? window.Pi : undefined);
+
+/**
+ * Load the official Pi SDK script on demand. Some page shells ship without
+ * the static tag (content pages), and Pi Browser detection (UA/ancestors)
+ * can say "bridge likely" while `window.Pi` is still absent — sign-in must
+ * load the SDK then, never fail with a misleading "unavailable here".
+ * Resolves true only when `window.Pi` actually appears; bounded at 10s.
+ */
+let sdkLoadPromise: Promise<boolean> | null = null;
+function ensureSdk(): Promise<boolean> {
+  if (sdk()) return Promise.resolve(true);
+  if (sdkLoadPromise) return sdkLoadPromise;
+  sdkLoadPromise = new Promise((resolve) => {
+    try {
+      const script = document.createElement('script');
+      script.src = PI_SDK_URL;
+      script.async = true;
+      const done = () => resolve(!!sdk());
+      script.onload = done;
+      script.onerror = done;
+      (document.head || document.documentElement).appendChild(script);
+      setTimeout(() => resolve(!!sdk()), 10000);
+    } catch {
+      resolve(false);
+    }
+  });
+  return sdkLoadPromise;
+}
 
 function detectSandboxEnv(): boolean {
   try {
@@ -196,7 +225,11 @@ async function authenticate(
   scopes: string[] = ['username'],
   onIncompletePaymentFound: (payment: unknown) => void = () => {},
 ): Promise<PiAuthResult | null> {
-  const Pi = sdk();
+  let Pi = sdk();
+  if (!Pi) {
+    await ensureSdk();
+    Pi = sdk();
+  }
   if (!Pi) return null;
   init({ sandbox: sandbox ?? detectSandboxEnv() });
   const auth = await Pi.authenticate(scopes, onIncompletePaymentFound);
@@ -448,6 +481,7 @@ const CGPi: CGPiApi = {
   getHostAppInfo,
   getHostAppName,
   sdkLoaded: () => !!sdk(),
+  ensureSdk,
   sandboxFlag: () => sandbox,
   sdkUrl: PI_SDK_URL,
 };
