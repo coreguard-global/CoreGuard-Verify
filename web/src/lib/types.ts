@@ -14,6 +14,7 @@ export interface PublicConfig {
   version?: string;
   oauthClientId?: string | null;
   adsEnabled?: boolean;
+  pqReceiptPublicKeyHex?: string | null;
   mode: string;
   network: string;
   lane?: string;

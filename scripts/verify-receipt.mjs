@@ -4,6 +4,7 @@
 //   curl -s http://127.0.0.1:3000/api/receipts/rcpt_abc | node scripts/verify-receipt.mjs
 //   node scripts/verify-receipt.mjs receipt.json
 //   node scripts/verify-receipt.mjs receipt.json --key <base64 SPKI>
+//   node scripts/verify-receipt.mjs receipt.json --pq-key <ML-DSA public key hex>
 //
 // What it does:
 //   1. rebuilds the SHA-256 chain from the steps in the file,
@@ -281,6 +282,61 @@ if (!receipt.seal || receipt.seal.alg !== 'ed25519') {
   }
   lines.push(`seal      ${sealOk ? 'OK' : 'INVALID'} ed25519${receipt.seal.kid ? ` · ${receipt.seal.kid}` : ''}`);
   if (!sealOk) problems.push('the seal does not match the contents or the key');
+}
+
+// Optional hybrid post-quantum attestation (Ed25519 + ML-DSA-65 over the
+// canonical receipt core). Present-but-invalid is a refusal, like every
+// other seal here. The ML-DSA key is pinned by --pq-key when supplied;
+// without it the attested key is used and the line says so honestly —
+// full quantum assurance requires pinning (the server also publishes the
+// key in /api/config as pqReceiptPublicKeyHex).
+if (receipt.pqAttestation) {
+  try {
+    const { verifyHybridMlDsa } = await import('../pq/src/hybrid.js');
+    const plainCanonical = (value) => {
+      if (value === null || typeof value !== 'object') return JSON.stringify(value);
+      if (Array.isArray(value)) return `[${value.map(plainCanonical).join(',')}]`;
+      const keys = Object.keys(value).sort();
+      return `{${keys.map((k) => `${JSON.stringify(k)}:${plainCanonical(value[k])}`).join(',')}}`;
+    };
+    const core = {
+      receiptId: receipt.receiptId,
+      schemaVersion: receipt.schemaVersion,
+      network: receipt.network ?? null,
+      mode: receipt.mode ?? null,
+      verdict: receipt.verdict,
+      chainHead: receipt.chainHead,
+      checksDigest: receipt.checksDigest ?? null,
+      merkleRoot: receipt.merkle?.root ?? null,
+      subject: receipt.subject ?? null,
+    };
+    const message = Buffer.from(plainCanonical({ v: 1, kind: 'CG_RECEIPT_PQ', core }), 'utf8');
+    const pinnedFlag = flag('pq-key');
+    const mldsaKey = pinnedFlag || receipt.pqAttestation.signer?.mldsaPublicKeyHex || null;
+    let classicalHex = null;
+    try {
+      classicalHex = Buffer.from(String(publicKeyB64 || ''), 'base64').subarray(-32).toString('hex');
+    } catch {
+      classicalHex = null;
+    }
+    const pqResult = verifyHybridMlDsa({
+      envelope: receipt.pqAttestation.envelope,
+      message,
+      classicalPublicKeys: [classicalHex, receipt.pqAttestation.signer?.ed25519PublicKeyHex].filter(Boolean),
+      mldsaPublicKey: mldsaKey,
+    });
+    const digestOk = receipt.pqAttestation.receiptDigestSha256 === createHash('sha256').update(message).digest('hex');
+    const pqOk = digestOk && pqResult.decision === 'PASS';
+    lines.push(
+      `pq        ${pqOk ? 'OK' : 'INVALID'} Ed25519+ML-DSA-65 · ${
+        pinnedFlag ? 'ML-DSA key pinned via --pq-key' : 'ML-DSA key from attestation (unpinned — pin via --pq-key for full assurance)'
+      }`
+    );
+    if (!pqOk) problems.push('the post-quantum attestation does not verify');
+  } catch (err) {
+    lines.push(`pq        ERROR ${err.message}`);
+    problems.push(`pq attestation could not be verified: ${err.message}`);
+  }
 }
 
 const failedChecks = (receipt.checks || []).filter((c) => !c.pass);

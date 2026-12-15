@@ -9,6 +9,11 @@
 //   PI_KMS_PROVIDER=env      PI_ISSUER_KEY or PI_ISSUER_KEY_FILE
 //   PI_KMS_PROVIDER=command  PI_KMS_COMMAND (+ PI_KMS_ARGS JSON array) signs bytes
 //                            from stdin and prints hex or base64 on stdout
+//   PI_KMS_PROVIDER=vault    HashiCorp Vault Transit (Ed25519 key, pure signing):
+//                            VAULT_ADDR, VAULT_TOKEN or VAULT_TOKEN_FILE,
+//                            PI_KMS_VAULT_KEY_NAME (default coreguard-issuer).
+//                            The private key never leaves Vault; signing rides
+//                            spawnSync curl so the sync signer contract holds.
 //   PI_KMS_PROVIDER=store    only the sandbox key in the data directory
 //
 // A command provider keeps the private key entirely outside this process: it can
@@ -29,7 +34,7 @@ import { resolve } from 'node:path';
 // Ed25519 SubjectPublicKeyInfo header: the raw 32-byte key follows it.
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
-const PROVIDERS = new Set(['auto', 'env', 'command', 'store']);
+const PROVIDERS = new Set(['auto', 'env', 'command', 'vault', 'store']);
 const SELF_CHECK_MESSAGE = Buffer.from('coreguard-kms-self-check');
 
 /**
@@ -173,6 +178,79 @@ function commandSigner() {
   };
 }
 
+/**
+ * HashiCorp Vault Transit signer (Ed25519, pure signing of the raw input).
+ * The sync signer contract is preserved by driving `curl` via spawnSync —
+ * the same execution model as the command provider, with a bounded timeout
+ * and bounded output. The Vault token rides only in the child process env
+ * header argument (never logged); the private key never leaves Vault.
+ */
+function vaultSigner() {
+  const addr = String(process.env.VAULT_ADDR || '').trim().replace(/\/$/, '');
+  if (!addr) throw new Error('PI_KMS_PROVIDER=vault requires VAULT_ADDR');
+  let token = String(process.env.VAULT_TOKEN || '').trim();
+  const tokenFile = String(process.env.VAULT_TOKEN_FILE || '').trim();
+  if (!token && tokenFile) {
+    try {
+      token = readFileSync(resolve(tokenFile), 'utf8').trim();
+    } catch (err) {
+      throw new Error(`VAULT_TOKEN_FILE could not be read (${tokenFile}): ${err.message}`);
+    }
+  }
+  if (!token) throw new Error('PI_KMS_PROVIDER=vault requires VAULT_TOKEN or VAULT_TOKEN_FILE');
+  const keyName = String(process.env.PI_KMS_VAULT_KEY_NAME || 'coreguard-issuer').trim();
+  if (!/^[A-Za-z0-9._-]+$/.test(keyName)) throw new Error('PI_KMS_VAULT_KEY_NAME contains unsupported characters');
+  const configured = configuredPublicKey();
+  if (!configured) throw new Error('PI_KMS_PROVIDER=vault requires PI_KMS_PUBLIC_KEY');
+
+  const timeoutMs = Number(process.env.PI_KMS_TIMEOUT_MS || 5000);
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 60_000) {
+    throw new Error('PI_KMS_TIMEOUT_MS must be between 1 and 60000');
+  }
+  const url = `${addr}/v1/transit/sign/${keyName}`;
+
+  const sign = (bytes) => {
+    const body = JSON.stringify({ input: Buffer.from(bytes).toString('base64'), prehashed: false });
+    const result = spawnSync(
+      'curl',
+      [
+        '-sS', '--fail-with-body', '--noproxy', '*', '--max-time', String(Math.max(1, Math.ceil(timeoutMs / 1000))),
+        '-X', 'POST', url,
+        '-H', `X-Vault-Token: ${token}`,
+        '-H', 'Content-Type: application/json',
+        '--data-binary', '@-',
+      ],
+      { input: Buffer.from(body), timeout: timeoutMs + 2000, maxBuffer: 64 * 1024, shell: false, env: process.env }
+    );
+    if (result.error) throw new Error(`Vault sign request failed: ${result.error.message}`);
+    if (result.status !== 0) {
+      const stderr = String(result.stderr || '').trim().slice(0, 300);
+      throw new Error(`Vault sign request exited ${result.status}${stderr ? `: ${stderr}` : ''}`);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(String(result.stdout || ''));
+    } catch {
+      throw new Error('Vault sign response was not JSON');
+    }
+    const vaultSig = String(parsed?.data?.signature || '');
+    const encoded = vaultSig.split(':').pop() || '';
+    const signature = Buffer.from(encoded, 'base64');
+    if (signature.length !== 64) {
+      throw new Error('Vault transit signature did not decode to 64 bytes');
+    }
+    return signature;
+  };
+
+  return {
+    publicKey: configured.spki,
+    publicKeyHex: configured.hex,
+    sign,
+    source: 'vault-transit',
+    provider: 'vault',
+  };
+}
+
 function providerName() {
   const value = String(process.env.PI_KMS_PROVIDER || 'auto').trim().toLowerCase();
   if (!PROVIDERS.has(value)) {
@@ -195,11 +273,13 @@ export function externalIssuerSigner() {
     return selfCheck(signer);
   }
   if (provider === 'command') return selfCheck(commandSigner());
+  if (provider === 'vault') return selfCheck(vaultSigner());
 
-  // auto: env/key file first, then a command, then the sandbox store.
+  // auto: env/key file first, then a command, then Vault, then the sandbox store.
   const env = envSigner();
   if (env) return selfCheck(env);
   if (String(process.env.PI_KMS_COMMAND || '').trim()) return selfCheck(commandSigner());
+  if (String(process.env.VAULT_ADDR || '').trim()) return selfCheck(vaultSigner());
   return null;
 }
 

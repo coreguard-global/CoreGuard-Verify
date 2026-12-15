@@ -31,11 +31,17 @@ row exists because the code reads it.
 | `PI_ISSUER_KEY` | generated | Ed25519 issuer private key (base64 PKCS#8 DER or PEM) |
 | `PI_ISSUER_KEY_FILE` | *(unset)* | path to the same key material |
 | `PI_ISSUER_PUBLIC_KEYS` | *(empty)* | previous issuer public keys kept for verification during rotation (comma separated: raw hex, SPKI base64 or PEM) |
-| `PI_KMS_PROVIDER` | `auto` | `auto`, `env`, `command` or `store` |
+| `PI_KMS_PROVIDER` | `auto` | `auto`, `env`, `command`, `vault` or `store` |
 | `PI_KMS_COMMAND` | *(unset)* | executable that signs stdin and prints a 64-byte Ed25519 signature (hex or base64) |
 | `PI_KMS_ARGS` | `[]` | JSON array of arguments for `PI_KMS_COMMAND` |
-| `PI_KMS_PUBLIC_KEY` | *(unset)* | the command provider's Ed25519 public key |
-| `PI_KMS_TIMEOUT_MS` | `5000` | command timeout |
+| `PI_KMS_PUBLIC_KEY` | *(unset)* | the command/vault provider's Ed25519 public key |
+| `PI_KMS_TIMEOUT_MS` | `5000` | command/Vault timeout |
+| `VAULT_ADDR` / `VAULT_TOKEN` / `VAULT_TOKEN_FILE` | *(unset)* | HashiCorp Vault Transit (`PI_KMS_PROVIDER=vault`): address + token (file preferred) |
+| `PI_KMS_VAULT_KEY_NAME` | `coreguard-issuer` | Transit Ed25519 key name for pure signing |
+| `PI_PQ_RECEIPTS` | *(on)* | `0` off, `required` fails issuance if the ML-DSA-65 attestation cannot be produced; default attaches best-effort. Pinned key published as `pqReceiptPublicKeyHex` in `/api/config` |
+| `PI_PQ_RECEIPT_SEED_HEX` | *(unset)* | 64-hex server-only seed deriving the receipt ML-DSA key identically on every instance (recommended on serverless); unset falls back to the DATA_DIR key file |
+| `PI_PAYMENT_SWEEP_MS` | live `60000`, sandbox `0` | stuck-payment sweeper interval (0 disables); long-running processes only |
+| `PI_PAYMENT_STUCK_MS` | `300000` | age after which an APPROVED/UNKNOWN payment is sweep candidates (max 5 attempts, then logged final) |
 | `PI_LEASE_TTL_MS` | `30000` | SQLite leadership lease lifetime |
 | `PI_LEASE_WAIT_MS` | `0` | how long a standby waits for the lease instead of exiting |
 | `PI_INSTANCE_ID` | host:pid:random | lease owner id |

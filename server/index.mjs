@@ -49,6 +49,7 @@ import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
 import { addUsd, applyReserveMovement, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
+import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
 import { getPiPriceUsd } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
@@ -253,22 +254,57 @@ function recordHttp(method, status, ms) {
 
 // Every receipt is sealed twice: Ed25519 (checkable with the published public key)
 // and HMAC (fast internal check). Call sites stay unchanged.
+const PQ_RECEIPT_MODE = pqReceiptMode();
 const buildReceipt = (opts) => {
   const receipt = buildReceiptRaw({ key: receiptKey(), signer: keypair('issuer'), ...opts });
   // Name the key that sealed it: derived from the published key, so a verifier can
   // pick the right key during a rotation without asking this server.
   const kid = keyId(keypair('issuer').publicKeyHex);
   if (kid && receipt.seal) receipt.seal.kid = kid;
+  // Hybrid post-quantum attestation (Ed25519 issuer + ML-DSA-65): attached
+  // after sealing, outside the chain preimage, so historical receipts and
+  // older verifiers are unaffected. `required` mode fails issuance closed
+  // rather than shipping an unattested receipt; default mode logs and
+  // continues with the classical seal alone.
+  if (PQ_RECEIPT_MODE !== 'off') {
+    try {
+      receipt.pqAttestation = attestReceiptPq({ receipt, classicalSigner: keypair('issuer') });
+    } catch (err) {
+      if (PQ_RECEIPT_MODE === 'required') throw err;
+      log('warn', 'receipt.pq_attestation_failed', { message: String(err?.message || err) });
+    }
+  }
   return receipt;
 };
 const verifySeal = (receipt) => {
   const current = keypair('issuer');
   const history = issuerKeyHistory();
-  return verifyReceipt(receipt, {
+  const out = verifyReceipt(receipt, {
     hmacKey: receiptKey(),
     hmacKeyLegacy: secret('receipt'),
     issuerPublicKeys: [current.publicKey, ...history.map((key) => key.spki)],
   });
+  // Hybrid PQ attestation, when present, is fail-closed and verified
+  // against this deployment's pinned ML-DSA key. Absent stays absent:
+  // historical receipts keep verifying on the classical seals alone.
+  if (receipt?.pqAttestation) {
+    // Pin this instance's ML-DSA key when the attestation names it; a
+    // receipt sealed by another instance (ephemeral DATA_DIR keys) falls
+    // back to its attested key — still bound by the classical issuer
+    // signature inside the hybrid envelope, which verifyReceiptPq checks
+    // against the pinned classical keys above.
+    const attestedPqHex = receipt.pqAttestation.signer?.mldsaPublicKeyHex;
+    const ourPqHex = pqReceiptPublicKeys().mldsaPublicKeyHex;
+    const pq = verifyReceiptPq({
+      attestation: receipt.pqAttestation,
+      receipt,
+      classicalPublicKeysHex: [current.publicKeyHex, ...history.map((key) => key.hex)],
+      mldsaPublicKeyHex: attestedPqHex === ourPqHex ? ourPqHex : undefined,
+    });
+    out.checks.push({ id: 'pq', label: 'Post-quantum hybrid attestation', pass: pq.ok, detail: pq.detail });
+    if (!pq.ok) out.status = 'TAMPERED';
+  }
+  return out;
 };
 
 // PiNet: the app is reachable outside Pi Browser until the SDK is needed. The only
@@ -579,7 +615,29 @@ function replay(record, kind) {
 
 /* ---------------------------------------------------------- payment pipelines */
 
-async function authorizePayment({ intent, invoice, paymentId, session }) {
+/* Per-key async mutex: serializes the check-then-act windows that network
+   awaits would otherwise open (double-settle on one invoice, double-approve
+   on one intent, tranche repricing races). In-process by design — the store
+   lease still provides cross-instance single-writer safety. */
+const keyLocks = new Map();
+async function withKeyLock(key, fn) {
+  const prev = keyLocks.get(key) || Promise.resolve();
+  let release;
+  const cur = new Promise((r) => {
+    release = r;
+  });
+  const chained = prev.then(() => cur);
+  keyLocks.set(key, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (keyLocks.get(key) === chained) keyLocks.delete(key);
+  }
+}
+
+async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
   // Pi's SDK can fire onReadyForServerApproval twice, and a mobile network can
   // duplicate the POST. The first answer is the answer: replaying it costs one
   // read and cannot double-approve a wallet.
@@ -753,7 +811,11 @@ async function authorizePayment({ intent, invoice, paymentId, session }) {
   return { decision: { ...decision, verdict: finalVerdict, checks: finalChecks }, receipt, piar1, steps };
 }
 
-async function completePayment({ intent, invoice, paymentId, session }) {
+async function authorizePayment(args) {
+  return withKeyLock(`intent:${args.intent?.id || args.paymentId}`, () => authorizePaymentInner(args));
+}
+
+async function completePaymentInner({ intent, invoice, paymentId, session }) {
   const baseSteps = [
     { kind: 'intent', at: intent.issuedAt, payload: { intentId: intent.id, amountPi: intent.amountPi, payee: intent.payee } },
     {
@@ -1203,6 +1265,60 @@ async function completePayment({ intent, invoice, paymentId, session }) {
     verdict: receipt.verdict,
   });
   return { decision: { ...effectiveDecision, verdict: receipt.verdict }, receipt, observed };
+}
+
+async function completePayment(args) {
+  return withKeyLock(`invoice:${args.invoice?.id || args.intent?.invoiceId || args.paymentId}`, () =>
+    completePaymentInner(args)
+  );
+}
+
+/* ------------------------------------------------- stuck-payment sweeper
+   Self-healing for authorizations whose completion never arrived (app
+   killed, network lost, Pi dialog dismissed after approval). Each sweep
+   re-runs the normal completion path — which re-verifies against the
+   platform before settling anything — for payments stuck beyond
+   PI_PAYMENT_STUCK_MS, throttled per record and capped at 5 attempts.
+   Sandbox deployments stay off unless PI_PAYMENT_SWEEP_MS is set. */
+const PAYMENT_SWEEP_MS = (() => {
+  const raw = process.env.PI_PAYMENT_SWEEP_MS;
+  if (raw !== undefined && String(raw).trim() !== '') return Number(raw);
+  return pi.mode === 'live' ? 60000 : 0;
+})();
+const PAYMENT_STUCK_MS = Number(process.env.PI_PAYMENT_STUCK_MS || 300000);
+
+async function sweepStuckPayments() {
+  const now = Date.now();
+  const candidates = (db().payments || []).filter((p) => {
+    if (!['APPROVED', VERDICT.UNKNOWN].includes(p.status)) return false;
+    const updated = Date.parse(p.updatedAt || p.createdAt || '');
+    if (!Number.isFinite(updated) || now - updated < PAYMENT_STUCK_MS) return false;
+    if (p.lastSweepAt && now - Date.parse(p.lastSweepAt) < PAYMENT_SWEEP_MS) return false;
+    return true;
+  });
+  for (const rec of candidates) {
+    const attempts = (rec.sweepAttempts || 0) + 1;
+    if ((rec.sweepAttempts || 0) >= 5) {
+      if (!rec.stuckLogged) {
+        upsertPayment({ id: rec.id, stuckLogged: true });
+        log('error', 'payment.stuck_final', { paymentId: rec.id, attempts: rec.sweepAttempts, invoiceId: rec.invoiceId });
+      }
+      continue;
+    }
+    upsertPayment({ id: rec.id, sweepAttempts: attempts, lastSweepAt: new Date().toISOString() });
+    const intent = (db().intents || []).find((i) => i.id === rec.intentId);
+    const invoice = (db().invoices || []).find((i) => i.id === rec.invoiceId);
+    if (!intent || !invoice) {
+      log('warn', 'payment.sweep_no_intent', { paymentId: rec.id, intentId: rec.intentId || null });
+      continue;
+    }
+    try {
+      const result = await completePayment({ intent, invoice, paymentId: rec.id, session: { uid: rec.uid } });
+      log('info', 'payment.sweep_attempted', { paymentId: rec.id, verdict: result.decision?.verdict || null, attempts });
+    } catch (err) {
+      log('warn', 'payment.sweep_error', { paymentId: rec.id, message: String(err?.message || err) });
+    }
+  }
 }
 
 /* ------------------------------------------------------------- attack lab */
@@ -1696,6 +1812,9 @@ const publicConfig = () => ({
   // Pi Ads (exclusive network): enabled per-deployment via env; the
   // frontend hides every ad surface unless this is true.
   adsEnabled: process.env.PI_ADS_ENABLED === '1',
+  // ML-DSA-65 public key for receipt PQ attestations (public by design):
+  // verifiers pin this to check receipt.pqAttestation out of band.
+  pqReceiptPublicKeyHex: PQ_RECEIPT_MODE === 'off' ? null : pqReceiptPublicKeys().mldsaPublicKeyHex,
   sdkVersions: { client: '2.0', platform: 'v2' },
   capabilities: {
     piAuth: pi.mode === 'live' ? 'LIVE' : 'SANDBOX',
@@ -5055,6 +5174,10 @@ route('POST', '/api/intents', async (req, res, ctx) => {
     (i) => i.id === (ctx.body || {}).invoiceId && (!tenant || i.tenantId === tenant.id)
   );
   if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
+  // Pricing + intent creation for one invoice serialize with its settlement
+  // (same key as completePayment): two concurrent opens cannot reprice the
+  // invoice under each other's intents.
+  await withKeyLock(`invoice:${invoice.id}`, async () => {
   // Graduated facilities: a tranche invoice opens only after the previous
   // tranche settled. This is the Receipt-Backed Security tranche lock.
   if (invoice.kind === 'facility-tranche') {
@@ -5109,6 +5232,7 @@ route('POST', '/api/intents', async (req, res, ctx) => {
   }
   const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
   json(res, 201, { intent });
+  });
 });
 
 const reply = (res, result, extra = {}) =>
@@ -6767,6 +6891,15 @@ if (isMainModule && !bootError) server.listen(PORT, HOST, () => {
       },
     });
     console.log(`WEBHOOKS: retrying due deliveries every ${WEBHOOK_DISPATCH_MS}ms (PI_WEBHOOK_DISPATCH_MS=0 disables)`);
+  }
+  if (PAYMENT_SWEEP_MS > 0) {
+    const sweepTimer = setInterval(() => {
+      void sweepStuckPayments().catch((err) =>
+        log('warn', 'payment.sweep_failed', { message: String(err?.message || err) })
+      );
+    }, PAYMENT_SWEEP_MS);
+    if (typeof sweepTimer.unref === 'function') sweepTimer.unref();
+    console.log(`PAYMENTS: sweeping stuck authorizations every ${PAYMENT_SWEEP_MS}ms (stuck after ${PAYMENT_STUCK_MS}ms)`);
   }
   log('info', 'server.started', {
     version: VERSION,

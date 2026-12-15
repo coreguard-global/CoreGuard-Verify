@@ -1580,6 +1580,39 @@ const main = async () => {
   const lateSealed = await req('/api/verify/receipt', { method: 'POST', body: { receipt: lateComplete.json?.receipt } });
   ok('and that refusal receipt still verifies VALID', lateSealed.json?.status === 'VALID', JSON.stringify(lateSealed.json?.status));
 
+  // Post-quantum receipt attestation: new receipts carry the hybrid
+  // Ed25519+ML-DSA-65 seal pinned to the key /api/config publishes.
+  const pqCfg = await req('/api/config');
+  ok(
+    'new receipts carry an Ed25519+ML-DSA-65 attestation pinned to the published PQ key',
+    lateComplete.json?.receipt?.pqAttestation?.algorithm === 'Ed25519+ML-DSA-65' &&
+      (lateComplete.json?.receipt?.pqAttestation?.envelope?.mldsa?.signatureHex || '').length >= 6600 &&
+      pqCfg.json?.pqReceiptPublicKeyHex === lateComplete.json?.receipt?.pqAttestation?.signer?.mldsaPublicKeyHex,
+    `pq=${lateComplete.json?.receipt?.pqAttestation?.algorithm}`
+  );
+
+  // Concurrency: two simultaneous completions of the same payment settle
+  // exactly once — the second is a replay of the one sealed receipt.
+  const concInvoice = (
+    await req('/api/invoices', { method: 'POST', cookie: merchant.cookie, body: { label: 'Concurrency probe', amountPi: 3 } })
+  ).json?.invoice;
+  const concIntent = (await req('/api/intents', { method: 'POST', cookie: alice.cookie, body: { invoiceId: concInvoice.id } })).json?.intent;
+  const concPaymentId = 'pi_pay_conc_' + Date.now();
+  await req('/api/payments/authorize', {
+    method: 'POST',
+    cookie: alice.cookie,
+    body: { intentId: concIntent.id, paymentId: concPaymentId },
+  });
+  const [conc1, conc2] = await Promise.all([
+    req('/api/payments/complete', { method: 'POST', cookie: alice.cookie, body: { intentId: concIntent.id, paymentId: concPaymentId } }),
+    req('/api/payments/complete', { method: 'POST', cookie: alice.cookie, body: { intentId: concIntent.id, paymentId: concPaymentId } }),
+  ]);
+  ok(
+    'concurrent completions settle exactly once (same sealed receipt)',
+    Boolean(conc1.json?.receipt?.receiptId) && conc1.json?.receipt?.receiptId === conc2.json?.receipt?.receiptId,
+    `${conc1.json?.verdict}/${conc2.json?.verdict}`
+  );
+
   section('Ownership and ordering');
   ok('a second Pioneer gets a distinct uid', bob.user?.uid !== alice.user?.uid);
   const stolen = await req('/api/payments/authorize', {
