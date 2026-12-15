@@ -253,7 +253,7 @@ export default function CirclePage() {
                               {c.guaranteeDeposits
                                 .filter((g) => g.username.toLowerCase() === me.toLowerCase())
                                 .map((g) => (
-                                  <a key={g.invoiceId} className="btn btn-ghost btn-sm" href={`/app.html?invoice=${encodeURIComponent(g.invoiceId)}`}>
+                                  <a key={g.invoiceId} className="btn btn-ghost btn-sm" href={`/app?invoice=${encodeURIComponent(g.invoiceId)}`}>
                                     Pay guarantee deposit {fmtPi(g.amountPi)}
                                   </a>
                                 ))}
@@ -286,7 +286,7 @@ export default function CirclePage() {
                                           {x.status === 'paid' ? (
                                             <span className="pill pill-allow">paid</span>
                                           ) : mineToPay ? (
-                                            <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(x.invoiceId)}`}>
+                                            <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(x.invoiceId)}`}>
                                               Pay {fmtPi(x.amountPi)}
                                             </a>
                                           ) : (

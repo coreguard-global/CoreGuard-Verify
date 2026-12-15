@@ -48,7 +48,7 @@ export default function DocsPage() {
 
   return (
     <ConfigProvider>
-      <Header extraLinks={[{ href: '/docs.html', label: 'API Docs' }]} />
+      <Header extraLinks={[{ href: '/docs', label: 'API Docs' }]} />
       <main id="main" className="docs-wrap">
         <h1>API documentation</h1>
         <p className="lede">

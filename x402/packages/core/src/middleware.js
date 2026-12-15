@@ -70,21 +70,34 @@ export function createX402Middleware({ facilitator, accepts, resource, handler }
     if (!decoded.ok) return refuse("invalid PAYMENT-SIGNATURE header", { detail: decoded.error });
     const paymentPayload = decoded.value;
 
-    const requirements = accepted.find((candidate) => {
+    // verify may be sync or async (a remote facilitator returns a Promise).
+    let requirements = null;
+    let firstReason = null;
+    for (const candidate of accepted) {
+      let verdict;
       try {
-        return facilitator.verify({ paymentPayload, paymentRequirements: candidate }).isValid;
+        verdict = await facilitator.verify({ paymentPayload, paymentRequirements: candidate });
       } catch {
-        return false;
+        verdict = { isValid: false, invalidReason: "verify_failed" };
       }
-    });
+      if (verdict?.isValid) {
+        requirements = candidate;
+        break;
+      }
+      if (firstReason === null) firstReason = verdict?.invalidReason ?? "invalid_payment";
+    }
     if (!requirements) {
-      const first = facilitator.verify({ paymentPayload, paymentRequirements: accepted[0] });
-      return refuse(`payment refused: ${first.invalidReason ?? "invalid_payment"}`, { invalidReason: first.invalidReason ?? "invalid_payment" });
+      return refuse(`payment refused: ${firstReason ?? "invalid_payment"}`, { invalidReason: firstReason ?? "invalid_payment" });
     }
 
     const run = perRequest ?? handler;
     if (typeof run !== "function") throw new TypeError("a handler is required");
     const result = (await run({ paymentPayload, paymentRequirements: requirements })) ?? {};
+    // A failed handler delivered nothing, so nothing is charged.
+    const status = result.status ?? 200;
+    if (status >= 400) {
+      return { status, headers: { ...(result.headers ?? {}) }, body: result.body ?? {} };
+    }
 
     const settlement = await facilitator.settle({ paymentPayload, paymentRequirements: requirements });
     if (!settlement.success) {
@@ -92,7 +105,7 @@ export function createX402Middleware({ facilitator, accepts, resource, handler }
     }
 
     return {
-      status: result.status ?? 200,
+      status,
       headers: {
         ...(result.headers ?? {}),
         [HEADER_PAYMENT_RESPONSE]: encodePaymentResponse(settlement),

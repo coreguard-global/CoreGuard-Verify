@@ -818,6 +818,38 @@ async function completePayment({ intent, invoice, paymentId, session }) {
   // exact bug a retried completion used to expose.
   if (prior.status === 'PAID') return replay(prior, 'execution');
 
+  // Two intents can both be authorized before either settles. Re-check at
+  // completion so the same invoice is never paid twice.
+  const otherSettled = db().payments.find((p) => p.invoiceId === invoice.id && p.id !== paymentId && p.status === 'PAID');
+  if (otherSettled) {
+    const reason = 'invoice already settled — duplicate payment request';
+    const receipt = buildReceipt({
+      subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
+      steps: [
+        ...baseSteps,
+        { kind: 'refusal', at: new Date().toISOString(), payload: { blocking: 'duplicate', reason, completed: false, fundsOutcome: 'held' } },
+      ],
+      checks: [{ id: 'duplicate', label: 'Invoice not already settled', pass: false, detail: invoice.id }],
+      verdict: VERDICT.BLOCK,
+      reason,
+      network: pi.network,
+      mode: pi.mode,
+      key: receiptKey(),
+    });
+    upsertPayment({
+      id: paymentId,
+      intentId: intent.id,
+      invoiceId: invoice.id,
+      uid: intent.uid,
+      amountPi: intent.amountPi,
+      tenantId: intent.tenantId || DEFAULT_TENANT_ID,
+      status: VERDICT.BLOCK,
+      verdict: VERDICT.BLOCK,
+    });
+    storeReceipt(receipt, { kind: 'execution', status: VERDICT.BLOCK });
+    return { decision: { verdict: VERDICT.BLOCK, checks: receipt.checks, reason }, receipt, observed: null };
+  }
+
   let observed = null;
   let transportError = null;
   try {
@@ -1871,6 +1903,13 @@ route('POST', '/api/x402/verify', async (req, res, ctx) => {
   json(res, 200, { ...result, executionProof: 'NOT_INCLUDED' });
 });
 
+/* x402 live settlement: one ledger transaction settles exactly one request. */
+function x402UsedTxids() {
+  const state = db();
+  if (!state.x402UsedTxids || typeof state.x402UsedTxids !== 'object') state.x402UsedTxids = {};
+  return state.x402UsedTxids;
+}
+
 route('POST', '/api/x402/settle', async (req, res, ctx) => {
   if (!X402_ENABLED) return json(res, 503, { error: 'x402 is disabled on this deployment', code: 'X402_DISABLED' });
   if (pi.mode !== 'sandbox') {
@@ -1892,11 +1931,17 @@ route('POST', '/api/x402/settle', async (req, res, ctx) => {
     if (!live.ok) {
       return json(res, 402, { success: false, errorReason: live.code, payer: null, transaction: '', network: checked.network ?? body.paymentRequirements?.network ?? null });
     }
+    const txKey = body.txid.toLowerCase();
+    const used = x402UsedTxids();
+    if (used[txKey]) {
+      return json(res, 409, { success: false, errorReason: 'duplicate_settlement', payer: null, transaction: '', network: checked.network ?? null });
+    }
+    used[txKey] = { at: new Date().toISOString(), resource: String(body.paymentRequirements?.resource || '').slice(0, 300) };
     const settlement = {
       success: true,
       errorReason: null,
       payer: live.payer,
-      transaction: body.txid.toLowerCase(),
+      transaction: txKey,
       network: checked.network ?? body.paymentRequirements?.network ?? null,
       settlementMode: 'PLATFORM_TX_VERIFIED',
       executionProof: 'HORIZON_TX',
@@ -1943,7 +1988,7 @@ route('POST', '/api/x402/settle-batch', async (req, res, ctx) => {
         continue;
       }
       const txidKey = item.txid.toLowerCase();
-      if (seenTxids.has(txidKey)) {
+      if (seenTxids.has(txidKey) || x402UsedTxids()[txidKey]) {
         allOk = false;
         results.push({ success: false, errorReason: 'duplicate_settlement', payer: null, transaction: '', network });
         continue;
@@ -1969,7 +2014,11 @@ route('POST', '/api/x402/settle-batch', async (req, res, ctx) => {
       settledCount: allOk ? results.length : 0,
       results,
     };
-    if (allOk) event('x402.batch_live_settled', { count: results.length });
+    if (allOk) {
+      const used = x402UsedTxids();
+      for (const r of results) used[r.transaction] = { at: new Date().toISOString(), batch: true };
+      event('x402.batch_live_settled', { count: results.length });
+    }
     return json(res, allOk ? 200 : 402, batchLive, { 'PAYMENT-RESPONSE': encodePaymentResponse(batchLive) });
   }
   const items = ctx.body?.items;
@@ -2055,6 +2104,9 @@ route('POST', '/api/invoices', async (req, res, ctx) => {
   const label = String(body.label || '').trim();
   if (!label || !Number.isFinite(amount) || amount <= 0 || amount > 10000) {
     return json(res, 400, { error: 'label and a positive amountPi (<= 10000) are required' });
+  }
+  if (Math.round(amount * 100) / 100 <= 0) {
+    return json(res, 400, { error: 'amountPi must be at least 0.01 Pi', code: 'AMOUNT_TOO_SMALL' });
   }
   const invoice = {
     id: newId('inv'),
@@ -2247,7 +2299,7 @@ route('POST', '/api/platform/settle', async (req, res, ctx) => {
   }
   save();
   event('platform.settlement_invoiced', { username, totalPi, count: due.length, actor: ctx.session.username });
-  json(res, 201, { invoiceId: invoice.id, totalPi, count: due.length, payPath: `/app.html?invoice=${invoice.id}` });
+  json(res, 201, { invoiceId: invoice.id, totalPi, count: due.length, payPath: `/app?invoice=${invoice.id}` });
 });
 
 /** Rewarded ads: verify with Pi's mediator server-side; only a
@@ -2319,13 +2371,22 @@ function publicStoreItem(item) {
   return rest;
 }
 
+/**
+ * A settled payment: an execution receipt with ALLOW whose payment finished.
+ * An authorization receipt is ALLOW too, but no Pi has moved yet, so it never
+ * counts as a sale, a trust signal, a fund deposit or an unlock key.
+ */
+function isSettledReceipt(r) {
+  return !!r && r.verdict === VERDICT.ALLOW && r.kind === 'execution' && r.status === 'PAID';
+}
+
 function storeSales(invoiceId) {
   // One sale per settled payment: authorization and execution receipts both
   // name the invoice, so count distinct payment ids, not receipt records.
   const paymentIds = new Set();
   let volumePi = 0;
   for (const r of allReceipts()) {
-    if (r.verdict !== VERDICT.ALLOW || r.subject?.invoiceId !== invoiceId) continue;
+    if (!isSettledReceipt(r) || r.subject?.invoiceId !== invoiceId) continue;
     const pid = r.subject?.paymentId || r.receiptId;
     if (paymentIds.has(pid)) continue;
     paymentIds.add(pid);
@@ -2343,6 +2404,9 @@ route('POST', '/api/store/items', async (req, res, ctx) => {
   const secret = String(body.secret || '').trim();
   if (!title || !Number.isFinite(amount) || amount <= 0 || amount > 10000) {
     return json(res, 400, { error: 'title and a positive amountPi (<= 10000) are required' });
+  }
+  if (Math.round(amount * 100) / 100 <= 0) {
+    return json(res, 400, { error: 'amountPi must be at least 0.01 Pi', code: 'AMOUNT_TOO_SMALL' });
   }
   if (!['text', 'link'].includes(kind)) return json(res, 400, { error: "kind must be 'text' or 'link'" });
   if (!secret || secret.length > 4000) return json(res, 400, { error: 'secret (unlockable content) is required, max 4000 chars' });
@@ -2378,7 +2442,7 @@ route('POST', '/api/store/items', async (req, res, ctx) => {
   db().storeItems.unshift(item);
   save();
   event('store.item_created', { itemId: item.id, invoiceId: invoice.id, amountPi: invoice.amountPi, actor: ctx.session.username });
-  json(res, 201, { item: publicStoreItem(item), invoiceId: invoice.id, buyPath: `/app.html?invoice=${invoice.id}` });
+  json(res, 201, { item: publicStoreItem(item), invoiceId: invoice.id, buyPath: `/app?invoice=${invoice.id}` });
 });
 
 route('GET', '/api/store/items', async (req, res) => {
@@ -2415,7 +2479,7 @@ route('POST', '/api/store/unlock', async (req, res, ctx) => {
   if (!receipt) return json(res, 404, { error: 'receipt not found' });
   // The receipt itself is the key: it must be a settled ALLOW receipt whose
   // buyer is this session. A BLOCK/UNKNOWN receipt unlocks nothing, ever.
-  if (receipt.verdict !== VERDICT.ALLOW) return json(res, 403, { error: 'only a settled (ALLOW) receipt unlocks content' });
+  if (!isSettledReceipt(receipt)) return json(res, 403, { error: 'only a settled (ALLOW) receipt unlocks content' });
   if (receipt.subject?.uid !== ctx.session.uid) return json(res, 403, { error: 'this receipt belongs to another Pioneer' });
   let item = (db().storeItems || []).find((i) => i.invoiceId === receipt.subject?.invoiceId && i.active !== false);
   if (!item) {
@@ -2546,7 +2610,7 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
   db().plans.unshift(plan);
   save();
   event('plan.created', { planId: plan.id, itemId: item.id, count, actor: ctx.session.username });
-  json(res, 201, { plan: planView(plan), firstPayPath: `/app.html?invoice=${installments[0].invoiceId}` });
+  json(res, 201, { plan: planView(plan), firstPayPath: `/app?invoice=${installments[0].invoiceId}` });
 });
 
 route('GET', '/api/store/plans/mine', async (req, res, ctx) => {
@@ -2911,7 +2975,7 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   db().facilities.unshift(facility);
   save();
   event('facility.created', { facilityId, purpose, totalPi: facility.totalPi, actor: ctx.session.username });
-  json(res, 201, { facility: facilityView(facility), firstPayPath: `/app.html?invoice=${tranches[0].invoiceId}` });
+  json(res, 201, { facility: facilityView(facility), firstPayPath: `/app?invoice=${tranches[0].invoiceId}` });
 });
 
 route('GET', '/api/finance/mine', async (req, res, ctx) => {
@@ -3576,7 +3640,7 @@ route('POST', '/api/bnpl/direct-deal/accept', async (req, res, ctx) => {
   deal.acceptedAt = new Date().toISOString();
   save();
   event('direct-deal.accepted', { dealId: deal.id, facilityId, actor: ctx.session.username });
-  json(res, 200, { deal, facility: facilityView(facility), firstPayPath: `/app.html?invoice=${tranches[0].invoiceId}` });
+  json(res, 200, { deal, facility: facilityView(facility), firstPayPath: `/app?invoice=${tranches[0].invoiceId}` });
 });
 
 route('GET', '/api/bnpl/direct-deals/mine', async (req, res, ctx) => {
@@ -3631,7 +3695,7 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
       policy: 'no-early-settlement-penalty',
       tranche: { seq: t.seq, amountPi: t.amountPi, dueDate: t.dueDate, invoiceId: t.invoiceId },
       remainingTranches: pending.length,
-      firstPayPath: `/app.html?invoice=${t.invoiceId}`,
+      firstPayPath: `/app?invoice=${t.invoiceId}`,
     });
   }
   const remainingPi = Math.round(pending.reduce((sum, t) => sum + Number(t.amountPi || 0), 0) * 100) / 100;
@@ -3661,7 +3725,7 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
     amountPi: remainingPi,
     tranchesCovered: pending.map((t) => t.seq),
     remainingTranches: pending.length,
-    firstPayPath: `/app.html?invoice=${payoff.id}`,
+    firstPayPath: `/app?invoice=${payoff.id}`,
   });
 });
 
@@ -4256,7 +4320,7 @@ route('POST', '/api/sanads', async (req, res, ctx) => {
   db().sanads.unshift(sanad);
   save();
   event('sanad.created', { sanadId: sanad.id, amountPi, installmentCount, actor: ctx.session.username });
-  json(res, 201, { sanad: sanadView(sanad), repayPath: `/app.html?invoice=${installments[0].invoiceId}` });
+  json(res, 201, { sanad: sanadView(sanad), repayPath: `/app?invoice=${installments[0].invoiceId}` });
 });
 
 route('GET', '/api/sanads/mine', async (req, res, ctx) => {
@@ -4289,7 +4353,7 @@ route('POST', '/api/sanads/:id/accept', async (req, res, ctx) => {
       code: 'COLLATERAL_REQUIRED',
       collateralPi: sanad.collateralPi,
       collateralInvoiceId: sanad.collateralInvoiceId,
-      collateralPath: `/app.html?invoice=${sanad.collateralInvoiceId}`,
+      collateralPath: `/app?invoice=${sanad.collateralInvoiceId}`,
     });
   }
   // Borrower exposure limit: accepting must fit the documented cap for
@@ -4356,7 +4420,7 @@ route('POST', '/api/sanads/:id/guarantor-accept', async (req, res, ctx) => {
       error: 'the guarantor stake must settle before the guarantor role is recorded',
       code: 'STAKE_REQUIRED',
       stakePi: sanad.guarantorStakePi,
-      stakePath: `/app.html?invoice=${sanad.guarantorStakeInvoiceId}`,
+      stakePath: `/app?invoice=${sanad.guarantorStakeInvoiceId}`,
     });
   }
   if (sanad.guarantorUid) return json(res, 409, { error: 'guarantor already recorded' });
@@ -4462,7 +4526,7 @@ route('GET', '/api/sanads/:id/acknowledgment', async (req, res, ctx) => {
 function computeProfile(username) {
   const settledPayments = new Map();
   for (const r of allReceipts()) {
-    if (r.verdict !== VERDICT.ALLOW) continue;
+    if (!isSettledReceipt(r)) continue;
     if (!sameUsername(r.subject?.username, username)) continue;
     const pid = r.subject?.paymentId || r.receiptId;
     if (!settledPayments.has(pid)) settledPayments.set(pid, Number(r.subject?.amountPi || 0));
@@ -4473,7 +4537,7 @@ function computeProfile(username) {
   const storePayments = new Set();
   let storeVolume = 0;
   for (const r of allReceipts()) {
-    if (r.verdict !== VERDICT.ALLOW || !myInvoiceIds.has(r.subject?.invoiceId)) continue;
+    if (!isSettledReceipt(r) || !myInvoiceIds.has(r.subject?.invoiceId)) continue;
     const pid = r.subject?.paymentId || r.receiptId;
     if (storePayments.has(pid)) continue;
     storePayments.add(pid);
@@ -4497,7 +4561,7 @@ function computeProfile(username) {
   for (const s of asBorrower) counterparties.add(String(s.lenderUsername || '').toLowerCase());
   for (const s of asLender) if (s.borrowerUid) counterparties.add(String(s.borrowerUsername || '').toLowerCase());
   for (const r of allReceipts()) {
-    if (r.verdict === VERDICT.ALLOW && myInvoiceIds.has(r.subject?.invoiceId) && r.subject?.username) {
+    if (isSettledReceipt(r) && myInvoiceIds.has(r.subject?.invoiceId) && r.subject?.username) {
       counterparties.add(String(r.subject.username).toLowerCase());
     }
   }
@@ -4672,7 +4736,7 @@ function charityView(c) {
   const invoiceIds = new Set(c.invoiceIds || []);
   const byPayment = new Map();
   for (const r of allReceipts()) {
-    if (r.verdict !== VERDICT.ALLOW || !invoiceIds.has(r.subject?.invoiceId)) continue;
+    if (!isSettledReceipt(r) || !invoiceIds.has(r.subject?.invoiceId)) continue;
     const pid = r.subject?.paymentId || r.receiptId;
     if (!byPayment.has(pid)) {
       byPayment.set(pid, {
@@ -4757,7 +4821,7 @@ route('POST', '/api/charity/campaigns/:id/donate', async (req, res, ctx) => {
   campaign.invoiceIds = [...(campaign.invoiceIds || []), invoice.id];
   save();
   event('charity.donation_invoice', { campaignId: campaign.id, invoiceId: invoice.id, amountPi: invoice.amountPi, actor: ctx.session.username });
-  json(res, 201, { invoiceId: invoice.id, donatePath: `/app.html?invoice=${invoice.id}` });
+  json(res, 201, { invoiceId: invoice.id, donatePath: `/app?invoice=${invoice.id}` });
 });
 
 /* ------------------------------------------------------------ savings circles
@@ -4781,7 +4845,7 @@ function circleView(c) {
   const fundPaid = new Set();
   let fundSettledPi = 0;
   for (const r of allReceipts()) {
-    if (r.verdict !== VERDICT.ALLOW || !guaranteeInvoiceIds.has(r.subject?.invoiceId)) continue;
+    if (!isSettledReceipt(r) || !guaranteeInvoiceIds.has(r.subject?.invoiceId)) continue;
     const pid = r.subject?.paymentId || r.receiptId;
     if (fundPaid.has(pid)) continue;
     fundPaid.add(pid);
@@ -4943,7 +5007,7 @@ route('POST', '/api/circles/:id/rounds/:seq/cover', async (req, res, ctx) => {
   if (view.guaranteeAvailablePi < circle.contributionPi) {
     return json(res, 409, { error: 'guarantee fund does not cover a full contribution yet', code: 'FUND_INSUFFICIENT', guaranteeAvailablePi: view.guaranteeAvailablePi });
   }
-  const missed = (round.contributions || []).find((x) => x.status !== 'paid');
+  const missed = (round.contributions || []).find((x) => x.status !== 'paid' && x.status !== 'covered');
   if (!missed) return json(res, 409, { error: 'no missed contribution to cover' });
   missed.status = 'covered';
   missed.coveredAt = new Date().toISOString();
@@ -6220,9 +6284,9 @@ route('POST', '/api/refunds', async (req, res, ctx) => {
   if (requested.idempotent) return json(res, 200, { refund: requested.refund, idempotent: true });
 
   const receipt = refundReceipt({ payment, tenant, refund: requested.refund, remainingBefore });
-  storeReceipt(receipt, { kind: 'refund', status: 'SETTLED' });
+  storeReceipt(receipt, { kind: 'refund', status: pi.mode === 'sandbox' ? 'SETTLED' : 'AWAITING_TRANSFER' });
   settleRefund({ refund: requested.refund, receiptId: receipt.receiptId, mode: pi.mode });
-  emitSafely(tenant.id, 'refund.settled', {
+  emitSafely(tenant.id, pi.mode === 'sandbox' ? 'refund.settled' : 'refund.awaiting_transfer', {
     refundId: requested.refund.id,
     paymentId: payment.id,
     amountPi: requested.refund.amountPi,
@@ -6416,10 +6480,20 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('forbidden');
     return;
   }
+  // Clean URLs (/app) serve the page shell (public/app.html), as on Vercel.
+  let resolved = target;
+  if (!path.extname(target)) {
+    try {
+      await fs.access(target + '.html');
+      resolved = target + '.html';
+    } catch {
+      /* not a page */
+    }
+  }
   try {
-    const data = await fs.readFile(target);
+    const data = await fs.readFile(resolved);
     res.writeHead(200, {
-      'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+      'Content-Type': MIME[path.extname(resolved).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       // Everything this app needs is same-origin. Two pages carry an inline module

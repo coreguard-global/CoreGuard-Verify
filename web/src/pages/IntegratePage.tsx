@@ -188,7 +188,7 @@ export default function IntegratePage() {
                   <li>Sandbox key and test plan</li>
                   <li>Go live with a licensed partner</li>
                 </ol>
-                <a className="btn btn-ghost btn-sm mt-14" href="/partner.html">
+                <a className="btn btn-ghost btn-sm mt-14" href="/partner">
                   Partner gateway
                 </a>
               </div>
@@ -218,7 +218,7 @@ export default function IntegratePage() {
                 </div>
                 <p className="small muted">
                   The complete list is in <a href="/llms-full.txt">llms-full.txt</a> and the live{' '}
-                  <a href="/docs.html">API reference</a>. Routes are checked against the spec in CI, so the document
+                  <a href="/docs">API reference</a>. Routes are checked against the spec in CI, so the document
                   cannot drift from the server.
                 </p>
                 <div className="table-wrap mt-14">
@@ -307,7 +307,7 @@ export default function IntegratePage() {
                   Keep the shield unmodified. Core Orange <code>#FF8A00</code>, Deep Core{' '}
                   <code>#0B0F14</code>, Ice White <code>#F5F7FA</code>.
                 </p>
-                <a className="btn btn-ghost btn-block btn-sm mt-14" href="/brand.html">
+                <a className="btn btn-ghost btn-block btn-sm mt-14" href="/brand">
                   Brand assets
                 </a>
               </div>

@@ -488,7 +488,7 @@ export default function SanadPage() {
                                 {paid ? 'paid' : late ? 'overdue' : 'pending'}
                               </span>
                               {inst.receiptId && (
-                                <a className="tiny" href={`/verify.html?receipt=${encodeURIComponent(inst.receiptId)}`}>
+                                <a className="tiny" href={`/verify?receipt=${encodeURIComponent(inst.receiptId)}`}>
                                   receipt
                                 </a>
                               )}
@@ -950,7 +950,7 @@ export default function SanadPage() {
                                 {t.status === 'paid' ? (
                                   <span className="pill pill-allow">paid</span>
                                 ) : (
-                                  <a className="btn btn-ghost btn-sm" href={`/app.html?invoice=${encodeURIComponent(t.invoiceId)}`}>
+                                  <a className="btn btn-ghost btn-sm" href={`/app?invoice=${encodeURIComponent(t.invoiceId)}`}>
                                     Pay tranche {t.seq}
                                   </a>
                                 )}
@@ -1026,7 +1026,7 @@ export default function SanadPage() {
                                   {inst.status === 'paid' ? (
                                     <span className="pill pill-allow">paid</span>
                                   ) : iAmBorrower && s.status === 'open' ? (
-                                    <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(inst.invoiceId)}`}>
+                                    <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(inst.invoiceId)}`}>
                                       Pay installment {inst.seq}
                                       {instOverdue ? ' (overdue)' : ''}
                                     </a>
@@ -1040,12 +1040,12 @@ export default function SanadPage() {
                             })}
                             <div className="flex flex-wrap mt-14" style={{ gap: 8 }}>
                               {s.collateralStatus === 'pending' && iAmBorrower && s.collateralInvoiceId && (
-                                <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.collateralInvoiceId)}`}>
+                                <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(s.collateralInvoiceId)}`}>
                                   Pay collateral deposit {fmtPi(s.collateralPi || 0)}
                                 </a>
                               )}
                               {s.guarantorStakeStatus === 'pending' && s.guarantorStakeInvoiceId && s.guarantorUsername?.toLowerCase() === me.toLowerCase() && (
-                                <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.guarantorStakeInvoiceId)}`}>
+                                <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(s.guarantorStakeInvoiceId)}`}>
                                   Pay guarantor stake {fmtPi(s.guarantorStakePi || 0)}
                                 </a>
                               )}
@@ -1110,7 +1110,7 @@ export default function SanadPage() {
                                 </>
                               )}
                               {iAmBorrower && s.status === 'open' && !s.installments?.length && s.repayInvoiceId && (
-                                <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(s.repayInvoiceId)}`}>
+                                <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(s.repayInvoiceId)}`}>
                                   Repay {fmtPi(s.amountPi)}
                                 </a>
                               )}
@@ -1143,7 +1143,7 @@ export default function SanadPage() {
                   closed only by a real payment receipt.
                 </p>
                 <p className="small muted mt-14">
-                  Repaid-on-time sanads also build your <a href="/profile.html">trust profile</a> — the one
+                  Repaid-on-time sanads also build your <a href="/profile">trust profile</a> — the one
                   reputation in Pi nobody can buy or fake, because it is counted from settled receipts alone.
                 </p>
               </div>

@@ -176,10 +176,10 @@ export default function ProfilePage() {
                   <button className="btn btn-ghost btn-sm" onClick={() => void exportTrust()}>
                     Export verifiable trust statement
                   </button>
-                  <a className="btn btn-ghost btn-sm" href="/store.html">
+                  <a className="btn btn-ghost btn-sm" href="/store">
                     Pioneer store
                   </a>
-                  <a className="btn btn-ghost btn-sm" href="/sanad.html">
+                  <a className="btn btn-ghost btn-sm" href="/sanad">
                     Create a sanad
                   </a>
                 </div>

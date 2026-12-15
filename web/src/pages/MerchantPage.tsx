@@ -66,7 +66,7 @@ export default function MerchantPage() {
   const [notifTitle, setNotifTitle] = useState('');
   const [notifBody, setNotifBody] = useState('');
   const [notifUid, setNotifUid] = useState('');
-  const [notifSubroute, setNotifSubroute] = useState('/sanad.html');
+  const [notifSubroute, setNotifSubroute] = useState('/sanad');
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -232,7 +232,7 @@ export default function MerchantPage() {
     try {
       await api('/api/notifications', {
         method: 'POST',
-        body: { notifications: [{ title: notifTitle.trim(), body: notifBody.trim(), user_uid: notifUid.trim(), subroute: notifSubroute.trim() || '/sanad.html' }] },
+        body: { notifications: [{ title: notifTitle.trim(), body: notifBody.trim(), user_uid: notifUid.trim(), subroute: notifSubroute.trim() || '/sanad' }] },
       });
       toast('Notification sent through Pi', 'ok');
     } catch (err) {
@@ -495,7 +495,7 @@ export default function MerchantPage() {
                         {!summary?.payments?.length ? (
                           <tr>
                             <td colSpan={6} className="dim small">
-                              No payments yet. <a href="/app.html">Run one from Pay &amp; Verify →</a>
+                              No payments yet. <a href="/app">Run one from Pay &amp; Verify →</a>
                             </td>
                           </tr>
                         ) : (
@@ -623,7 +623,7 @@ export default function MerchantPage() {
                     </div>
                     <div className="field mt-8">
                       <label htmlFor="notif-subroute">Open route (starts with /)</label>
-                      <input id="notif-subroute" type="text" placeholder="/sanad.html" value={notifSubroute} onChange={(e) => setNotifSubroute(e.target.value)} />
+                      <input id="notif-subroute" type="text" placeholder="/sanad" value={notifSubroute} onChange={(e) => setNotifSubroute(e.target.value)} />
                     </div>
                     <button className="btn btn-ghost btn-sm mt-8" onClick={() => void sendNotification()}>
                       Send notification

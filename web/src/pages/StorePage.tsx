@@ -331,11 +331,11 @@ export default function StorePage() {
                             </span>
                           </span>
                           {p.depositStatus === 'pending' && p.depositInvoiceId && p.buyerUsername === user.username ? (
-                            <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(p.depositInvoiceId)}`}>
+                            <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(p.depositInvoiceId)}`}>
                               Pay deposit {fmtPi(p.depositPi || 0)}
                             </a>
                           ) : p.status === 'active' && next && p.buyerUsername === user.username ? (
-                            <a className="btn btn-primary btn-sm" href={`/app.html?invoice=${encodeURIComponent(next.invoiceId)}`}>
+                            <a className="btn btn-primary btn-sm" href={`/app?invoice=${encodeURIComponent(next.invoiceId)}`}>
                               Pay installment {next.seq} · {fmtPi(next.amountPi)}
                             </a>
                           ) : (
@@ -373,7 +373,7 @@ export default function StorePage() {
                         <p className="tiny dim mt-8">
                           by {i.username} · {i.sales ?? 0} sold
                         </p>
-                        <a className="btn btn-primary btn-block mt-14" href={`/app.html?invoice=${encodeURIComponent(i.invoiceId)}`}>
+                        <a className="btn btn-primary btn-block mt-14" href={`/app?invoice=${encodeURIComponent(i.invoiceId)}`}>
                           Buy with Pi
                         </a>
                         <div className="flex mt-8" style={{ gap: 8 }}>

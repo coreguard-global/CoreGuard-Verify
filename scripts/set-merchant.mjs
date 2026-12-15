@@ -76,7 +76,9 @@ if (args[0] === '--clear') {
   process.exit(0);
 }
 
-const uid = String(HANDOVER ? args[1] : args[0]).trim();
+if (HANDOVER && !String(args[1] || '').trim()) fail('--handover needs the new owner uid: --handover <uid> [username]');
+const uid = String(HANDOVER ? args[1] : args[0] ?? '').trim();
+if (!uid || uid === 'undefined') fail('a uid is required');
 const username = String(HANDOVER ? args[2] : args[1] || '').trim() || uid;
 if (!HANDOVER && !args[0]) fail('a uid is required');
 if (!uid || uid.length > 128 || /\s/.test(uid)) fail('uid must be a non-empty, whitespace-free string (<= 128 chars)');

@@ -293,7 +293,7 @@ app.post('/api/payments/complete', async (req, res) => {
                   The lab can inject <code>no_txid</code>, <code>transport_down</code> and amount or payee drift,
                   so a developer can test the unhappy paths without waiting for a real incident.
                 </p>
-                <a className="btn btn-ghost btn-block btn-sm mt-14" href="/attack.html">
+                <a className="btn btn-ghost btn-block btn-sm mt-14" href="/attack">
                   Open the lab
                 </a>
               </div>

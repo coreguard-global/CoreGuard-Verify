@@ -164,7 +164,9 @@ export async function handleOAuthRedirect(): Promise<SessionUser | null> {
       /* ignore */
     }
   };
-  if (params.get('state') !== expected) {
+  const returned = params.get('state');
+  // A link with no state, or a tab with no stored state, never signs anyone in.
+  if (!expected || !returned || returned !== expected) {
     scrub();
     const err = new Error('Pi sign-in state mismatch — refusing the returned token') as Error & { code?: string };
     err.code = 'OAUTH_STATE_MISMATCH';

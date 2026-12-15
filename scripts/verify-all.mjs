@@ -271,13 +271,13 @@ const main = async () => {
     );
     ok(
       'integration page is built and linked from the header',
-      readPage('integrate.html').includes('id="root"') && layoutSrc.includes("'/integrate.html'")
+      readPage('integrate.html').includes('id="root"') && layoutSrc.includes("'/integrate'")
     );
     ok(
       'header and footer link to how-it-works, and the partner anchor exists',
-      layoutSrc.includes("href: '/how-it-works.html'") &&
-        layoutSrc.includes('href="/how-it-works.html"') &&
-        layoutSrc.includes('href="/how-it-works.html#partners"') &&
+      layoutSrc.includes("href: '/how-it-works'") &&
+        layoutSrc.includes('href="/how-it-works"') &&
+        layoutSrc.includes('href="/how-it-works#partners"') &&
         howSrc.includes('id="partners"'),
       'see Layout PRIMARY_LINKS/FooterFull and HowItWorksPage'
     );
@@ -4761,7 +4761,7 @@ const main = async () => {
         roadmapSource.includes('Pi Launchpad') &&
         roadmapSource.includes('Q4 2027') &&
         roadmapSource.includes('VERIFIED ≠ SAFE') &&
-        layoutSource.includes('/roadmap.html') &&
+        layoutSource.includes('/roadmap') &&
         arSource.includes('خارطة الطريق'),
       'see web/src/pages/RoadmapPage.tsx'
     );

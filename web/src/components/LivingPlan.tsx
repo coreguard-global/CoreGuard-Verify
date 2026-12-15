@@ -349,7 +349,7 @@ export function LivingPlan() {
         >
           Copy plan link
         </button>
-        <a className="btn btn-primary btn-sm" href={`/app.html?amountUsd=${plan.amount}&tranches=${plan.tranches}`}>
+        <a className="btn btn-primary btn-sm" href={`/app?amountUsd=${plan.amount}&tranches=${plan.tranches}`}>
           Open this plan in the app
         </a>
         <span className="lp-fine">Preview only · binding plan after Pi sign-in · settles in Pi only</span>

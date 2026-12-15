@@ -1922,3 +1922,11 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255,138,0,.5) transparent; }
   .lane-rail-in { gap: 8px; min-height: 32px; }
   .lane-rail-keys kbd { display: none; }
 }
+
+/* ===== CoreGuard 2026 refresh: crash screen ===== */
+.crash { min-height: 80vh; display: grid; place-content: center; justify-items: center; gap: 16px; text-align: center; padding: 32px 22px; position: relative; z-index: 1; }
+.crash img { filter: drop-shadow(0 12px 40px rgba(255,138,0,.55)); }
+.crash h1 { font-size: clamp(26px, 5vw, 40px); color: var(--ice); }
+.crash p { color: var(--muted); max-width: 460px; }
+.crash-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.crash-detail { font-size: 11px; color: var(--muted-2); max-width: 520px; word-break: break-word; }

@@ -220,8 +220,8 @@ export default function RoadmapPage() {
               </p>
               <div className="flex flex-wrap" style={{ gap: 10 }}>
                 <a className="btn btn-primary" href="/bnpl.html">See BNPL live</a>
-                <a className="btn" href="/partner.html">Partner with CoreGuard</a>
-                <a className="btn" href="/brand.html">Brand identity</a>
+                <a className="btn" href="/partner">Partner with CoreGuard</a>
+                <a className="btn" href="/brand">Brand identity</a>
               </div>
               <p className="small muted" style={{ marginTop: 14 }}>
                 Honest gates, stated plainly: the Soroban escrow is built and tested (11/11) but not yet deployed —

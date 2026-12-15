@@ -22,6 +22,8 @@ import { fromStroops, sumPi, toStroops } from './mandates.mjs';
 export const REFUND_REQUESTED = 'REQUESTED';
 export const REFUND_SETTLED = 'SETTLED';
 export const REFUND_REFUSED = 'REFUSED';
+/** Live mode: approved, but no Pi has moved until the operator's transfer is confirmed. */
+export const REFUND_AWAITING_TRANSFER = 'AWAITING_TRANSFER';
 
 export const DISPUTE_OPEN = 'OPEN';
 export const DISPUTE_RESOLVED = 'RESOLVED';
@@ -103,8 +105,8 @@ export function requestRefund({ payment, tenant, amountPi, reason, actor = null,
     requestedBy: actor,
     receiptId: null,
   };
+  // Append-only: dropping old records would make a refunded payment refundable again.
   refunds().unshift(refund);
-  if (refunds().length > 1000) refunds().length = 1000;
   save();
   event('refund.requested', { refundId: refund.id, paymentId: payment.id, amountPi: amount, tenantId: tenant.id, actor });
   return { ok: true, refund };
@@ -112,10 +114,13 @@ export function requestRefund({ payment, tenant, amountPi, reason, actor = null,
 
 /** Seal the settlement. The caller supplies the receipt builder (index.mjs owns keys). */
 export function settleRefund({ refund, receiptId, mode }) {
-  refund.status = REFUND_SETTLED;
-  refund.settledAt = new Date().toISOString();
+  // A record is not a transfer. Outside the sandbox the refund waits for the
+  // operator's confirmed Pi transfer; it is never shown as settled before that.
+  refund.status = mode === 'sandbox' ? REFUND_SETTLED : REFUND_AWAITING_TRANSFER;
+  refund.settledAt = mode === 'sandbox' ? new Date().toISOString() : null;
+  refund.approvedAt = new Date().toISOString();
   refund.receiptId = receiptId;
-  refund.settlement = mode === 'sandbox' ? 'SANDBOX_RECORDED' : 'PLATFORM_REFUND';
+  refund.settlement = mode === 'sandbox' ? 'SANDBOX_RECORDED' : 'TRANSFER_PENDING';
   save();
   event('refund.settled', {
     refundId: refund.id,

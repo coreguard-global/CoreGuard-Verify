@@ -167,7 +167,7 @@ export default function BnplPage() {
           referencePriceUsd: '1',
           lang: lang === 'ar' ? 'ar' : 'en',
           endpoint: window.location.origin,
-          ctaUrl: '/app.html',
+          ctaUrl: '/app',
         });
         if (result && typeof result.catch === 'function') result.catch(() => {});
         const branded = win.CoreGuardBNPL.mountBnpl({
@@ -177,7 +177,7 @@ export default function BnplPage() {
           referencePriceUsd: '1',
           lang: lang === 'ar' ? 'ar' : 'en',
           endpoint: window.location.origin,
-          ctaUrl: '/app.html',
+          ctaUrl: '/app',
           brandName: 'Souq Pi',
           brandColor: '#7C3AED',
         });
@@ -230,7 +230,7 @@ export default function BnplPage() {
             <p className="hero-note">Testnet prototype · world-readable evidence · no revenue or partners claimed</p>
             <p className="hero-note">
               This page is checkout installments. A promise between two people is{' '}
-              <a href="/sanad.html" style={{ color: 'var(--orange-hi)' }}>
+              <a href="/sanad" style={{ color: 'var(--orange-hi)' }}>
                 Sanad
               </a>
               .
@@ -431,10 +431,10 @@ export default function BnplPage() {
                 widget.
               </p>
               <div className="hero-actions" style={{ justifyContent: 'center' }}>
-                <a className="btn btn-primary btn-lg" href="/partner.html">
+                <a className="btn btn-primary btn-lg" href="/partner">
                   Read the partner brief
                 </a>
-                <a className="btn btn-ghost btn-lg" href="/developers.html">
+                <a className="btn btn-ghost btn-lg" href="/developers">
                   Integration kit
                 </a>
               </div>

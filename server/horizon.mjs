@@ -85,7 +85,8 @@ export function createHorizonVerifier({
       (record) =>
         record?.to === payee &&
         normalizeAmount(record.amount) === expectedAmount &&
-        (record.asset_type === 'native' || record.asset_code === 'PI')
+        // Only the native asset is Pi. Anyone can issue a token named "PI".
+        record.asset_type === 'native'
     );
     if (!match) {
       return {
@@ -103,7 +104,7 @@ export function createHorizonVerifier({
         from: match.from ?? null,
         to: match.to,
         amount: match.amount,
-        asset: match.asset_code || 'native',
+        asset: 'native',
         txid,
         createdAt: tx.json.created_at ?? null,
       },

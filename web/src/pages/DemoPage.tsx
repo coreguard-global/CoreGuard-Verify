@@ -230,8 +230,8 @@ export default function DemoPage() {
         <>
           Receipt <code>{shortId(receiptId, 16, 6)}</code> authorized before settlement, replayed identically,
           and folded into today&rsquo;s anchor. Open it in the{' '}
-          <a href={`/verify.html?id=${encodeURIComponent(receiptId)}`}>verifier</a> or the{' '}
-          <a href="/attack.html">attack lab</a>.
+          <a href={`/verify?id=${encodeURIComponent(receiptId)}`}>verifier</a> or the{' '}
+          <a href="/attack">attack lab</a>.
         </>,
       );
     } catch (err) {
@@ -285,7 +285,7 @@ export default function DemoPage() {
   }, [signIn]);
 
   return (
-    <PageChrome footer="none" extraLinks={[{ href: '/demo.html', label: 'Judge demo' }]}>
+    <PageChrome footer="none" extraLinks={[{ href: '/demo', label: 'Judge demo' }]}>
       <main id="main" className="page">
         <div className="wrap">
           <div className="page-hd">
@@ -358,7 +358,7 @@ export default function DemoPage() {
                   <button className="btn btn-primary" id="btn-run" disabled={running} onClick={() => void runDemo()}>
                     Run the full demo
                   </button>
-                  <a className="btn btn-ghost" href="/app.html">
+                  <a className="btn btn-ghost" href="/app">
                     Open the full checkout
                   </a>
                 </div>

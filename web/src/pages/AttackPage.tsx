@@ -206,7 +206,7 @@ export default function AttackPage() {
               <div className="card">
                 <div className="card-hd">
                   <h3>Receipt produced by the attempt</h3>
-                  <a className="tiny" href="/verify.html">
+                  <a className="tiny" href="/verify">
                     verifier →
                   </a>
                 </div>
@@ -215,7 +215,7 @@ export default function AttackPage() {
                     <>
                       <ReceiptBlock receipt={result.receipt} />
                       <div className="flex-between mt-14 flex-wrap">
-                        <a className="tiny" href={`/verify.html?id=${encodeURIComponent(result.receipt.receiptId)}`}>
+                        <a className="tiny" href={`/verify?id=${encodeURIComponent(result.receipt.receiptId)}`}>
                           verify this receipt independently →
                         </a>
                         <span className="tiny dim mono">{shortId(result.receipt.receiptId, 14, 5)}</span>

@@ -30,7 +30,7 @@ const PERSONAS: PersonaView[] = [
     ),
     lede: 'One checkout for every mall, merchant, app and factory. Your customer pays in Pi over time. You are designed to be paid at origination by a licensed partner. Every step is sealed in a receipt anyone can verify.',
     primary: { href: '/bnpl.html', label: 'See how it works' },
-    secondary: { href: '/partner.html', label: 'Add it to your checkout' },
+    secondary: { href: '/partner', label: 'Add it to your checkout' },
   },
   {
     id: 'seller',
@@ -43,7 +43,7 @@ const PERSONAS: PersonaView[] = [
       </>
     ),
     lede: 'Add one card at checkout. Your customer pays in Pi over time; a licensed partner is designed to pay you at origination. Every step carries a receipt you can check.',
-    primary: { href: '/partner.html', label: 'Add it to your checkout' },
+    primary: { href: '/partner', label: 'Add it to your checkout' },
     secondary: { href: '/bnpl.html', label: 'See the buyer view' },
   },
   {
@@ -57,8 +57,8 @@ const PERSONAS: PersonaView[] = [
       </>
     ),
     lede: 'Add CoreGuard BNPL to any app, mall or factory. White-label colours, English and Arabic, no keys in the widget, and settlement in Pi only.',
-    primary: { href: '/developers.html', label: 'Read the integration kit' },
-    secondary: { href: '/partner.html', label: 'Partner brief' },
+    primary: { href: '/developers', label: 'Read the integration kit' },
+    secondary: { href: '/partner', label: 'Partner brief' },
   },
 ];
 
@@ -409,7 +409,7 @@ export default function HomePage() {
               <a className="btn btn-primary btn-lg" href="/bnpl.html">
                 Try the live widget
               </a>
-              <a className="btn btn-ghost btn-lg" href="/partner.html">
+              <a className="btn btn-ghost btn-lg" href="/partner">
                 Read the partner brief
               </a>
             </div>
@@ -512,7 +512,7 @@ export default function HomePage() {
                     Rewrite the amount mid-flight, swap the payee, replay an authorization, kill the verifier.
                     Each one produces a receipt that shows why it was refused.
                   </p>
-                  <a className="btn btn-ghost btn-block mt-14" href="/attack.html">
+                  <a className="btn btn-ghost btn-block mt-14" href="/attack">
                     Open the attack lab
                   </a>
                 </div>
@@ -528,7 +528,7 @@ export default function HomePage() {
                     <br />
                     <span className="k">await</span> guard.complete({'{'} intentId, paymentId, txid {'}'});
                   </pre>
-                  <a className="btn btn-ghost btn-block mt-14" href="/developers.html">
+                  <a className="btn btn-ghost btn-block mt-14" href="/developers">
                     Integration kit
                   </a>
                 </div>

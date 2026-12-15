@@ -62,7 +62,7 @@ export default function TermsPage() {
               <p className="small muted" style={pStyle}>
                 The software is provided &ldquo;as is&rdquo;, without warranty of any kind. The code is open source
                 under the MIT License; the brand and documentation are protected. See the{' '}
-                <a href="/privacy.html">Privacy policy</a> for what is stored and what is never touched.
+                <a href="/privacy">Privacy policy</a> for what is stored and what is never touched.
               </p>
             </section>
           </div>

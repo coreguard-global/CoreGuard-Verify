@@ -183,3 +183,31 @@ test("the facilitator client talks to a facilitator server over HTTP", async () 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("a failed handler is not charged", async () => {
+  const { fixture, facilitator } = stack();
+  let settled = 0;
+  const middleware = createX402Middleware({
+    facilitator: { verify: (a) => facilitator.verify(a), settle: async (a) => { settled += 1; return facilitator.settle(a); } },
+    accepts: [fixture.requirements],
+    resource: { url: "https://api.example.com/robot-action" },
+    handler: async () => ({ status: 500, body: { error: "boom" } }),
+  });
+  const result = await middleware.process({ headers: { "PAYMENT-SIGNATURE": encodePaymentSignature(fixture.paymentPayload) } });
+  assert.equal(result.status, 500);
+  assert.equal(settled, 0);
+  assert.equal(result.headers["PAYMENT-RESPONSE"], undefined);
+});
+
+test("a facilitator whose verify returns a Promise is accepted", async () => {
+  const { fixture, facilitator } = stack();
+  const middleware = createX402Middleware({
+    facilitator: { verify: async (a) => facilitator.verify(a), settle: (a) => facilitator.settle(a) },
+    accepts: [fixture.requirements],
+    resource: { url: "https://api.example.com/robot-action" },
+    handler: async () => ({ status: 200, body: { delivered: true } }),
+  });
+  const result = await middleware.process({ headers: { "PAYMENT-SIGNATURE": encodePaymentSignature(fixture.paymentPayload) } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.delivered, true);
+});

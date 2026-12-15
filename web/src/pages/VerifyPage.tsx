@@ -350,7 +350,7 @@ export default function VerifyPage() {
                     <p className="small muted">loading…</p>
                   ) : !recent.length ? (
                     <p className="small muted">
-                      No receipts yet. <a href="/app.html">Run a payment</a> or <a href="/attack.html">an attack</a>.
+                      No receipts yet. <a href="/app">Run a payment</a> or <a href="/attack">an attack</a>.
                     </p>
                   ) : (
                     recent.map((r) => (

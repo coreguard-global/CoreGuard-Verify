@@ -91,7 +91,7 @@ export function LaneRail() {
             'checking…'
           )}
         </span>
-        <a className="lane-rail-keys" href="/verify.html" title="Verify a receipt without an account">
+        <a className="lane-rail-keys" href="/verify" title="Verify a receipt without an account">
           Verify <kbd>⌘K</kbd>
         </a>
       </div>
@@ -139,7 +139,7 @@ export function LaneRail() {
             ) : (
               <span className="lane-other">The {other} app is not linked in this deployment.</span>
             )}
-            <a className="btn btn-primary btn-sm" href="/developers.html#capabilities">
+            <a className="btn btn-primary btn-sm" href="/developers#capabilities">
               Capability matrix
             </a>
           </div>
@@ -171,9 +171,9 @@ export const PRODUCT_GROUPS: ProductGroup[] = [
     label: 'Buy in Pi',
     items: [
       { name: 'SANAD', mark: 'SAN', href: '/bnpl.html', note: 'Buy now, pay later', status: 'BUILT' },
-      { name: 'SOUQ', mark: 'SOU', href: '/store.html', note: 'Pioneer storefront', status: 'BUILT' },
-      { name: 'HADIA', mark: 'HAD', href: '/charity.html', note: 'Gifts with receipts', status: 'BUILT' },
-      { name: 'DAWRA', mark: 'DAW', href: '/circle.html', note: 'Savings circles', status: 'BUILT' },
+      { name: 'SOUQ', mark: 'SOU', href: '/store', note: 'Pioneer storefront', status: 'BUILT' },
+      { name: 'HADIA', mark: 'HAD', href: '/charity', note: 'Gifts with receipts', status: 'BUILT' },
+      { name: 'DAWRA', mark: 'DAW', href: '/circle', note: 'Savings circles', status: 'BUILT' },
     ],
   },
   {
@@ -181,26 +181,26 @@ export const PRODUCT_GROUPS: ProductGroup[] = [
     label: 'Finance',
     items: [
       { name: 'SAKK', mark: 'SAK', href: '/roadmap.html', note: 'Prepaid card, licensed partners', status: 'ROADMAP' },
-      { name: 'SALAF', mark: 'SAL', href: '/merchant.html', note: 'Settled-invoice advances', status: 'PARTIAL' },
+      { name: 'SALAF', mark: 'SAL', href: '/merchant', note: 'Settled-invoice advances', status: 'PARTIAL' },
       { name: 'QARD', mark: 'QAR', href: '/roadmap.html', note: 'Loans priced from evidence', status: 'PARTIAL' },
       { name: 'ZAYN', mark: 'ZAY', href: '/roadmap.html', note: 'Travel, home and beauty', status: 'PARTIAL' },
       { name: 'TARIQ', mark: 'TAR', href: '/roadmap.html', note: 'Auto financing', status: 'PARTIAL' },
-      { name: 'NAMAA', mark: 'NAM', href: '/circle.html', note: 'Growth and savings', status: 'ROADMAP' },
-      { name: 'MIZAN', mark: 'MIZ', href: '/merchant.html', note: 'Business and payroll', status: 'PARTIAL' },
+      { name: 'NAMAA', mark: 'NAM', href: '/circle', note: 'Growth and savings', status: 'ROADMAP' },
+      { name: 'MIZAN', mark: 'MIZ', href: '/merchant', note: 'Business and payroll', status: 'PARTIAL' },
     ],
   },
   {
     id: 'trust',
     label: 'Trust & tools',
     items: [
-      { name: 'Verify', mark: 'VER', href: '/verify.html', note: 'Check any receipt', status: 'BUILT' },
-      { name: 'Attack lab', mark: 'ATK', href: '/attack.html', note: 'Try to break it', status: 'BUILT' },
-      { name: 'Trust profile', mark: 'PRO', href: '/profile.html', note: 'Reputation from receipts', status: 'BUILT' },
-      { name: 'Merchant hub', mark: 'MER', href: '/merchant.html', note: 'Price book and payments', status: 'BUILT' },
-      { name: 'Developers', mark: 'DEV', href: '/developers.html', note: 'Capability matrix', status: 'BUILT' },
-      { name: 'Docs', mark: 'DOC', href: '/docs.html', note: 'API reference', status: 'BUILT' },
-      { name: 'Partners', mark: 'PAR', href: '/partner.html', note: 'Integration kit', status: 'BUILT' },
-      { name: 'Brand', mark: 'BRA', href: '/brand.html', note: 'Logo, colour, voice', status: 'BUILT' },
+      { name: 'Verify', mark: 'VER', href: '/verify', note: 'Check any receipt', status: 'BUILT' },
+      { name: 'Attack lab', mark: 'ATK', href: '/attack', note: 'Try to break it', status: 'BUILT' },
+      { name: 'Trust profile', mark: 'PRO', href: '/profile', note: 'Reputation from receipts', status: 'BUILT' },
+      { name: 'Merchant hub', mark: 'MER', href: '/merchant', note: 'Price book and payments', status: 'BUILT' },
+      { name: 'Developers', mark: 'DEV', href: '/developers', note: 'Capability matrix', status: 'BUILT' },
+      { name: 'Docs', mark: 'DOC', href: '/docs', note: 'API reference', status: 'BUILT' },
+      { name: 'Partners', mark: 'PAR', href: '/partner', note: 'Integration kit', status: 'BUILT' },
+      { name: 'Brand', mark: 'BRA', href: '/brand', note: 'Logo, colour, voice', status: 'BUILT' },
       { name: 'Roadmap', mark: 'ROA', href: '/roadmap.html', note: 'What is not built yet', status: 'BUILT' },
     ],
   },
@@ -278,7 +278,7 @@ export function ProductMega({ isAdmin = false }: { isAdmin?: boolean }) {
         <div className="product-panel" id="product-panel" role="menu" aria-label="Products" onKeyDown={onPanelKey}>
           <div className="product-panel-top">
             <span className="product-panel-title">Eleven Pi services. One receipt engine.</span>
-            <a href="/brand.html" className="product-panel-brand">
+            <a href="/brand" className="product-panel-brand">
               Brand system ↗
             </a>
           </div>
@@ -341,24 +341,24 @@ interface Command {
 
 const COMMANDS: Command[] = [
   { href: '/bnpl.html', label: 'Build a plan', note: 'Living plan, collar and widget', group: 'Buy', keys: 'bnpl plan installment buy' },
-  { href: '/app.html', label: 'Pay an invoice', note: 'Sign in with Pi and pay', group: 'Buy', keys: 'pay invoice pi app' },
-  { href: '/store.html', label: 'Pioneer store', note: 'Buy or sell digital items', group: 'Buy', keys: 'store shop sell' },
-  { href: '/circle.html', label: 'Savings circles', note: 'DAWRA, ordered coverage', group: 'Buy', keys: 'circle savings dawra' },
-  { href: '/sanad.html', label: 'Sanad promises', note: 'A promise between two people', group: 'Buy', keys: 'sanad promise' },
-  { href: '/charity.html', label: 'Charity box', note: 'Gifts with evidence', group: 'Buy', keys: 'charity hadia gift' },
-  { href: '/verify.html', label: 'Verify a receipt', note: 'No account needed', group: 'Trust', keys: 'verify receipt proof check' },
-  { href: '/attack.html', label: 'Attack lab', note: 'Run the adversarial cases', group: 'Trust', keys: 'attack adversarial block' },
-  { href: '/profile.html', label: 'Trust profile', note: 'Reputation from receipts', group: 'Trust', keys: 'profile trust reputation' },
-  { href: '/developers.html', label: 'Developers', note: 'Capability matrix and API', group: 'Build', keys: 'developer api capability' },
-  { href: '/docs.html', label: 'API docs', note: 'Every endpoint', group: 'Build', keys: 'docs api endpoint reference' },
+  { href: '/app', label: 'Pay an invoice', note: 'Sign in with Pi and pay', group: 'Buy', keys: 'pay invoice pi app' },
+  { href: '/store', label: 'Pioneer store', note: 'Buy or sell digital items', group: 'Buy', keys: 'store shop sell' },
+  { href: '/circle', label: 'Savings circles', note: 'DAWRA, ordered coverage', group: 'Buy', keys: 'circle savings dawra' },
+  { href: '/sanad', label: 'Sanad promises', note: 'A promise between two people', group: 'Buy', keys: 'sanad promise' },
+  { href: '/charity', label: 'Charity box', note: 'Gifts with evidence', group: 'Buy', keys: 'charity hadia gift' },
+  { href: '/verify', label: 'Verify a receipt', note: 'No account needed', group: 'Trust', keys: 'verify receipt proof check' },
+  { href: '/attack', label: 'Attack lab', note: 'Run the adversarial cases', group: 'Trust', keys: 'attack adversarial block' },
+  { href: '/profile', label: 'Trust profile', note: 'Reputation from receipts', group: 'Trust', keys: 'profile trust reputation' },
+  { href: '/developers', label: 'Developers', note: 'Capability matrix and API', group: 'Build', keys: 'developer api capability' },
+  { href: '/docs', label: 'API docs', note: 'Every endpoint', group: 'Build', keys: 'docs api endpoint reference' },
   { href: '/integrate.html', label: 'Connect / llms.txt', note: 'For apps and AI agents', group: 'Build', keys: 'integrate llms agent' },
-  { href: '/merchant.html', label: 'Merchant hub', note: 'Price book and payments', group: 'Build', keys: 'merchant price book' },
-  { href: '/partner.html', label: 'Partners', note: 'Add the gateway', group: 'Build', keys: 'partner gateway' },
+  { href: '/merchant', label: 'Merchant hub', note: 'Price book and payments', group: 'Build', keys: 'merchant price book' },
+  { href: '/partner', label: 'Partners', note: 'Add the gateway', group: 'Build', keys: 'partner gateway' },
   { href: '/how-it-works.html', label: 'How it works', note: 'Four barriers and the collar', group: 'Learn', keys: 'how works collar barrier' },
-  { href: '/brand.html', label: 'Brand identity', note: 'Logo, colour, voice', group: 'Learn', keys: 'brand logo colour voice' },
+  { href: '/brand', label: 'Brand identity', note: 'Logo, colour, voice', group: 'Learn', keys: 'brand logo colour voice' },
   { href: '/roadmap.html', label: 'Roadmap', note: 'What is not built yet', group: 'Learn', keys: 'roadmap cube energy' },
-  { href: '/privacy.html', label: 'Privacy', note: 'What is stored', group: 'Learn', keys: 'privacy data' },
-  { href: '/terms.html', label: 'Terms', note: 'The rules of the prototype', group: 'Learn', keys: 'terms legal' },
+  { href: '/privacy', label: 'Privacy', note: 'What is stored', group: 'Learn', keys: 'privacy data' },
+  { href: '/terms', label: 'Terms', note: 'The rules of the prototype', group: 'Learn', keys: 'terms legal' },
 ];
 
 const RECEIPT_ID = /^rcpt_[A-Za-z0-9_-]+$/;
@@ -407,12 +407,12 @@ export function CommandDesk() {
   const trimmed = query.trim();
   const results = useMemo(() => {
     if (!trimmed) {
-      return COMMANDS.filter((c) => ['/verify.html', '/bnpl.html', '/app.html', '/attack.html'].includes(c.href));
+      return COMMANDS.filter((c) => ['/verify', '/bnpl.html', '/app', '/attack'].includes(c.href));
     }
     if (RECEIPT_ID.test(trimmed)) {
       return [
         {
-          href: `/verify.html?id=${encodeURIComponent(trimmed)}`,
+          href: `/verify?id=${encodeURIComponent(trimmed)}`,
           label: `Verify ${trimmed.slice(0, 18)}…`,
           note: 'Open the receipt in the independent verifier',
           group: 'Receipt',
@@ -561,9 +561,9 @@ export function MobileDock() {
   const items = [
     { href: '/', label: 'Home', icon: 'home' },
     { href: '/bnpl.html', label: 'Buy', icon: 'buy' },
-    { href: '/app.html', label: 'Pay', icon: 'pi', center: true },
-    { href: '/verify.html', label: 'Verify', icon: 'verify' },
-    { href: '/profile.html', label: 'Profile', icon: 'profile' },
+    { href: '/app', label: 'Pay', icon: 'pi', center: true },
+    { href: '/verify', label: 'Verify', icon: 'verify' },
+    { href: '/profile', label: 'Profile', icon: 'profile' },
   ];
   return (
     <nav className="app-dock" aria-label="App">

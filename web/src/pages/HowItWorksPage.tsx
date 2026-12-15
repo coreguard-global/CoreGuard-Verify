@@ -647,7 +647,7 @@ export default function HowItWorksPage() {
               <h2 style={{ marginTop: 14 }}>{c.cta.title}</h2>
               <p className="small muted mt-8">{c.cta.body}</p>
               <div className="hero-actions" style={{ justifyContent: 'center' }}>
-                <a className="btn btn-primary btn-lg" href="/partner.html">
+                <a className="btn btn-primary btn-lg" href="/partner">
                   {c.cta.apply}
                 </a>
                 <a className="btn btn-ghost btn-lg" href="/bnpl.html">
