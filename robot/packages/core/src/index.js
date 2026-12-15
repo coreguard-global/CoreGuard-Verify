@@ -10,3 +10,4 @@ export * from "./robot-delegation.js";
 export * from "./robot-sync.js";
 export * from "./robot-anchor.js";
 export * from "./robot-disclosure.js";
+export * from "./robot-mandate.js";

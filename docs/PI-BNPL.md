@@ -533,6 +533,37 @@ rail; when no profile exists the collar result stays on the invoice and
 event log only, with no instruction to post it to. CoreGuard does not
 claim to move funds outside the Pi ledger itself.
 
+## Oracle volatility breaker, micro-hedge lots, grace bridge (2026-12-15)
+
+Three hardening layers sit on top of the collar, all Pi-only and all
+fail-closed:
+
+- **Dynamic oracle circuit breaker.** The reserve-ratio breaker reacts
+  after losses; `assessOracleVolatility` reacts to the price process
+  itself — rolling standard deviation of resolved reference prices,
+  worst peak-to-trough drawdown in the window, and cross-venue
+  dispersion of the last multi-source fix. `CRITICAL` (stddev ≥ 1500 bps,
+  drawdown ≥ 2500 bps, or dispersion ≥ 2000 bps) pauses new originations
+  at quote AND facility creation (`422 ORIGINATION_PAUSED`,
+  `pausedBy: ORACLE_VOLATILITY`) before fresh exposure is written into a
+  crash. `INSUFFICIENT` samples (sandbox) never pause on statistics alone.
+  Every quote carries `oracleBreaker`; the verdict can only tighten the
+  reserve verdict, never loosen it.
+- **Micro-hedge lots.** Each BNPL facility slices every tranche into a
+  settlement leg plus a micro-hedge earmark (default 150 bps of tranche
+  value, `PI_BNPL_MICRO_HEDGE_BPS`, 0–1000) recorded as
+  `facility.bnplMicroHedge.lots[]` and priced onto each invoice collar at
+  intent time. This is USD-value accounting into the Volatility Reserve,
+  settled in Pi — CoreGuard buys, holds and converts no stable asset.
+- **48h default prediction + Smart Grace Bridge.** `assessInstallmentRisk`
+  now forecasts a 48-hour horizon and emits a grace-bridge proposal
+  (7-day extension, max 14). `GET /api/bnpl/default-prediction` streams
+  these advisory forecasts; `POST /api/bnpl/grace-bridge` proposes and
+  `.../accept|reject` decide. A due date moves exactly once, only after
+  borrower acceptance and — where a merchant seller is bound — seller
+  acceptance. Nothing reschedules autonomously (ADR-003 stands), and no
+  recovery-rate percentage is claimed.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,

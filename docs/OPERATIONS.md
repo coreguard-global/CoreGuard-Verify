@@ -331,3 +331,5 @@ Never paste a secret into the chat, a ticket, a log or a screenshot.
 | `429 RATE_LIMITED` | fixed-window budget exhausted | wait for `Retry-After` or tune `PI_RATE_LIMITS` |
 | `403 CSRF_ORIGIN` / `CSRF_SITE` | browser request from another origin | use the app's own origin or allowlist it |
 | `UNKNOWN` verdict | platform did not confirm | check the platform, never treat as success |
+| `422 ORIGINATION_PAUSED` (`pausedBy: ORACLE_VOLATILITY`) | oracle breaker CRITICAL: price stddev/drawdown/venue dispersion past threshold | wait for the rolling window to calm; settlements of existing tranches are unaffected |
+| Resume returns `reconciliation.state: UNKNOWN` | interrupted payment could not be authoritatively re-read yet | keep the payment pending — never deliver against it; the sweeper reconciles server-side and a later resume replays or settles idempotently |

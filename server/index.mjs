@@ -47,10 +47,10 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
-import { addUsd, applyReserveMovement, assessInstallmentRisk, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, planMicroHedgeSlices, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
-import { getPiPriceUsd } from './pi-price.mjs';
+import { getPiPriceUsd, getPriceHistorySnapshot } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
 import { createPiPaymentAdapter } from './pi-adapter.mjs';
 import { buildEvidenceProof, verifyEvidenceProof } from './proof-backend.mjs';
@@ -3082,6 +3082,22 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
       return json(res, 422, { error: err.message, code: 'INVALID_BNPL_VALUE' });
     }
   }
+  // Origination breaker (reserve ratio + oracle volatility): a paused
+  // book refuses new BNPL exposure explicitly instead of widening the tail.
+  if (bnplPlan) {
+    const oracleNow = assessOracleVolatility({ samplesUsd: getPriceHistorySnapshot() });
+    const gate = evaluateOrigination({
+      reserveUsd: String(db().bnplReserveUsd || '0'),
+      openValueUsd: openBnplValueUsd(db().facilities || []),
+      oracle: oracleNow,
+    });
+    // Enforced here on the oracle breaker alone: the reserve-ratio verdict
+    // stays advisory at creation (it is surfaced on every quote), while a
+    // volatility-critical window must never accept fresh collar exposure.
+    if (gate.pausedBy === 'ORACLE_VOLATILITY') {
+      return json(res, 422, { error: 'BNPL origination is paused by the oracle volatility breaker', code: 'ORIGINATION_PAUSED', origination: gate });
+    }
+  }
   const profile = computeProfile(ctx.session.username);
   const terms = facilityTermsFor(profile, purpose, amountPi);
   if (!terms.eligible) {
@@ -3145,6 +3161,15 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     facility.bnplReferencePriceUsd = bnplPlan.referencePriceUsd;
     facility.bnplPlan = bnplPlan;
     facility.bnplTranches = bnplPlan.tranches;
+    // Micro-hedge lots: a small slice of each tranche value earmarked to
+    // the Volatility Reserve (Pi-only accounting, no asset conversion).
+    const microHedgeBps = Number.isFinite(Number(process.env.PI_BNPL_MICRO_HEDGE_BPS))
+      ? Math.max(0, Math.min(1000, Math.trunc(Number(process.env.PI_BNPL_MICRO_HEDGE_BPS))))
+      : 150;
+    facility.bnplMicroHedge = planMicroHedgeSlices({
+      trancheValuesUsd: (bnplPlan.tranches || []).map((t) => t.valueUsd),
+      hedgeBps: microHedgeBps,
+    });
     // Dual-rail settlement switch: a registered tenant profile freezes a
     // signed payout instruction into this facility at origination. The
     // profile never changes customer collar terms — it only routes the
@@ -3546,6 +3571,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
     let priceSource;
     let priceSourcesUsed = null;
     let priceFetchedAt = null;
+    let priceDispersionBps = 0;
     if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
       referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
       priceSource = 'SERVER_ENV';
@@ -3565,6 +3591,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             : `${live.source}_LIVE`;
       priceSourcesUsed = live.sourcesUsed || null;
       priceFetchedAt = new Date(live.fetchedAt).toISOString();
+      priceDispersionBps = live.dispersionBps || 0;
     }
     const termResolution = (body.merchantId || body.mallId) ? resolveSettlementForTerm({ merchantId: body.merchantId, mallId: body.mallId }) : null;
     const requestedTranches = Math.trunc(Number(body.tranches));
@@ -3602,7 +3629,10 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       guarantorStakePi: body.guarantorStakePi != null ? String(body.guarantorStakePi) : '0',
     });
     const openValueUsd = openBnplValueUsd(db().facilities || []);
-    const origination = evaluateOrigination({ reserveUsd, openValueUsd });
+    // Dynamic oracle breaker: rolling price dispersion + venue disagreement
+    // can pause new originations before reserve losses accumulate.
+    const oracleBreaker = assessOracleVolatility({ samplesUsd: getPriceHistorySnapshot(), dispersionBps: priceDispersionBps });
+    const origination = evaluateOrigination({ reserveUsd, openValueUsd, oracle: oracleBreaker });
     const preview =
       body.priceNowUsd != null
         ? settleInstallment({
@@ -3630,7 +3660,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
             note: 'No settlement profile registered for this tenant yet. Customer collar terms are unchanged; the merchant leg settles outside CoreGuard commitment until the tenant registers a profile.',
           };
     }
-    const quote = { plan, origination, preview, creditLine, priceSource, priceSourcesUsed, priceFetchedAt, merchantPayout, currency: 'PI' };
+    const quote = { plan, origination, oracleBreaker, preview, creditLine, priceSource, priceSourcesUsed, priceFetchedAt, merchantPayout, currency: 'PI' };
     // Post-quantum plan attestation: Ed25519 AND ML-DSA-65 over the
     // canonical plan JSON. A failed signing never becomes a fake signature:
     // the quote says pq:null and names the reason.
@@ -3696,6 +3726,141 @@ route('GET', '/api/bnpl/risk-advisory', async (req, res, ctx) => {
     return json(res, 200, { advisory: assessInstallmentRisk({ facility }) });
   }
   json(res, 200, { advisories: visible.slice(0, 50).map((facility) => assessInstallmentRisk({ facility })) });
+});
+
+// Default-prediction stream (deterministic heuristic, 48h horizon).
+// Reads the same settled/overdue evidence as the risk advisory and emits a
+// per-facility forecast plus a Smart Grace Bridge PROPOSAL. It mutates
+// nothing: no date moves and no money moves here (ADR-003).
+route('GET', '/api/bnpl/default-prediction', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const tenant = requestedTenant(req, ctx);
+  const visible = (db().facilities || []).filter(
+    (f) => f.borrowerUid === ctx.session.uid || (tenant && f.merchantId === tenant.id)
+  );
+  const predictions = visible.slice(0, 50).map((facility) => assessInstallmentRisk({ facility }));
+  json(res, 200, {
+    generatedAt: new Date().toISOString(),
+    horizonHours: 48,
+    model: 'deterministic-heuristic-v1',
+    autonomous: false,
+    autoReschedule: false,
+    predictions,
+    graceBridgeProposals: predictions
+      .filter((p) => p.prediction?.graceBridge?.eligible)
+      .map((p) => ({ facilityId: p.facilityId, ...p.prediction.graceBridge })),
+  });
+});
+
+// Smart Grace Bridge: a consensual due-date extension for one tranche.
+// Proposed by borrower or bound seller, applied ONLY after borrower
+// acceptance (and seller acceptance when a merchant seller is bound).
+// The shift is applied exactly once per proposal id; re-accepting an
+// applied bridge is an idempotent replay, never a second shift.
+function graceBridges() {
+  const state = db();
+  if (!Array.isArray(state.graceBridges)) state.graceBridges = [];
+  return state.graceBridges;
+}
+function graceBridgeParty(facility, req, ctx) {
+  const meKey = normPiUsername(ctx.session.username);
+  const isBorrower = facility.borrowerUid === ctx.session.uid;
+  const tenant = requestedTenant(req, ctx);
+  const isSellerByTenant = !!tenant && facility.merchantId === tenant.id;
+  const sellerUsername = facility.settlementInstruction?.tenantKey
+    ? (db().settlementProfiles || []).find((pr) => pr.tenantKey === facility.settlementInstruction.tenantKey)?.ownerUsername || null
+    : null;
+  const isSeller = isSellerByTenant || (!!sellerUsername && normPiUsername(sellerUsername) === meKey);
+  const hasSeller = !!facility.merchantId || !!sellerUsername;
+  return { isBorrower, isSeller, hasSeller };
+}
+function maybeApplyGraceBridge(bridge) {
+  if (bridge.status === 'APPLIED') return bridge;
+  if (bridge.status !== 'PROPOSED') return bridge;
+  if (!(bridge.borrowerAccepted && (bridge.sellerAccepted || !bridge.hasSeller))) return bridge;
+  const facility = (db().facilities || []).find((f) => f.id === bridge.facilityId);
+  const tranche = (facility?.tranches || []).find((t) => t.seq === bridge.seq);
+  if (!facility || !tranche || tranche.status === 'paid' || !tranche.dueDate) {
+    bridge.status = 'REJECTED';
+    bridge.rejectReason = 'tranche is already settled or no longer exists';
+    return bridge;
+  }
+  tranche.dueDate = new Date(Date.parse(tranche.dueDate) + bridge.days * 86400000).toISOString();
+  bridge.status = 'APPLIED';
+  bridge.appliedAt = new Date().toISOString();
+  bridge.newDueDate = tranche.dueDate;
+  event('bnpl.grace_bridge_applied', { bridgeId: bridge.id, facilityId: bridge.facilityId, seq: bridge.seq, days: bridge.days });
+  return bridge;
+}
+route('POST', '/api/bnpl/grace-bridge', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const body = ctx.body || {};
+  const facility = (db().facilities || []).find((f) => f.id === String(body.facilityId || ''));
+  if (!facility) return json(res, 404, { error: 'facility not found' });
+  const party = graceBridgeParty(facility, req, ctx);
+  if (!party.isBorrower && !party.isSeller) return json(res, 403, { error: 'only the borrower or the bound seller can propose a grace bridge', code: 'NOT_A_PARTY' });
+  const days = Math.trunc(Number(body.days ?? 7));
+  if (!Number.isFinite(days) || days < 1 || days > 14) {
+    return json(res, 422, { error: 'days must be an integer between 1 and 14', code: 'INVALID_GRACE_DAYS' });
+  }
+  const seq = body.seq != null ? Math.trunc(Number(body.seq)) : null;
+  const tranche =
+    (facility.tranches || []).find((t) => t.seq === seq) ||
+    (facility.tranches || []).find((t) => t.status !== 'paid' && t.dueDate && Date.parse(t.dueDate) >= Date.now()) ||
+    (facility.tranches || []).find((t) => t.status !== 'paid');
+  if (!tranche) return json(res, 422, { error: 'no unpaid tranche to extend', code: 'NO_OPEN_TRANCHE' });
+  const bridge = {
+    id: newId('grace'),
+    facilityId: facility.id,
+    seq: tranche.seq,
+    days,
+    status: 'PROPOSED',
+    borrowerAccepted: party.isBorrower,
+    sellerAccepted: party.isSeller,
+    hasSeller: party.hasSeller,
+    createdByUid: ctx.session.uid,
+    createdByUsername: ctx.session.username,
+    createdAt: new Date().toISOString(),
+    appliedAt: null,
+    newDueDate: null,
+  };
+  maybeApplyGraceBridge(bridge);
+  graceBridges().unshift(bridge);
+  save();
+  event('bnpl.grace_bridge_proposed', { bridgeId: bridge.id, facilityId: bridge.facilityId, seq: bridge.seq, days });
+  json(res, 201, { graceBridge: bridge });
+});
+route('POST', '/api/bnpl/grace-bridge/:id/accept', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const bridge = graceBridges().find((b) => b.id === ctx.params.id);
+  if (!bridge) return json(res, 404, { error: 'grace bridge not found' });
+  if (bridge.status === 'APPLIED') return json(res, 200, { graceBridge: bridge, idempotent: true });
+  if (bridge.status !== 'PROPOSED') return json(res, 409, { error: 'grace bridge is no longer open', code: 'GRACE_BRIDGE_CLOSED' });
+  const facility = (db().facilities || []).find((f) => f.id === bridge.facilityId);
+  if (!facility) return json(res, 404, { error: 'facility not found' });
+  const party = graceBridgeParty(facility, req, ctx);
+  if (party.isBorrower) bridge.borrowerAccepted = true;
+  else if (party.isSeller) bridge.sellerAccepted = true;
+  else return json(res, 403, { error: 'only the borrower or the bound seller can accept', code: 'NOT_A_PARTY' });
+  maybeApplyGraceBridge(bridge);
+  save();
+  json(res, 200, { graceBridge: bridge });
+});
+route('POST', '/api/bnpl/grace-bridge/:id/reject', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const bridge = graceBridges().find((b) => b.id === ctx.params.id);
+  if (!bridge) return json(res, 404, { error: 'grace bridge not found' });
+  if (bridge.status === 'APPLIED') return json(res, 409, { error: 'an applied grace bridge cannot be rejected', code: 'ALREADY_APPLIED' });
+  const facility = (db().facilities || []).find((f) => f.id === bridge.facilityId);
+  if (!facility) return json(res, 404, { error: 'facility not found' });
+  const party = graceBridgeParty(facility, req, ctx);
+  if (!party.isBorrower && !party.isSeller) return json(res, 403, { error: 'only the borrower or the bound seller can reject', code: 'NOT_A_PARTY' });
+  bridge.status = 'REJECTED';
+  bridge.rejectedBy = ctx.session.username;
+  bridge.rejectedAt = new Date().toISOString();
+  save();
+  event('bnpl.grace_bridge_rejected', { bridgeId: bridge.id, facilityId: bridge.facilityId });
+  json(res, 200, { graceBridge: bridge });
 });
 
 route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
@@ -5344,7 +5509,8 @@ route('POST', '/api/intents', async (req, res, ctx) => {
           invoice.amountPi = due;
           tranche.amountPi = due;
         }
-        invoice.collar = { ...priced, priceSource, pricedAt: new Date().toISOString() };
+        const microHedgeLot = (facility.bnplMicroHedge?.lots || []).find((l) => l.seq === tranche.seq) || null;
+        invoice.collar = { ...priced, microHedge: microHedgeLot, priceSource, pricedAt: new Date().toISOString() };
         tranche.collar = invoice.collar;
         save();
       }
@@ -5419,8 +5585,24 @@ route('POST', '/api/payments/resume', async (req, res, ctx) => {
   if (!intent) return unknown('the authorization intent behind this payment is no longer stored');
   const invoice = db().invoices.find((i) => i.id === intent.invoiceId);
 
-  const result = await completePayment({ intent, invoice, paymentId, session: ctx.session });
-  reply(res, result, { resumed: true });
+  // UNKNOWN_HOLD hardening: concurrent resumes of the SAME interrupted
+  // payment serialize on a per-payment lock (the per-invoice settlement
+  // lock inside completePayment remains the money guard). The completion
+  // path re-reads the payment authoritatively from the platform before
+  // settling anything — a resume can never invent an ALLOW, and an
+  // already-PAID record replays its sealed receipt idempotently.
+  const result = await withKeyLock(`payment:${paymentId}`, () =>
+    completePayment({ intent, invoice, paymentId, session: ctx.session })
+  );
+  reply(res, result, {
+    resumed: true,
+    reconciliation: {
+      state: result.decision?.verdict === 'ALLOW' ? 'SETTLED' : result.decision?.verdict || 'UNKNOWN',
+      authoritativeRecheck: true,
+      fundsOutcome: result.decision?.verdict === 'ALLOW' ? 'settled' : result.decision?.verdict === 'BLOCK' ? 'held_or_refused' : 'pending_reconciliation',
+      note: 'UNKNOWN stays pending: never delivered, never success. The stuck-payment sweeper keeps reconciling server-side.',
+    },
+  });
 });
 
 // The Pi SDK's onCancel path. A payment may be cancelled only before it is

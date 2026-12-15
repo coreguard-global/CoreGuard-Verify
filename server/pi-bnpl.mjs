@@ -168,24 +168,121 @@ export function usdToPiAtPrice({ valueUsd, priceUsd } = {}) {
   return fromStroops(ceilDiv(valueMicro * STROOP, priceMicro));
 }
 
-export function evaluateOrigination({ reserveUsd = '0', openValueUsd = '0' } = {}) {
+/**
+ * Dynamic oracle circuit breaker. The reserve-ratio breaker above reacts
+ * AFTER losses accumulate; this one reacts to the price process itself:
+ * the rolling dispersion of the reference price (standard deviation over
+ * recent resolved samples), the worst peak-to-trough drawdown inside the
+ * window, and the cross-venue dispersion of the last multi-source fix.
+ * CRITICAL pauses new originations immediately — writing fresh collar
+ * exposure into a flash crash is exactly how a survivable tail becomes a
+ * systemic one. Statistics only: these bps figures never move money.
+ * INSUFFICIENT (too few samples, e.g. sandbox) never pauses by itself.
+ */
+export function assessOracleVolatility({ samplesUsd = [], dispersionBps = 0 } = {}) {
+  const values = (samplesUsd || []).map((v) => Number(toMicro(String(v), 'sample') ) / 1e6).filter((v) => Number.isFinite(v) && v > 0);
+  const disp = Number.isFinite(Number(dispersionBps)) ? Math.max(0, Math.trunc(Number(dispersionBps))) : 0;
+  if (values.length < 8) {
+    return {
+      v: BNPL_VERSION,
+      status: 'INSUFFICIENT',
+      acceptsNewOriginations: true,
+      samples: values.length,
+      stddevBps: null,
+      drawdownBps: null,
+      dispersionBps: disp,
+      reasons: [`only ${values.length} price sample(s) in window — volatility unmeasured, breaker cannot pause on statistics alone`],
+    };
+  }
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
+  const stddevBps = Math.round((Math.sqrt(variance) / mean) * 10000);
+  let peak = values[0];
+  let drawdownBps = 0;
+  for (const v of values) {
+    if (v > peak) peak = v;
+    if (peak > 0) drawdownBps = Math.max(drawdownBps, Math.round(((peak - v) / peak) * 10000));
+  }
+  const critical = stddevBps >= 1500 || drawdownBps >= 2500 || disp >= 2000;
+  const elevated = stddevBps >= 800 || drawdownBps >= 1200 || disp >= 1000;
+  const status = critical ? 'CRITICAL' : elevated ? 'ELEVATED' : 'CALM';
+  return {
+    v: BNPL_VERSION,
+    status,
+    acceptsNewOriginations: !critical,
+    samples: values.length,
+    stddevBps,
+    drawdownBps,
+    dispersionBps: disp,
+    reasons: critical
+      ? [`oracle volatility CRITICAL (stddev ${stddevBps} bps, drawdown ${drawdownBps} bps, venue dispersion ${disp} bps) — new originations paused until the window calms`]
+      : elevated
+        ? [`oracle volatility ELEVATED (stddev ${stddevBps} bps, drawdown ${drawdownBps} bps, venue dispersion ${disp} bps) — originations accepted with monitoring`]
+        : [`oracle volatility CALM (stddev ${stddevBps} bps over ${values.length} samples)`],
+  };
+}
+
+export function evaluateOrigination({ reserveUsd = '0', openValueUsd = '0', oracle = null } = {}) {
   const reserve = toMicro(reserveUsd || '0', 'reserveUsd');
   const open = toMicro(openValueUsd || '0', 'openValueUsd');
   const ratioBps = open === 0n ? 10000 : Number((reserve * 10000n) / open);
-  const status = ratioBps >= BNPL_DEFAULTS.healthyRatioBps ? 'HEALTHY' : ratioBps >= BNPL_DEFAULTS.thinRatioBps ? 'THIN' : 'PAUSED';
+  let status = ratioBps >= BNPL_DEFAULTS.healthyRatioBps ? 'HEALTHY' : ratioBps >= BNPL_DEFAULTS.thinRatioBps ? 'THIN' : 'PAUSED';
+  const reasons =
+    status === 'PAUSED'
+      ? ['volatility reserve below 5% of open value — origination paused until it rebuilds']
+      : status === 'THIN'
+        ? ['reserve thin (5–10% of open value) — originations accepted with monitoring']
+        : ['reserve healthy at or above 10% of open value'];
+  // The oracle breaker can only tighten, never loosen, the reserve verdict.
+  const oracleCritical = oracle && oracle.status === 'CRITICAL';
+  if (oracleCritical) status = 'PAUSED';
+  if (oracle?.reasons) reasons.push(...oracle.reasons);
   return {
     v: BNPL_VERSION,
     status,
     acceptsNewOriginations: status !== 'PAUSED',
+    pausedBy: oracleCritical ? 'ORACLE_VOLATILITY' : status === 'PAUSED' ? 'RESERVE_RATIO' : null,
     reserveRatioBps: ratioBps,
     reserveUsd: fromMicro(reserve),
     openValueUsd: fromMicro(open),
-    reasons:
-      status === 'PAUSED'
-        ? ['volatility reserve below 5% of open value — origination paused until it rebuilds']
-        : status === 'THIN'
-          ? ['reserve thin (5–10% of open value) — originations accepted with monitoring']
-          : ['reserve healthy at or above 10% of open value'],
+    oracle: oracle || null,
+    reasons,
+  };
+}
+
+/**
+ * Micro-hedge slicing ("autonomous liquidity collar hedging", Pi-only
+ * honest form): each tranche's value is cut into two accounting lots — the
+ * settlement leg and a small micro-hedge slice (default 150 bps of tranche
+ * value) earmarked into the Volatility Reserve per facility. The slice is
+ * funded from the same origination reserve contribution / moon surplus
+ * that already feeds the reserve; it is denominated in USD-value terms
+ * and always settles in Pi. No stablecoin, no fiat, no off-platform
+ * conversion is claimed or performed by CoreGuard.
+ */
+export function planMicroHedgeSlices({ trancheValuesUsd = [], hedgeBps = 150 } = {}) {
+  const bps = validatePct('microHedgeBps', hedgeBps, 0, 1000);
+  const lots = (trancheValuesUsd || []).map((valueUsd, i) => {
+    const value = toMicro(valueUsd, 'trancheValueUsd');
+    const hedge = (value * BigInt(bps)) / 10000n;
+    return {
+      seq: i + 1,
+      trancheValueUsd: fromMicro(value),
+      microHedgeUsd: fromMicro(hedge),
+      settlementLegUsd: fromMicro(value - hedge),
+      hedgeBps: bps,
+      rail: 'PI_ONLY_RESERVE_EARMARK',
+    };
+  });
+  const totalHedge = lots.reduce((acc, l) => acc + toMicro(l.microHedgeUsd, 'microHedgeUsd'), 0n);
+  const totalValue = lots.reduce((acc, l) => acc + toMicro(l.trancheValueUsd, 'trancheValueUsd'), 0n);
+  return {
+    v: BNPL_VERSION,
+    hedgeBps: bps,
+    lots,
+    totalMicroHedgeUsd: fromMicro(totalHedge),
+    totalValueUsd: fromMicro(totalValue),
+    note: 'Accounting earmark into the Volatility Reserve, settled in Pi only. No stable asset is bought, held or converted.',
   };
 }
 
@@ -232,6 +329,13 @@ export function assessInstallmentRisk({ facility, nowIso } = {}) {
     score += 1500;
     reasons.push(`next tranche due within ${Math.max(0, Math.ceil(dueSoonDays))} day(s)`);
   }
+  // 48-hour prediction horizon: a tranche falling due inside two days with
+  // no settled history behind it is the earliest actionable default signal.
+  const dueWithin48h = dueSoonDays != null && dueSoonDays <= 2;
+  if (dueWithin48h) {
+    score += 1200;
+    reasons.push('next tranche falls due within the 48-hour prediction horizon');
+  }
   if (total > 1 && paid.length === 0) {
     score += 1000;
     reasons.push('no settled tranches yet on a multi-tranche plan');
@@ -244,12 +348,33 @@ export function assessInstallmentRisk({ facility, nowIso } = {}) {
       : tier === 'WATCH'
         ? 'Proactive reminder before the due date and surface early-settlement options to the borrower.'
         : 'No action — monitoring only.';
+  // Smart Grace Bridge proposal (consensual by construction, ADR-003):
+  // when the forecast flags risk, the assessment PROPOSES a short due-date
+  // extension for the next tranche. Nothing is applied here — the bridge
+  // moves a date only after borrower acceptance (and seller acceptance
+  // where a merchant seller exists) through POST /api/bnpl/grace-bridge*.
+  const graceBridgeEligible = tier !== 'LOW' || overdue.length > 0 || dueWithin48h;
   return {
     v: BNPL_VERSION,
     facilityId: facility?.id || null,
     tier,
     scoreBps,
     reasons,
+    prediction: {
+      model: 'deterministic-heuristic-v1',
+      horizonHours: 48,
+      defaultRiskBps: scoreBps,
+      dueWithin48h: Boolean(dueWithin48h),
+      graceBridge: {
+        eligible: graceBridgeEligible,
+        proposedExtensionDays: 7,
+        maxExtensionDays: 14,
+        targetSeq: nextDue?.seq ?? overdue[0]?.seq ?? null,
+        requiresConsent: true,
+        autoReschedule: false,
+        note: 'Advisory proposal only. The due date moves solely on explicit borrower acceptance (and seller acceptance when a merchant seller is bound to the facility).',
+      },
+    },
     advisory: {
       suggestedAction,
       requiresConsent: true,

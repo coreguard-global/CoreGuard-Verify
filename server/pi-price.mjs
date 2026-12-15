@@ -29,7 +29,17 @@ const KRAKEN_TICKER_URL = 'https://api.kraken.com/0/public/Ticker?pair=PIUSD';
 const CACHE_MS = 30000;
 const OUTLIER_BPS = 500; // discard sources >5% from the median
 
-let cache = null; // { priceUsd: string, source: string, sourcesUsed: string[], fetchedAt: number }
+let cache = null; // { priceUsd: string, source: string, sourcesUsed: string[], fetchedAt: number, dispersionBps: number }
+
+// Rolling window of freshly resolved prices feeding the BNPL oracle
+// volatility breaker (server/pi-bnpl.mjs assessOracleVolatility). Only
+// fresh resolutions are recorded — cache hits would fake low volatility.
+const HISTORY_LIMIT = 240;
+const priceHistory = []; // { priceUsd: string, at: number }
+
+export function getPriceHistorySnapshot() {
+  return priceHistory.map((h) => h.priceUsd);
+}
 
 function normalizeDecimal(text) {
   const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(text || '').trim());
@@ -147,17 +157,28 @@ export async function getPiPriceUsd({ fetchImpl = fetch, now = Date.now(), sourc
   }
   const priceMicro = survivors.length === 1 ? survivors[0].micro : medianMicro(survivors.map((p) => p.micro));
   const sourcesUsed = sources.filter((s) => survivors.some((p) => p.id === s.id)).map((s) => s.id);
+  // Cross-venue dispersion of the surviving quotes around the fix, in bps:
+  // disagreement between venues is itself a volatility/manipulation signal.
+  const micros = survivors.map((p) => p.micro);
+  const dispersionBps =
+    micros.length > 1 && priceMicro > 0n
+      ? Number(((micros.reduce((a, b) => (b > a ? b : a), micros[0]) - micros.reduce((a, b) => (b < a ? b : a), micros[0])) * 10000n) / priceMicro)
+      : 0;
   const result = {
     priceUsd: fromMicro(priceMicro),
     source: sourcesUsed.length > 1 ? 'MEDIAN' : sourcesUsed[0].toUpperCase(),
     sourcesUsed,
     fetchedAt: now,
+    dispersionBps,
   };
   cache = result;
+  priceHistory.push({ priceUsd: result.priceUsd, at: now });
+  if (priceHistory.length > HISTORY_LIMIT) priceHistory.splice(0, priceHistory.length - HISTORY_LIMIT);
   return { ...result, cached: false, stale: false };
 }
 
 /** Test hook: forget the cached price so failure paths can be exercised. */
 export function resetPiPriceCache() {
   cache = null;
+  priceHistory.length = 0;
 }

@@ -4624,6 +4624,69 @@ const main = async () => {
     );
     const strangerAdvisory = await req(`/api/bnpl/risk-advisory?facilityId=${encodeURIComponent(collarFacility?.id || 'none')}`, { cookie: bob.cookie });
     ok('another Pioneer cannot read that facility advisory (404)', strangerAdvisory.status === 404, `got ${strangerAdvisory.status}`);
+    ok(
+      'the BNPL quote carries the oracle volatility breaker verdict',
+      typeof collarQuote.json?.oracleBreaker?.status === 'string' && collarQuote.json?.origination?.oracle?.status === collarQuote.json?.oracleBreaker?.status,
+      JSON.stringify(collarQuote.json?.oracleBreaker || {}).slice(0, 200)
+    );
+    ok(
+      'the facility carries micro-hedge lots earmarked to the reserve (Pi-only accounting)',
+      (collarFacility?.bnplMicroHedge?.lots || []).length === 4 &&
+        collarFacility.bnplMicroHedge.lots.every((l) => l.rail === 'PI_ONLY_RESERVE_EARMARK') &&
+        Number(collarFacility.bnplMicroHedge.totalMicroHedgeUsd) > 0,
+      JSON.stringify(collarFacility?.bnplMicroHedge || {}).slice(0, 240)
+    );
+    const prediction = await req('/api/bnpl/default-prediction', { cookie: collarBuyer.cookie });
+    ok(
+      'the 48h default-prediction stream answers advisory-only with a grace-bridge proposal',
+      prediction.status === 200 &&
+        prediction.json?.horizonHours === 48 &&
+        prediction.json?.autoReschedule === false &&
+        prediction.json?.autonomous === false &&
+        (prediction.json?.predictions || []).some((p) => p.facilityId === collarFacility?.id && p.prediction?.graceBridge),
+      JSON.stringify(prediction.json?.predictions?.[0] || {}).slice(0, 240)
+    );
+    const gracePropose = await req('/api/bnpl/grace-bridge', {
+      method: 'POST',
+      cookie: collarBuyer.cookie,
+      body: { facilityId: collarFacility?.id, seq: 2, days: 7 },
+    });
+    const graceId = gracePropose.json?.graceBridge?.id;
+    const tranche2Before = (collarFacility?.tranches || []).find((t) => t.seq === 2);
+    ok(
+      'a grace bridge proposed by the borrower alone does not move the due date yet',
+      gracePropose.status === 201 &&
+        gracePropose.json?.graceBridge?.status === 'PROPOSED' &&
+        gracePropose.json?.graceBridge?.borrowerAccepted === true &&
+        gracePropose.json?.graceBridge?.sellerAccepted === false,
+      JSON.stringify(gracePropose.json?.graceBridge || {}).slice(0, 240)
+    );
+    const graceAccept = await req(`/api/bnpl/grace-bridge/${graceId}/accept`, {
+      method: 'POST',
+      cookie: collarSeller.cookie,
+      body: { tenant: 'tenant-collar' },
+    });
+    const graceAccepted = graceAccept.json?.graceBridge || {};
+    const afterGraceMine = await req('/api/finance/mine', { cookie: collarBuyer.cookie });
+    const tranche2After = ((afterGraceMine.json?.facilities || []).find((f) => f.id === collarFacility?.id)?.tranches || []).find((t) => t.seq === 2);
+    ok(
+      'seller acceptance applies the grace bridge exactly once (+7 days on tranche 2)',
+      graceAccepted.status === 'APPLIED' &&
+        !!tranche2Before &&
+        !!tranche2After &&
+        Date.parse(tranche2After.dueDate) - Date.parse(tranche2Before.dueDate) === 7 * 86400000,
+      `before=${tranche2Before?.dueDate} after=${tranche2After?.dueDate} bridge=${JSON.stringify(graceAccepted).slice(0, 160)}`
+    );
+    const graceReplay = await req(`/api/bnpl/grace-bridge/${graceId}/accept`, {
+      method: 'POST',
+      cookie: collarSeller.cookie,
+      body: { tenant: 'tenant-collar' },
+    });
+    ok(
+      're-accepting an applied grace bridge is idempotent, never a second shift',
+      graceReplay.json?.idempotent === true && graceReplay.json?.graceBridge?.status === 'APPLIED',
+      JSON.stringify(graceReplay.json || {}).slice(0, 200)
+    );
     await req('/api/partners/widget/register', { method: 'POST', body: { name: 'Tenant Six Store', merchantId: 'tenant-6', url: 'https://tenant6.example.com' } });
     const wall = await req('/api/partners/wall');
     ok(

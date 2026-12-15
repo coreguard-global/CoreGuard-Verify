@@ -835,6 +835,37 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 404: err('Facility not found') },
       },
     },
+    '/api/bnpl/default-prediction': {
+      get: {
+        summary: 'Deterministic 48-hour default-risk prediction for visible facilities with Smart Grace Bridge proposals (advisory only; autoReschedule always false, nothing mutates)',
+        security: [{ cookieAuth: [] }],
+        responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/bnpl/grace-bridge': {
+      post: {
+        summary: 'Propose a consensual grace bridge (1–14 day due-date extension for one unpaid tranche) as borrower or bound seller; applies only after required acceptances, exactly once',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['facilityId'], additionalProperties: true, description: '{facilityId, seq?, days?}' }),
+        responses: { 201: json(free), 401: err('Session required'), 403: err('Not a party'), 404: err('Facility not found'), 422: err('Invalid proposal') },
+      },
+    },
+    '/api/bnpl/grace-bridge/{id}/accept': {
+      post: {
+        summary: 'Accept a grace bridge as borrower or bound seller; when all required consents are present the due date shifts exactly once (re-accept is idempotent)',
+        security: [{ cookieAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not a party'), 404: err('Grace bridge not found'), 409: err('Bridge closed') },
+      },
+    },
+    '/api/bnpl/grace-bridge/{id}/reject': {
+      post: {
+        summary: 'Reject an open grace bridge as borrower or bound seller',
+        security: [{ cookieAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: json(free), 401: err('Session required'), 403: err('Not a party'), 404: err('Grace bridge not found'), 409: err('Already applied') },
+      },
+    },
     '/api/bnpl/pq/keys': {
       get: {
         summary: 'Public keys for the BNPL post-quantum plan seal (Ed25519 + ML-DSA-65), so a verifier can pin them out of band',
