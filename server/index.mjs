@@ -620,6 +620,14 @@ function replay(record, kind) {
    on one intent, tranche repricing races). In-process by design — the store
    lease still provides cross-instance single-writer safety. */
 const keyLocks = new Map();
+
+/** Idempotency-Key header (bounded): same key + same caller + same route
+ *  replays the first result instead of creating/settling twice. */
+function idemKeyOf(req) {
+  const key = String(req.headers['idempotency-key'] || '').trim();
+  return key && key.length <= 200 ? key : null;
+}
+
 async function withKeyLock(key, fn) {
   const prev = keyLocks.get(key) || Promise.resolve();
   let release;
@@ -3007,6 +3015,13 @@ route('POST', '/api/finance/eligibility', async (req, res, ctx) => {
 route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
+  const facilityIdemKey = idemKeyOf(req);
+  if (facilityIdemKey) {
+    const priorFacility = (db().facilities || []).find(
+      (f) => f.idemKey === facilityIdemKey && f.borrowerUid === ctx.session.uid
+    );
+    if (priorFacility) return json(res, 200, { facility: priorFacility, idempotent: true });
+  }
   const purpose = FACILITY_PURPOSES.includes(String(body.purpose || 'loan')) ? String(body.purpose || 'loan') : 'loan';
   const amountPi = Number(body.amountPi);
   if (!Number.isFinite(amountPi) || amountPi <= 0 || amountPi > 10000) {
@@ -3103,6 +3118,7 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     id: facilityId,
     borrowerUid: ctx.session.uid,
     borrowerUsername: ctx.session.username,
+    idemKey: idemKeyOf(req) || undefined,
     payerWallet: ctx.session.walletAddress || ctx.session.wallet_address || null,
     purpose,
     totalPi: Math.round(amountPi * 100) / 100,
@@ -3685,6 +3701,13 @@ route('GET', '/api/bnpl/risk-advisory', async (req, res, ctx) => {
 route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
+  const dealIdemKey = idemKeyOf(req);
+  if (dealIdemKey) {
+    const priorDeal = (db().directDeals || []).find(
+      (d) => d.idemKey === dealIdemKey && d.buyerUid === ctx.session.uid
+    );
+    if (priorDeal) return json(res, 200, { deal: priorDeal, idempotent: true });
+  }
   const clientPrice = body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '';
   if (clientPrice && !clientPriceAllowed(pi.mode)) {
     return json(res, 422, { error: 'a client-declared reference price is not accepted in live mode', code: 'CLIENT_PRICE_FORBIDDEN' });
@@ -3732,6 +3755,7 @@ route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
     db().directDeals = db().directDeals || [];
     const deal = {
       id: newId('deal'),
+      idemKey: dealIdemKey || undefined,
       buyerUid: ctx.session.uid,
       buyerUsername: ctx.session.username,
       buyerWallet: ctx.session.walletAddress || ctx.session.wallet_address || null,
@@ -5263,6 +5287,13 @@ route('POST', '/api/intents', async (req, res, ctx) => {
     (i) => i.id === (ctx.body || {}).invoiceId && (!tenant || i.tenantId === tenant.id)
   );
   if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
+  const idemKey = idemKeyOf(req);
+  if (idemKey) {
+    const priorIntent = (db().intents || []).find(
+      (i) => i.idemKey === idemKey && i.uid === ctx.session.uid && i.invoiceId === invoice.id
+    );
+    if (priorIntent) return json(res, 200, { intent: priorIntent, idempotent: true });
+  }
   // Pricing + intent creation for one invoice serialize with its settlement
   // (same key as completePayment): two concurrent opens cannot reprice the
   // invoice under each other's intents.
@@ -5320,6 +5351,10 @@ route('POST', '/api/intents', async (req, res, ctx) => {
     }
   }
   const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
+  if (idemKey) {
+    intent.idemKey = idemKey;
+    save();
+  }
   json(res, 201, { intent });
   });
 });

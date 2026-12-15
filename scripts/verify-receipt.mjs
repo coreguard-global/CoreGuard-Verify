@@ -284,6 +284,22 @@ if (!receipt.seal || receipt.seal.alg !== 'ed25519') {
   if (!sealOk) problems.push('the seal does not match the contents or the key');
 }
 
+// Key fingerprint binding: kid must derive from the sealing key itself,
+// and --pin-kid (when supplied) must match it exactly.
+if (receipt.seal?.kid && receipt.seal.publicKey) {
+  let kidOk = false;
+  try {
+    const rawHex = Buffer.from(receipt.seal.publicKey, 'base64').subarray(-32).toString('hex');
+    kidOk = createHash('sha256').update(Buffer.from(rawHex, 'hex')).digest('hex').slice(0, 16) === receipt.seal.kid;
+  } catch {
+    kidOk = false;
+  }
+  const pinKid = flag('pin-kid');
+  if (pinKid && pinKid !== receipt.seal.kid) kidOk = false;
+  lines.push(`kid       ${kidOk ? 'OK' : 'INVALID'} fingerprint binding${pinKid ? ' · pinned via --pin-kid' : ''}`);
+  if (!kidOk) problems.push('the seal kid does not derive from the sealing key (or pinned mismatch)');
+}
+
 // Optional hybrid post-quantum attestation (Ed25519 + ML-DSA-65 over the
 // canonical receipt core). Present-but-invalid is a refusal, like every
 // other seal here. The ML-DSA key is pinned by --pq-key when supplied;

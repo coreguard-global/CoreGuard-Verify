@@ -1613,6 +1613,26 @@ const main = async () => {
     `${conc1.json?.verdict}/${conc2.json?.verdict}`
   );
 
+  // Key fingerprint binding: forging seal.kid on an otherwise valid receipt
+  // is tampering, even though the Ed25519 signature itself still verifies.
+  const kidForged = { ...done1.json?.receipt, seal: { ...done1.json?.receipt?.seal, kid: '0'.repeat(16) } };
+  const kidCheck = await req('/api/verify/receipt', { method: 'POST', body: { receipt: kidForged } });
+  ok('a forged seal kid is TAMPERED even though the signature itself verifies', kidCheck.json?.status === 'TAMPERED', JSON.stringify(kidCheck.json?.status));
+
+  // Idempotency-Key: the same key + caller + invoice replays the first
+  // intent instead of minting a second one.
+  const idemInvoice = (
+    await req('/api/invoices', { method: 'POST', cookie: merchant.cookie, body: { label: 'Idempotency probe', amountPi: 1 } })
+  ).json?.invoice;
+  const idemHeaders = { 'Idempotency-Key': 'idem-suite-' + Date.now() };
+  const idem1 = await req('/api/intents', { method: 'POST', cookie: alice.cookie, headers: idemHeaders, body: { invoiceId: idemInvoice.id } });
+  const idem2 = await req('/api/intents', { method: 'POST', cookie: alice.cookie, headers: idemHeaders, body: { invoiceId: idemInvoice.id } });
+  ok(
+    'Idempotency-Key replays the first intent instead of creating a second',
+    Boolean(idem1.json?.intent?.id) && idem1.json.intent.id === idem2.json?.intent?.id && idem2.json?.idempotent === true,
+    `${idem1.json?.intent?.id} vs ${idem2.json?.intent?.id}`
+  );
+
   section('Ownership and ordering');
   ok('a second Pioneer gets a distinct uid', bob.user?.uid !== alice.user?.uid);
   const stolen = await req('/api/payments/authorize', {
@@ -4593,6 +4613,17 @@ const main = async () => {
         verifySettlementInstruction(merchantInstruction) === true,
       `status=${collarMineMerchant.status} instruction=${JSON.stringify(merchantEntry).slice(0, 200)}`,
     );
+    const collarAdvisory = await req(`/api/bnpl/risk-advisory?facilityId=${encodeURIComponent(collarFacility?.id || 'none')}`, { cookie: collarBuyer.cookie });
+    ok(
+      'the borrower reads a deterministic risk advisory for its facility (advisory only, no auto-reschedule)',
+      collarAdvisory.status === 200 &&
+        collarAdvisory.json?.advisory?.facilityId === collarFacility?.id &&
+        collarAdvisory.json?.advisory?.advisory?.autoReschedule === false &&
+        typeof collarAdvisory.json?.advisory?.tier === 'string',
+      JSON.stringify(collarAdvisory.json?.advisory || {}).slice(0, 200)
+    );
+    const strangerAdvisory = await req(`/api/bnpl/risk-advisory?facilityId=${encodeURIComponent(collarFacility?.id || 'none')}`, { cookie: bob.cookie });
+    ok('another Pioneer cannot read that facility advisory (404)', strangerAdvisory.status === 404, `got ${strangerAdvisory.status}`);
     await req('/api/partners/widget/register', { method: 'POST', body: { name: 'Tenant Six Store', merchantId: 'tenant-6', url: 'https://tenant6.example.com' } });
     const wall = await req('/api/partners/wall');
     ok(
@@ -5251,6 +5282,13 @@ const main = async () => {
       rmSync(httpDir, { recursive: true, force: true });
     }
   }
+
+  const healthCli = spawnSync(process.execPath, [join(ROOT, 'scripts/health-check.mjs'), BASE], { encoding: 'utf8', timeout: 60000 });
+  ok(
+    'the deployment health-check CLI passes against this server',
+    healthCli.status === 0,
+    String(healthCli.stdout || healthCli.stderr || '').slice(0, 240)
+  );
 
   section('Release assets (signed checksums + SBOM)');
   const relOut = mkdtempSync(join(tmpdir(), 'cg-release-'));

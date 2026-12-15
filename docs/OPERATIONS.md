@@ -66,6 +66,18 @@ row exists because the code reads it.
 | `PI_APP_DOMAIN` | *(unset)* | verified app domain |
 | `PI_VALIDATION_KEY` | *(unset)* | served byte-for-byte at `/validation-key.txt` |
 
+**Idempotency keys.** Money-creating POSTs accept an `Idempotency-Key`
+header (≤200 chars): `POST /api/intents`, `POST /api/finance/facilities`
+and `POST /api/bnpl/direct-deal` scope the key to the caller (+ invoice for
+intents) and replay the first result (`idempotent: true`) instead of
+creating twice. Authorize/complete were already idempotent by `paymentId`.
+
+**Deployment health-check.** `node scripts/health-check.mjs [baseUrl]
+[--json]` probes health, lane/guard consistency, PQ key publication,
+issuer-key publication, `pi.toml` completeness, domain-validation serving
+and OpenAPI reachability, exiting non-zero on any failure. Run it after
+every deploy on both lanes (secrets are never printed).
+
 A short `PI_SESSION_SECRET`/`PI_RECEIPT_SECRET` or an unreadable issuer key
 **stops the process at boot**. The server never starts with a weakened secret.
 

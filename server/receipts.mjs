@@ -24,6 +24,7 @@ import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from
 
 import { canonical, canonicalV1 } from './canonical.mjs';
 import { MERKLE_ALG, buildTree, inclusionProof, leafHash, rootFromProof } from './merkle.mjs';
+import { keyId } from './kms.mjs';
 
 export { canonical, canonicalV1 };
 export const SCHEMA = 'cg-pi-receipt/2';
@@ -417,6 +418,26 @@ export function verifyReceipt(receipt, { hmacKey, hmacKeyLegacy, issuerPublicKey
 
   out.checks.push({ id: 'seal', label: 'Issuer seal valid', pass: sealedOk, detail: sealDetail });
 
+  // Key fingerprint binding: when the seal names its key (kid), the
+  // fingerprint must derive from the very public key that just verified.
+  // A receipt claiming another key's fingerprint is tampered even if the
+  // signature itself checks out under a rotated key.
+  let kidOk = true;
+  if (receipt.seal?.kid && receipt.seal.publicKey) {
+    try {
+      const rawHex = Buffer.from(receipt.seal.publicKey, 'base64').subarray(-32).toString('hex');
+      kidOk = keyId(rawHex) === receipt.seal.kid;
+    } catch {
+      kidOk = false;
+    }
+    out.checks.push({
+      id: 'seal-kid',
+      label: 'Seal key fingerprint (kid) matches its key',
+      pass: kidOk,
+      detail: kidOk ? `kid ${receipt.seal.kid}` : 'kid does not derive from the sealing key',
+    });
+  }
+
   // Optional until every issuer ships it: receipts without a root seal keep
   // verifying on chain+merkle+seal alone; a present-but-invalid root seal is
   // tampering, because the root it commits to was altered after signing.
@@ -455,7 +476,7 @@ export function verifyReceipt(receipt, { hmacKey, hmacKeyLegacy, issuerPublicKey
   // failed check under a valid seal is a contradiction in the evidence itself.
   const sealed = !!((receipt.signature || receipt.seal) && receipt.chainHead);
   if (!sealed || !knownSchema) out.status = 'INCOMPLETE';
-  else if (!chainOk || !merkleOk || !checksDigestOk || !sealedOk || !rootSealOk) out.status = 'TAMPERED';
+  else if (!chainOk || !merkleOk || !checksDigestOk || !sealedOk || !rootSealOk || !kidOk) out.status = 'TAMPERED';
   else out.status = out.checks.every((c) => c.pass) ? 'VALID' : 'TAMPERED';
   return out;
 }
