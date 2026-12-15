@@ -1,0 +1,33 @@
+name: Bug report
+description: Something broke on testnet or mainnet — include lane, device and steps
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    attributes:
+      label: Lane
+      options:
+        - testnet (coreguard-verify.vercel.app)
+        - mainnet (coreguard-mainnet.vercel.app)
+        - Local / sandbox
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What happened
+      description: Steps, expected vs actual, device + Pi Browser version if applicable. Screenshots welcome.
+      placeholder: 1. Open … 2. Tap … 3. Expected … 4. Actual …
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Evidence
+      description: Receipt id / invoice id / error text if shown. NEVER paste seed phrases, passphrases or private keys.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Security-sensitive findings (exploitable flaws) should follow responsible
+        disclosure instead of a public bug report — see the security-review scope
+        in issue #201. VERIFIED ≠ SAFE · UNKNOWN ≠ success.

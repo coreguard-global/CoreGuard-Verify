@@ -1,0 +1,33 @@
+name: Partnership inquiry
+description: Licensed lending partner, mall/company pilot, or integration partnership
+title: "[Partnerships] "
+labels: ["partners", "bnpl"]
+body:
+  - type: textarea
+    attributes:
+      label: Who you are
+      description: Company/entity, jurisdiction, licensing status relevant to lending or payments, and a public contact path.
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Partnership shape
+      options:
+        - Licensed lending / financing partner (platform-funded rail)
+        - Mall / company / factory pilot tenant
+        - App or platform integration partner
+        - Other (describe below)
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Proposal
+      description: What you propose, volumes/capacity, timelines, and the diligence evidence you would need from us.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        CoreGuard never holds or converts fiat/USDT/other assets. Non-Pi merchant
+        preferences are off-platform instructions executed by merchants or licensed
+        partners. See docs/PI-BNPL.md and issue #202 (partner requirements kit).

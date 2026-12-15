@@ -706,6 +706,7 @@ verifiable during rotation.
 ## Documents
 
 - `docs/REPOSITORY-PROFILE.md` — the GitHub About values (description, website, topics) and the BNPL development timeline, kept in-repo so the public face never drifts from the product.
+- `docs/GITHUB-PROGRAMS.md` — labels, organization issue types, the open BNPL program issues (#197–#218) and discussion categories/threads (#219–#226) that carry partner, security, investor and community work in public.
 - `docs/PI-CAPABILITY-MATRIX.md` — every capability with its literal state.
 - `docs/CODE-REVIEW.md` — what was wrong, what was fixed, what is deliberately accepted.
 - `docs/RECEIPTS.md` — the two receipt families, their verdicts and the decision table.

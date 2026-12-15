@@ -1,0 +1,31 @@
+name: Security review proposal / finding summary
+description: Propose or report a security review of the escrow, server auth, evidence chain or widget
+title: "[Security] "
+labels: ["security"]
+body:
+  - type: dropdown
+    attributes:
+      label: Review type
+      options:
+        - I want to review (scope question, no exploit details)
+        - I found something (non-exploitable summary only — full details via private disclosure)
+        - Scope/audit logistics proposal
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Summary
+      description: Surface (Soroban escrow, server sessions/lanes, receipt sealing, widget), invariant challenged, and severity if known. Do NOT include exploit code or secrets in a public issue.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Evidence level
+      description: What can you show publicly without harming users? (Invariant argument, failing test name, redacted logs.)
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Full exploit details belong in private disclosure, not this form. The open
+        review scope and invariants to attack are tracked in issue #201.

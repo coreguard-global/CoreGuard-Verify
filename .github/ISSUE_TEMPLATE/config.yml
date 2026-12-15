@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Discussions — community & questions
+    url: https://github.com/coreguard-global/CoreGuard-Verify/discussions
+    about: Merchant, developer, security-review and Arabic-community conversations live there (see docs/GITHUB-PROGRAMS.md).
+  - name: Live BNPL demo (testnet)
+    url: https://coreguard-verify.vercel.app/bnpl
+    about: Reproduce testnet behaviours here before filing a bug.
+  - name: Live mainnet app
+    url: https://coreguard-mainnet.vercel.app/bnpl
+    about: Production flagship. Never put seed phrases or private keys in any issue or discussion.

@@ -1,0 +1,32 @@
+name: BNPL integration request
+description: Integrate CoreGuard Buy Now, Pay Later (in Pi only) into a store, mall, app or factory checkout
+title: "[BNPL] "
+labels: ["bnpl", "partners", "widget-sdk"]
+body:
+  - type: textarea
+    attributes:
+      label: Your checkout
+      description: Store / mall / app / factory, stack (vanilla, React, Next.js, WordPress…), and monthly order volume if known.
+      placeholder: e.g. WooCommerce store, ~2,000 orders/month, Egypt + GCC shipping
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Settlement rail you want
+      options:
+        - Merchant-funded (we finance customers directly, tranche by tranche)
+        - Platform-funded (instant/hybrid payout via a licensed partner, when live)
+        - Not sure yet — advise us
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What success looks like
+      description: Volumes, geographies, disclosure constraints, timelines. Anything that would make this a no must be said here.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        By submitting you agree to the claim boundaries in docs/PI-BNPL.md:
+        settlement is in Pi only, VERIFIED ≠ SAFE, and no listing/revenue outcome is promised.
