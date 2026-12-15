@@ -94,6 +94,26 @@ Categories: Announcements · General · Ideas · Polls · Q&A · Show and tell.
 | [#224](https://github.com/coreguard-global/CoreGuard-Verify/discussions/224) | Cube Energy roadmap feedback | Ideas |
 | [#225](https://github.com/coreguard-global/CoreGuard-Verify/discussions/225) | Device testing reports: Pi Browser flows | Show and tell |
 | [#226](https://github.com/coreguard-global/CoreGuard-Verify/discussions/226) | مجتمعنا العربي: الشراء الآن والدفع لاحقًا بـPi | General |
+| [#228](https://github.com/coreguard-global/CoreGuard-Verify/discussions/228) | Poll: which BNPL integration should land first? (vote by comment) | Polls |
+
+## Pinned & polish (2026-12-15)
+
+- **Pinned issues** (repo sidebar, max 3): #64 (pre-existing), **#197**
+  (merchant integration kit) and **#199** (Soroban review packet) — pinned
+  via the GraphQL `pinIssue` mutation. Slots are full; #206 (hackathon
+  traction) is the next candidate when a slot frees.
+- **Pinned discussions:** GitHub's GraphQL API exposes no discussion-pin
+  mutation (UI-only, per category). The welcome thread #219 is the only
+  post in Announcements, so it naturally tops that category; the owner can
+  additionally pin #219/#220/#221/#226 from each thread's `···` menu in one
+  click each.
+- **Reactions seeded:** 🚀+❤️ on #219, 🎉 on #220, ❤️ on #226.
+- **Starter comments:** index comment on #219, pilot questions on #221,
+  Arabic welcome comment on #226.
+- **Welcome index:** #219's body ends with a "Start here (pinned index)"
+  section linking every thread and key issue.
+- **Poll thread #228** in Polls: the API has no poll-creation mutation, so
+  voting runs by comment letter (A–D) on the sequenced integration work.
 
 ## Claim boundaries (unchanged in every program surface)
 
