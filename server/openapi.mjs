@@ -827,6 +827,14 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 422: err('Invalid BNPL parameters') },
       },
     },
+    '/api/bnpl/risk-advisory': {
+      get: {
+        summary: 'Deterministic installment-risk advisory for facilities visible to the caller (borrower or tenant seller): LOW/WATCH/HIGH tier with evidence-based reasons and a suggested human action. Advisory only — it never moves money or dates (autoReschedule always false). Optional facilityId selects one facility (404 when not visible).',
+        security: [{ cookieAuth: [] }],
+        parameters: [{ name: 'facilityId', in: 'query', required: false, schema: { type: 'string' } }],
+        responses: { 200: json(free), 401: err('Session required'), 404: err('Facility not found') },
+      },
+    },
     '/api/bnpl/pq/keys': {
       get: {
         summary: 'Public keys for the BNPL post-quantum plan seal (Ed25519 + ML-DSA-65), so a verifier can pin them out of band',

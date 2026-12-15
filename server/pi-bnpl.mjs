@@ -198,6 +198,75 @@ export function referencePriceFrom(installmentPi, valueUsd) {
 }
 
 /**
+ * Deterministic installment-risk advisory (NOT an autonomous agent).
+ *
+ * Scores a facility from evidence already on the server — overdue tranches,
+ * an imminent due date, and not-yet-settled history — into LOW / WATCH /
+ * HIGH with human-readable reasons and a suggested next action. It mutates
+ * nothing and moves no dates or money: rescheduling always requires the
+ * borrower's and seller's explicit acceptance through the existing deal
+ * flows. A learned model may advise prioritization later; it may never
+ * reschedule unilaterally (see docs/ARCHITECTURE-DECISIONS.md, ADR-003).
+ */
+export function assessInstallmentRisk({ facility, nowIso } = {}) {
+  const now = Date.parse(nowIso || new Date().toISOString());
+  const tranches = (facility?.tranches || []).filter(Boolean);
+  const total = tranches.length;
+  const paid = tranches.filter((t) => t.status === 'paid');
+  const overdue = tranches.filter(
+    (t) => t.status !== 'paid' && t.dueDate && Number.isFinite(Date.parse(t.dueDate)) && Date.parse(t.dueDate) < now
+  );
+  const upcoming = tranches
+    .filter((t) => t.status !== 'paid' && t.dueDate && Number.isFinite(Date.parse(t.dueDate)) && Date.parse(t.dueDate) >= now)
+    .sort((a, b) => Date.parse(a.dueDate) - Date.parse(b.dueDate));
+  const nextDue = upcoming[0] || null;
+  const dueSoonDays = nextDue ? (Date.parse(nextDue.dueDate) - now) / 86400000 : null;
+
+  let score = 0;
+  const reasons = [];
+  if (overdue.length) {
+    score += 3000 * overdue.length;
+    reasons.push(`${overdue.length} tranche(s) overdue`);
+  }
+  if (dueSoonDays != null && dueSoonDays <= 7) {
+    score += 1500;
+    reasons.push(`next tranche due within ${Math.max(0, Math.ceil(dueSoonDays))} day(s)`);
+  }
+  if (total > 1 && paid.length === 0) {
+    score += 1000;
+    reasons.push('no settled tranches yet on a multi-tranche plan');
+  }
+  const scoreBps = Math.min(score, 10000);
+  const tier = scoreBps >= 4000 ? 'HIGH' : scoreBps >= 1500 ? 'WATCH' : 'LOW';
+  const suggestedAction =
+    tier === 'HIGH'
+      ? 'Human review before opening the next tranche: contact the borrower, offer voluntary early settlement, and reschedule only with both parties\' explicit acceptance.'
+      : tier === 'WATCH'
+        ? 'Proactive reminder before the due date and surface early-settlement options to the borrower.'
+        : 'No action — monitoring only.';
+  return {
+    v: BNPL_VERSION,
+    facilityId: facility?.id || null,
+    tier,
+    scoreBps,
+    reasons,
+    advisory: {
+      suggestedAction,
+      requiresConsent: true,
+      autoReschedule: false,
+      generatedAt: new Date(now).toISOString(),
+    },
+    tranches: {
+      total,
+      paid: paid.length,
+      overdue: overdue.length,
+      nextDueSeq: nextDue?.seq ?? null,
+      nextDueDate: nextDue?.dueDate ?? null,
+    },
+  };
+}
+
+/**
  * Resolve the origination reference price with server authority: when the
  * deployment configures PI_BNPL_REFERENCE_PRICE_USD (its own trusted feed),
  * client-supplied prices are overridden — a buyer or merchant cannot move

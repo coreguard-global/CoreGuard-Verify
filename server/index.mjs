@@ -47,7 +47,7 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
-import { addUsd, applyReserveMovement, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, assessInstallmentRisk, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
 import { getPiPriceUsd } from './pi-price.mjs';
@@ -3662,6 +3662,25 @@ function directDealSellerProfile(sellerKey) {
     (p) => normPiUsername(p.ownerUsername) === sellerKey && p.model === 'MERCHANT_FUNDED'
   ) || null;
 }
+
+// Deterministic installment-risk advisory: scores facilities visible to the
+// caller from settled evidence and suggests human next actions. It never
+// moves money or dates — rescheduling stays a consensual act (ADR-003).
+route('GET', '/api/bnpl/risk-advisory', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  const url = new URL(req.url, 'http://localhost');
+  const facilityId = url.searchParams.get('facilityId');
+  const tenant = requestedTenant(req, ctx);
+  const visible = (db().facilities || []).filter(
+    (f) => f.borrowerUid === ctx.session.uid || (tenant && f.merchantId === tenant.id)
+  );
+  if (facilityId) {
+    const facility = visible.find((f) => f.id === facilityId);
+    if (!facility) return json(res, 404, { error: 'facility not found' });
+    return json(res, 200, { advisory: assessInstallmentRisk({ facility }) });
+  }
+  json(res, 200, { advisories: visible.slice(0, 50).map((facility) => assessInstallmentRisk({ facility })) });
+});
 
 route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
