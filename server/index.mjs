@@ -80,6 +80,7 @@ import {
   renewLease,
   pgQuery,
   rateLimitHit,
+  refreshPgState,
 } from './storage.mjs';
 import { issuerKeyHistory, keyId } from './kms.mjs';
 import { readAudit, auditBytes, auditMode, auditStats, flushAudit } from './audit.mjs';
@@ -643,6 +644,30 @@ async function withKeyLock(key, fn) {
     release();
     if (keyLocks.get(key) === chained) keyLocks.delete(key);
   }
+}
+
+/* Cross-instance freshness for the payment pipeline. Serverless instances
+   cache their own state snapshot; an intent created on instance A was
+   404-invisible on instance B until the Pi approval window expired (live
+   logs, 2026-12-15). Refresh (TTL-deduped, single-flight) before looking
+   anything up in authorize/complete/resume/cancel and the sweeper. */
+let lastStateRefreshAt = 0;
+let stateRefreshInFlight = null;
+async function ensureFreshState(minIntervalMs = 1000) {
+  const t = Date.now();
+  if (stateRefreshInFlight) return stateRefreshInFlight;
+  if (t - lastStateRefreshAt < minIntervalMs) return false;
+  lastStateRefreshAt = t;
+  stateRefreshInFlight = (async () => {
+    try {
+      return await refreshPgState();
+    } catch {
+      return false;
+    } finally {
+      stateRefreshInFlight = null;
+    }
+  })();
+  return stateRefreshInFlight;
 }
 
 async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
@@ -1357,6 +1382,7 @@ const PAYMENT_SWEEP_MS = (() => {
 const PAYMENT_STUCK_MS = Number(process.env.PI_PAYMENT_STUCK_MS || 300000);
 
 async function sweepStuckPayments() {
+  await ensureFreshState(0);
   const now = Date.now();
   const candidates = (db().payments || []).filter((p) => {
     if (!['APPROVED', VERDICT.UNKNOWN].includes(p.status)) return false;
@@ -3794,6 +3820,7 @@ function maybeApplyGraceBridge(bridge) {
 }
 route('POST', '/api/bnpl/grace-bridge', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const body = ctx.body || {};
   const facility = (db().facilities || []).find((f) => f.id === String(body.facilityId || ''));
   if (!facility) return json(res, 404, { error: 'facility not found' });
@@ -3832,6 +3859,7 @@ route('POST', '/api/bnpl/grace-bridge', async (req, res, ctx) => {
 });
 route('POST', '/api/bnpl/grace-bridge/:id/accept', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const bridge = graceBridges().find((b) => b.id === ctx.params.id);
   if (!bridge) return json(res, 404, { error: 'grace bridge not found' });
   if (bridge.status === 'APPLIED') return json(res, 200, { graceBridge: bridge, idempotent: true });
@@ -3952,6 +3980,7 @@ route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
 
 route('POST', '/api/bnpl/direct-deal/accept', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const body = ctx.body || {};
   const deal = (db().directDeals || []).find((d) => d.id === String(body.dealId || ''));
   if (!deal) return json(res, 404, { error: 'direct deal not found', code: 'DEAL_NOT_FOUND' });
@@ -5538,8 +5567,15 @@ const reply = (res, result, extra = {}) =>
 
 route('POST', '/api/payments/authorize', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const { intentId, paymentId } = ctx.body || {};
-  const intent = db().intents.find((i) => i.id === intentId);
+  let intent = db().intents.find((i) => i.id === intentId);
+  if (!intent) {
+    // Sibling instance may have written the intent inside our TTL window:
+    // one forced refresh + re-lookup before any 404.
+    await ensureFreshState(0);
+    intent = db().intents.find((i) => i.id === intentId);
+  }
   if (!intent) return json(res, 404, { error: 'authorization intent not found' });
   if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
   if (intent.uid !== ctx.session.uid) return json(res, 403, { error: 'this authorization belongs to another Pioneer' });
@@ -5550,8 +5586,13 @@ route('POST', '/api/payments/authorize', async (req, res, ctx) => {
 
 route('POST', '/api/payments/complete', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const { intentId, paymentId } = ctx.body || {};
-  const intent = db().intents.find((i) => i.id === intentId);
+  let intent = db().intents.find((i) => i.id === intentId);
+  if (!intent) {
+    await ensureFreshState(0);
+    intent = db().intents.find((i) => i.id === intentId);
+  }
   if (!intent) return json(res, 404, { error: 'authorization intent not found' });
   if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
   if (intent.uid !== ctx.session.uid) return json(res, 403, { error: 'this authorization belongs to another Pioneer' });
@@ -5566,6 +5607,7 @@ route('POST', '/api/payments/complete', async (req, res, ctx) => {
 // tie to a server-side intent.
 route('POST', '/api/payments/resume', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const { paymentId } = ctx.body || {};
   if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
 
@@ -5609,6 +5651,7 @@ route('POST', '/api/payments/resume', async (req, res, ctx) => {
 // settled; once PAID, cancellation would be a lie about funds that moved.
 route('POST', '/api/payments/cancel', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  await ensureFreshState();
   const { paymentId } = ctx.body || {};
   if (!paymentId) return json(res, 400, { error: 'paymentId is required' });
 

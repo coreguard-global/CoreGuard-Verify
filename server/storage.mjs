@@ -599,6 +599,31 @@ export function loadState() {
   return STORE_BACKEND === 'sqlite' ? sqliteLoadState() : jsonLoadState();
 }
 
+/**
+ * Cross-instance read-after-write repair. On serverless Postgres every
+ * instance caches its own pgState snapshot and only reloads it when ITS
+ * OWN write hits a CAS conflict. A sibling instance that just created an
+ * intent is therefore invisible here until this instance happens to write
+ * and conflict — the live failure was POST /api/intents 201 on instance A
+ * followed by POST /api/payments/authorize 404 "intent not found" every
+ * 10s on instance B until the Pi approval window expired.
+ *
+ * refreshPgState re-reads the state row and swaps the snapshot (via the
+ * registered handler) when the stored revision is newer. Callers gate it
+ * with a short TTL; it is a no-op on json/sqlite backends (single writer).
+ */
+export async function refreshPgState() {
+  if (STORE_BACKEND !== 'postgres' || !pgReady) return false;
+  const { rows } = await pgQuery('SELECT json, revision FROM state WHERE id = 1');
+  if (!rows.length) return false;
+  const rev = Number(rows[0].revision || 0);
+  if (rev <= pgRevision) return false;
+  pgState = JSON.parse(rows[0].json);
+  pgRevision = rev;
+  stateReloadHandler?.(pgState);
+  return true;
+}
+
 // Bounded CAS retry: when another instance wrote first, re-read the
 // freshest document, re-apply this instance's in-memory state on top is
 // NOT safe in general (last-writer-wins on the whole document), so the
