@@ -163,7 +163,19 @@ function translateElement(el: Element): void {
   const translated = key ? dictLookup(dict, key) : undefined;
   if (!key || !translated) return;
   saveOriginal(el);
-  if (raw !== translated) el.textContent = translated;
+  if (raw !== translated) {
+    // CRITICAL: never assign el.textContent here. That REPLACES the text
+    // node React created, and React later dies with
+    // "Failed to execute 'removeChild' ... node is not a child of this node"
+    // when it updates/removes the node it still believes it owns (the Pay
+    // page crash after sign-in). Mutate the existing text node's value
+    // instead: node identity is preserved, React stays consistent, and a
+    // later React text update simply overwrites nodeValue (our observer
+    // re-translates on characterData).
+    const only = el.childNodes.length === 1 ? el.firstChild : null;
+    if (only && only.nodeType === 3) only.nodeValue = translated;
+    else el.textContent = translated;
+  }
 }
 
 function translateTree(root: Element): void {
