@@ -2,8 +2,9 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PiCoin } from './bits';
-import { api } from '../lib/api';
-import { currentLang, onLangChange, setLang, type Lang } from '../lib/i18n';
+import { api, toast } from '../lib/api';
+import { currentLang, onLangChange, setLang, t, type Lang } from '../lib/i18n';
+import { loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import { ConfigProvider, useConfig } from '../lib/config';
 import { formatUptime, useLaneHealth } from '../lib/lane';
 import { COVERAGE } from '../lib/i18n-coverage';
@@ -410,6 +411,67 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
   const more = isAdmin
     ? [...MORE_LINKS, { href: '/admin.html', label: 'Admin' }]
     : [...MORE_LINKS];
+  // Header identity control (replaces the old "Open app" CTA): signed out
+  // it is the official Sign in with Pi action (SDK inside Pi Browser,
+  // Pi OAuth redirect in ordinary browsers); signed in it is the official
+  // Pi username chip whose menu signs out. One session everywhere.
+  const [idBusy, setIdBusy] = useState(false);
+  const [idOpen, setIdOpen] = useState(false);
+  const idRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!idOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (idRef.current && !idRef.current.contains(e.target as Node)) setIdOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIdOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [idOpen]);
+  const handleHeaderSignIn = async () => {
+    setIdBusy(true);
+    try {
+      const cfg = await loadConfig();
+      if (!piBridgeLikely() && cfg?.oauthClientId) {
+        startOAuthSignIn(cfg.oauthClientId);
+        return;
+      }
+      const u = await signInWithPi({
+        cfg,
+        scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'],
+      });
+      setMeUsername(u.username);
+      if (u.username.toLowerCase().replace(/^sandbox_/, '') === 'eslamheshamx') setIsAdmin(true);
+      try {
+        window.dispatchEvent(new Event('cg-auth-changed'));
+      } catch {
+        /* focus resync covers older WebViews */
+      }
+      toast(`Signed in as ${u.username}`, 'ok');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error');
+    } finally {
+      setIdBusy(false);
+    }
+  };
+  const handleSignOut = async () => {
+    setIdOpen(false);
+    await api('/api/session', { method: 'DELETE' }).catch(() => {});
+    setMeUsername(null);
+    setIsAdmin(false);
+    try {
+      window.dispatchEvent(new Event('cg-auth-changed'));
+    } catch {
+      /* reload below resyncs regardless */
+    }
+    location.reload();
+  };
+
   for (const extra of extraLinks) {
     const at = more.findIndex((l) => l.href === extra.href);
     if (at >= 0) more[at] = extra;
@@ -431,16 +493,41 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
           <a href="/how-it-works.html#partners">Partners</a>
         </nav>
         <div className="nav-actions">
-          {meUsername && (
-            <span className="me-chip" title={meUsername}>
+          {meUsername ? (
+            <div className="identity-wrap" ref={idRef}>
+              <button
+                type="button"
+                className="me-chip"
+                title={meUsername}
+                aria-haspopup="menu"
+                aria-expanded={idOpen}
+                onClick={() => setIdOpen((v) => !v)}
+              >
+                <span className="me-pi" aria-hidden="true">π</span>
+                <span className="me-name" dir="ltr">@{meUsername}</span>
+                <span className="me-caret" aria-hidden="true">▾</span>
+              </button>
+              {idOpen && (
+                <div className="identity-menu" role="menu" aria-label={t('Profile')}>
+                  <span className="identity-menu-name" dir="ltr">@{meUsername}</span>
+                  <button type="button" className="identity-menu-item" role="menuitem" onClick={() => void handleSignOut()}>
+                    {t('Sign out')}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm nav-signin"
+              disabled={idBusy}
+              onClick={() => void handleHeaderSignIn()}
+            >
               <span className="me-pi" aria-hidden="true">π</span>
-              <span className="me-name" dir="ltr">@{meUsername}</span>
-            </span>
+              <span>{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
+            </button>
           )}
           <LangSwitch />
-          <a className="btn btn-primary btn-sm nav-cta" href="/app.html">
-            Open app
-          </a>
           <button
             type="button"
             className={`nav-burger${mobile ? ' open' : ''}`}
@@ -457,16 +544,39 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
       </div>
       <div id="nav-mobile" className={`nav-mobile${mobile ? ' open' : ''}`}>
         <div className="wrap">
+          <div className="nav-mobile-id">
+            {meUsername ? (
+              <>
+                <span className="me-chip" title={meUsername}>
+                  <span className="me-pi" aria-hidden="true">π</span>
+                  <span className="me-name" dir="ltr">@{meUsername}</span>
+                </span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleSignOut()}>
+                  <span>{t('Sign out')}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                disabled={idBusy}
+                onClick={() => void handleHeaderSignIn()}
+              >
+                <span className="me-pi" aria-hidden="true">π</span>
+                <span>{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
+              </button>
+            )}
+          </div>
           <div className="nav-mobile-group">
             {PRIMARY_LINKS.map((l) => (
               <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
                 <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon} /></span>
-                {l.label}
+                <span>{t(l.label)}</span>
               </a>
             ))}
             <a href="/how-it-works.html#partners" className="nav-mobile-link" onClick={() => setMobile(false)}>
               <span className="nav-ic" aria-hidden="true"><NavIcon name="partners" /></span>
-              Partners
+              <span>{t('Partners')}</span>
             </a>
           </div>
           <div className="nav-mobile-label">Guarantees</div>
@@ -474,7 +584,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
             {GUARANTEE_LINKS.map((l) => (
               <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
                 <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon} /></span>
-                {l.label}
+                <span>{t(l.label)}</span>
               </a>
             ))}
           </div>
@@ -485,7 +595,8 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
                 {group.items.map((item) => (
                   <a key={item.name} href={item.href} className="nav-mobile-link" onClick={() => setMobile(false)}>
                     <span className="nav-ic" aria-hidden="true"><NavIcon name={PRODUCT_ICONS[item.name]} /></span>
-                    {item.name} · {item.note}
+                    <span className="nav-mobile-item-name">{item.name}</span>
+                    <span className="nav-mobile-item-note">· {t(item.note)}</span>
                   </a>
                 ))}
               </div>
@@ -496,13 +607,10 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
             {more.map((l) => (
               <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
                 <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon || (l.href === '/admin.html' ? 'admin' : undefined)} /></span>
-                {l.label}
+                <span>{t(l.label)}</span>
               </a>
             ))}
           </div>
-          <a className="btn btn-primary btn-block nav-mobile-cta" href="/app.html" onClick={() => setMobile(false)}>
-            Open app
-          </a>
         </div>
       </div>
     </header>

@@ -1494,6 +1494,12 @@ export const AR: Record<string, string> = {
   "This page hit a snag": "حدثت مشكلة في هذه الصفحة",
   "Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and installments are safe on the server.": "لم يُخصم شيء. أعد التحميل للمحاولة مرة أخرى، أو افتح إحدى الأسطح الرئيسية بالأسفل — إيصالاتك وأقساطك في أمان على الخادم.",
   "Reload page": "أعد تحميل الصفحة",
+  "Home": "الرئيسية",
+  "Docs": "المستندات",
+  "Developers": "المطورون",
+  "Connect / llms.txt": "اتصل / llms.txt",
+  "Roadmap": "خارطة الطريق",
+  "Admin": "الإدارة",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

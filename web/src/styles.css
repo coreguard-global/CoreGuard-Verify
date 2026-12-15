@@ -1892,6 +1892,18 @@ html[dir="rtl"] .passport-stamp { transform: rotate(4deg); }
 .page-recovery-mark { margin: 0 auto 14px; }
 .page-recovery p { color: var(--muted); line-height: 1.6; }
 .page-recovery-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+.identity-wrap { position: relative; min-width: 0; }
+.identity-menu { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; min-width: 190px; padding: 8px; border-radius: 14px; background: linear-gradient(180deg,#141a22,#0d1218); border: 1px solid rgba(255,138,0,.24); box-shadow: 0 26px 60px -20px rgba(0,0,0,.9); z-index: 70; display: flex; flex-direction: column; gap: 2px; }
+.identity-menu-name { padding: 6px 10px; font-weight: 700; color: var(--ice); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity-menu-item { text-align: start; padding: 9px 10px; border-radius: 9px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.identity-menu-item:hover { background: rgba(255,138,0,.12); }
+.me-caret { font-size: 9px; color: var(--orange-hi); flex: none; }
+.me-chip { cursor: pointer; font: inherit; }
+.nav-signin { gap: 7px; flex: none; }
+.nav-mobile-id { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.nav-mobile-id .btn-primary { flex: 1; }
+.nav-mobile-item-name { font-weight: 700; color: var(--ice); }
+.nav-mobile-item-note { color: var(--muted); }
 
 html { scrollbar-width: thin; scrollbar-color: rgba(255,138,0,.5) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
