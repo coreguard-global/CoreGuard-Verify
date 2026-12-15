@@ -79,6 +79,7 @@ export function planBnpl({
 } = {}) {
   const total = toMicro(amountUsd, 'amountUsd');
   if (total <= 0n) throw new TypeError('amountUsd must be greater than zero');
+  if (total > 1000000n * MICRO) throw new TypeError('amountUsd exceeds the 1,000,000 USD plan ceiling');
   const ref = toMicro(referencePriceUsd, 'referencePriceUsd');
   if (ref <= 0n) throw new TypeError('referencePriceUsd must be greater than zero');
   const n = Math.trunc(Number(tranches));

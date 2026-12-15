@@ -49,6 +49,9 @@ export const BNPL_DEFAULTS = Object.freeze({
   thinRatioBps: 500,
 });
 
+/** Hard ceiling for one plan. A quote above this is a mistake or an attack. */
+export const MAX_BNPL_VALUE_USD = '1000000';
+
 const MICRO = 1000000n;
 const STROOP = 10000000n;
 
@@ -205,6 +208,51 @@ export function resolveReferencePrice(bodyValue, envValue) {
 /** Exact decimal addition for USD micro amounts (reserve accounting). */
 export function addUsd(a, b) {
   return fromMicro(toMicro(a, 'a') + toMicro(b, 'b'));
+}
+
+/**
+ * A client-declared reference price is a demo convenience, never a live
+ * authority. In live mode the server must use its own env feed or the live
+ * median, otherwise a buyer can move the collar bands by naming a price.
+ */
+export function clientPriceAllowed(mode) {
+  return String(mode || 'sandbox').toLowerCase() !== 'live';
+}
+
+/**
+ * Open BNPL value still owed, in micro-USD integers. Each facility's value
+ * is spread evenly over its tranches; only unpaid tranches count. This is
+ * the denominator of the reserve circuit breaker, so it must not use
+ * floating point.
+ */
+export function openBnplValueUsd(facilities = []) {
+  let total = 0n;
+  for (const facility of facilities || []) {
+    if (!facility || !facility.bnplValueUsd) continue;
+    const value = toMicro(facility.bnplValueUsd, 'bnplValueUsd');
+    const tranches = Array.isArray(facility.tranches) ? facility.tranches : [];
+    const pending = tranches.filter((t) => t && t.status !== 'paid').length;
+    if (!pending) continue;
+    const count = BigInt(Math.max(1, tranches.length));
+    total += (value * BigInt(pending)) / count;
+  }
+  return fromMicro(total);
+}
+
+/**
+ * Apply one settlement's reserve movement. A draw larger than the balance
+ * is clamped and the unpaid part is returned as residual, never hidden.
+ */
+export function applyReserveMovement({ reserveUsd = '0', drawUsd = '0', creditUsd = '0' } = {}) {
+  const reserve = toMicro(reserveUsd || '0', 'reserveUsd');
+  const draw = toMicro(drawUsd || '0', 'drawUsd');
+  const credit = toMicro(creditUsd || '0', 'creditUsd');
+  const applied = draw > reserve ? reserve : draw;
+  return {
+    reserveUsd: fromMicro(reserve - applied + credit),
+    drawAppliedUsd: fromMicro(applied),
+    residualUsd: fromMicro(draw - applied),
+  };
 }
 
 /**

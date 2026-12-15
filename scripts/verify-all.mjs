@@ -24,7 +24,7 @@ import { auditEvidenceFile } from '../server/evidence.mjs';
 import { allocateWaterfall, buildRepaymentPassport, computeShieldTerms, evaluateShieldState, verifyRepaymentPassport } from '../server/repayment-shield.mjs';
 import { evaluateMemberObligation, evaluateTurn, planCircle, slashingPlan } from '../server/assured-circle.mjs';
 import { buildSettlementInstruction, computePartnerTerms, quotePartnerSettlement } from '../server/partner-settlement.mjs';
-import { addUsd, evaluateOrigination, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment } from '../server/pi-bnpl.mjs';
 import { DEFAULT_PRICE_SOURCES, getPiPriceUsd, parseGateTicker, parseKrakenTicker, parseMexcTicker, parseOkxTicker, resetPiPriceCache } from '../server/pi-price.mjs';
 import { buildSettlementInstruction as buildMerchantInstruction, computeCgPoints, verifySettlementInstruction } from '../server/merchant-settlement.mjs';
 import { dispatchPiNotifications, planTrancheNotifications } from '../server/pi-notifications.mjs';
@@ -3843,6 +3843,13 @@ const main = async () => {
     );
     const pqNoSeal = await req('/api/bnpl/pq/verify', { method: 'POST', body: { plan: bnplQuote.json?.plan, attestation: null } });
     ok('a plan without a seal is not passed off as sealed', pqNoSeal.status === 422 && pqNoSeal.json?.decision === 'BLOCK');
+    const pqSubjectTampered = { ...pqSeal, subject: { ...(pqSeal?.subject || {}), username: 'someone_else' } };
+    const pqSubjectCheck = await req('/api/bnpl/pq/verify', { method: 'POST', body: { plan: bnplQuote.json?.plan, attestation: pqSubjectTampered } });
+    ok(
+      'the plan seal binds the subject it was issued to (tamper -> BLOCK)',
+      pqSubjectCheck.status === 422 && pqSubjectCheck.json?.decision === 'BLOCK',
+      `got ${pqSubjectCheck.status} ${pqSubjectCheck.json?.decision}`,
+    );
   }
 
   section('BNPL widget + my installments (partner embed surface)');
@@ -4081,6 +4088,95 @@ const main = async () => {
         quoteAfter.json?.origination?.reserveUsd === addUsd(reserveBefore, '0.3'),
       `before=${reserveBefore} after=${quoteAfter.json?.origination?.reserveUsd} create=${creation.status}`
     );
+
+    // The facility is bound to the sealed quote: value, price and tranche
+    // schedule come from the server, not from the request body.
+    const coreUser = await signIn('bnpl_core_user');
+    const coreQuote = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: coreUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1' },
+    });
+    const coreBefore = coreQuote.json?.origination?.reserveUsd || '0';
+    const coreCreate = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: coreUser.cookie,
+      body: {
+        purpose: 'purchase',
+        amountPi: 40,
+        tranches: 4,
+        bnplValueUsd: '40',
+        referencePriceUsd: '1',
+        quote: coreQuote.json?.plan,
+        pq: coreQuote.json?.pq,
+      },
+    });
+    const coreAfter = await req('/api/bnpl/quote', {
+      method: 'POST',
+      cookie: coreUser.cookie,
+      body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1' },
+    });
+    ok(
+      'a facility bound to a sealed quote stores the plan and credits its reserve',
+      coreCreate.status === 201 &&
+        coreCreate.json?.facility?.bnplValueUsd === '40' &&
+        coreCreate.json?.facility?.bnplReferencePriceUsd === '1' &&
+        coreCreate.json?.facility?.bnplPlan?.tranches?.length === 4 &&
+        coreAfter.json?.origination?.reserveUsd === addUsd(coreBefore, '0.3'),
+      `create=${coreCreate.status} reserve=${coreAfter.json?.origination?.reserveUsd}`,
+    );
+    const coreFacility = coreCreate.json?.facility;
+    const coreIntent = await req('/api/intents', {
+      method: 'POST',
+      cookie: coreUser.cookie,
+      body: { invoiceId: coreFacility?.tranches?.[0]?.invoiceId },
+    });
+    ok(
+      'a quote-bound tranche is priced through the collar at intent time',
+      coreIntent.status === 201 && Number(coreIntent.json?.intent?.amountPi) === 10,
+      `got ${coreIntent.status} ${coreIntent.json?.intent?.amountPi}`,
+    );
+    const tamperedQuote = { ...coreQuote.json?.plan, valueUsd: '39' };
+    const tamperedCreate = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: coreUser.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '39', quote: tamperedQuote, pq: coreQuote.json?.pq },
+    });
+    ok(
+      'a tampered quote cannot create a facility',
+      tamperedCreate.status === 422 && tamperedCreate.json?.code === 'QUOTE_INVALID',
+      `got ${tamperedCreate.status} ${tamperedCreate.json?.code}`,
+    );
+    const mismatchCreate = await req('/api/finance/facilities', {
+      method: 'POST',
+      cookie: coreUser.cookie,
+      body: { purpose: 'purchase', amountPi: 41, tranches: 4, bnplValueUsd: '40', quote: coreQuote.json?.plan, pq: coreQuote.json?.pq },
+    });
+    ok(
+      'a facility amount that does not match the quote is refused',
+      mismatchCreate.status === 422 && mismatchCreate.json?.code === 'INVALID_BNPL_VALUE',
+      `got ${mismatchCreate.status} ${mismatchCreate.json?.code}`,
+    );
+    ok(
+      'open value counts only unpaid tranches in integer micro-USD',
+      openBnplValueUsd([{ bnplValueUsd: '40', tranches: [{ status: 'paid' }, { status: 'pending' }] }]) === '20',
+    );
+    const moved = applyReserveMovement({ reserveUsd: '10', drawUsd: '15', creditUsd: '2' });
+    ok(
+      'a reserve draw is clamped and the residual is reported',
+      moved.reserveUsd === '2' && moved.drawAppliedUsd === '10' && moved.residualUsd === '5',
+      JSON.stringify(moved),
+    );
+    ok('client-declared prices are refused in live mode', clientPriceAllowed('live') === false && clientPriceAllowed('sandbox') === true);
+    const tooBig = (() => {
+      try {
+        planBnpl({ amountUsd: '1000001', tranches: 4, referencePriceUsd: '1' });
+        return false;
+      } catch {
+        return true;
+      }
+    })();
+    ok('a plan above the 1,000,000 USD ceiling is refused', tooBig);
   }
 
   section('Dual-rail settlement switch, CG Points and roadmap page');

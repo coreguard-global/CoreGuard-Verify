@@ -95,11 +95,14 @@ export function pqPlanPublicKeys() {
   return { ...keys().publicKeys, note: NOTE };
 }
 
-function planMessage(plan) {
-  return Buffer.from(
-    canonicalJson({ v: 1, kind: "CG_BNPL_PLAN", currency: "PI", plan }),
-    "utf8",
-  );
+function planMessage(plan, subject = null) {
+  const payload = { v: 1, kind: "CG_BNPL_PLAN", currency: "PI", plan };
+  // The subject is inside the signed payload when present. A quote that
+  // names the Pioneer it was issued to cannot be re-labelled for another.
+  if (subject) {
+    payload.subject = { uid: String(subject.uid || ""), username: String(subject.username || "") };
+  }
+  return Buffer.from(canonicalJson(payload), "utf8");
 }
 
 /**
@@ -110,7 +113,7 @@ function planMessage(plan) {
 export function attestBnplPlan({ plan, subject = null } = {}) {
   if (!plan || typeof plan !== "object") throw new TypeError("plan is required");
   const state = keys();
-  const message = planMessage(plan);
+  const message = planMessage(plan, subject);
   const envelope = signHybridMlDsa({
     classicalIssuer: state.issuer,
     mldsaSecretKey: state.mldsaSecretKey,
@@ -140,7 +143,7 @@ export function verifyBnplPlanAttestation({ attestation, plan, classicalPublicKe
     if (!plan || typeof plan !== "object") {
       return { decision: "BLOCK", code: "MALFORMED_PLAN", checks: [] };
     }
-    const message = planMessage(plan);
+    const message = planMessage(plan, attestation.subject || null);
     const digest = createHash("sha256").update(message).digest("hex");
     const pinned = classicalPublicKeys || [keys().publicKeys.ed25519PublicKeyHex];
     const pqKey = mldsaPublicKey || keys().publicKeys.mldsaPublicKeyHex;

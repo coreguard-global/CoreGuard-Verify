@@ -122,6 +122,7 @@ export default function SanadPage() {
 
   const [bnplQuery, setBnplQuery] = useState<{ amountUsd: string; tranches: string; referencePriceUsd: string } | null>(null);
   const [bnplPlan, setBnplPlan] = useState<any>(null);
+  const [bnplPq, setBnplPq] = useState<any>(null);
   const [bnplBusy, setBnplBusy] = useState(false);
   const [bnplCreditLine, setBnplCreditLine] = useState<any>(null);
   const [mineGroups, setMineGroups] = useState<any[]>([]);
@@ -151,6 +152,7 @@ export default function SanadPage() {
         });
         if (alive) {
           setBnplPlan(res.plan || null);
+          setBnplPq(res.pq || null);
           setBnplCreditLine(res.creditLine || null);
         }
       } catch {
@@ -188,7 +190,15 @@ export default function SanadPage() {
       const amountPi = Math.round((Number(bnplPlan.valueUsd) / Number(bnplPlan.referencePriceUsd)) * 100) / 100;
       await api('/api/finance/facilities', {
         method: 'POST',
-        body: { purpose: 'purchase', amountPi, tranches: bnplPlan.tranches.length },
+        body: {
+          purpose: 'purchase',
+          amountPi,
+          tranches: bnplPlan.tranches.length,
+          bnplValueUsd: bnplPlan.valueUsd,
+          referencePriceUsd: bnplPlan.referencePriceUsd,
+          quote: bnplPlan,
+          pq: bnplPq,
+        },
       });
       toast('Installment plan created', 'ok');
       const url = new URL(location.href);
@@ -196,6 +206,7 @@ export default function SanadPage() {
       history.replaceState(null, '', url.pathname + url.search + url.hash);
       setBnplQuery(null);
       setBnplPlan(null);
+      setBnplPq(null);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not create the plan', 'error');
     } finally {

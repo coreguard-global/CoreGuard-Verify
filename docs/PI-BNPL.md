@@ -161,6 +161,12 @@ overrides any client-supplied price at quote time
 by naming their own price. Without the env (sandbox/demo), the caller's
 declared price is used and recorded verbatim in the issued plan.
 
+In live mode (`PI_API_KEY` present) a client-declared price is refused
+with `422 CLIENT_PRICE_FORBIDDEN`: the server uses its env feed or the
+live multi-source median. The declared-price path exists for deterministic
+sandbox tests only. The credit-line preview also converts the request at
+the resolved reference price, never at the raw client value.
+
 ## Live reference price + widget auto-registration
 
 The reference price comes from the multi-source median of public
@@ -453,11 +459,53 @@ toggle (Ads Settings), not SDK-driven. Revenue follows the Pi Ad
 Network terms (approval, KYC, ≥1000 daily users, $500 threshold,
 live-environment impressions) — no revenue is promised here.
 
+## Core hardening: quote-bound facilities and the collar at payment
+
+The quote is no longer an advisory preview:
+
+- Every quote carries a hybrid Ed25519 + ML-DSA-65 attestation. The
+  subject (`uid`, `username`) is inside the signed payload, so a seal
+  issued to one Pioneer cannot be re-labelled for another.
+- `POST /api/finance/facilities` with a BNPL value accepts `quote` and
+  `pq`. The server verifies the seal, checks that the plan value, tranche
+  count and `amountPi` (at the plan's reference price) match, then stores
+  `bnplPlan` on the facility and credits the reserve with the plan's own
+  `reserveContributionUsd`. A tampered quote returns `422 QUOTE_INVALID`;
+  an amount that does not match returns `422 INVALID_BNPL_VALUE`.
+- In live mode a sealed quote is required (`422 QUOTE_REQUIRED`). Sandbox
+  deployments may recompute the plan from the declared value so tests stay
+  deterministic.
+- When `/api/intents` opens a tranche of a plan-bound facility, it prices
+  the tranche through `settleInstallment` (the same function as the
+  preview) before creating the payment intent. Live mode uses the server
+  feed; sandbox prices at the recorded reference. The invoice carries the
+  collar quote (`piDuePi`, band edges, draw/credit/residual).
+- At settlement the reserve movement is applied exactly once. A draw
+  larger than the reserve is clamped and the unpaid part is reported as
+  residual in the `bnpl.reserve_moved` event, never hidden.
+- Open BNPL value and reserve ratios use integer micro-USD arithmetic
+  (`openBnplValueUsd`, `applyReserveMovement`). One plan is capped at
+  `1,000,000 USD`.
+- Refund idempotency keys are scoped to the tenant and payment, pending
+  refunds reserve their amount against the paid total, and mandate charges
+  reserve their cap before the async payment (releasing it on refusal), so
+  two concurrent charges cannot overrun a mandate.
+
+Honest bound: the collar sets what the buyer owes and what the reserve
+moves. The merchant payout leg still settles through the merchant's
+settlement instruction (or outside CoreGuard when no profile exists);
+CoreGuard does not claim to move those funds itself.
+
 ## Verification
 
 - `npm run verify` — BNPL collar section: plan schedule and fee split,
   same-price/crash/moon/inside-band settlements with exact stroop math,
   thin-reserve residual reporting, origination circuit-breaker states,
-  refusal of invalid inputs, HTTP quote gates (401/422/200).
+  refusal of invalid inputs, HTTP quote gates (401/422/200), subject-bound
+  seals, quote-bound facilities, tampered-amount refusal, collar pricing at
+  intent time, clamped reserve draws, live-price authority and the plan
+  ceiling (690 checks in the clean suite).
+- `npm run verify:p3p4` — mandates and refunds, including cross-tenant
+  idempotency keys and cap reservation (52 checks).
 - `POST /api/bnpl/quote` — session-gated; optional `priceNowUsd` previews
   the first tranche's settlement against the current reserve.

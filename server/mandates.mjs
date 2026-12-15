@@ -72,6 +72,8 @@ export function createMandate({ tenant, payer, capPi, dailyCapPi = capPi, expire
     capPi: cap,
     dailyCapPi: daily,
     spentPi: '0',
+    dailyKey: dayKey(nowMs),
+    dailySpentPi: '0',
     invoiceIds: Array.isArray(invoiceIds) ? invoiceIds.filter((id) => typeof id === 'string').slice(0, 50) : [],
     label: String(label || '').slice(0, 80),
     status: MANDATE_ACTIVE,
@@ -97,6 +99,9 @@ const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export function mandateSpentToday(mandate, nowMs = Date.now()) {
   const day = dayKey(nowMs);
+  // The stored daily counter survives the 200-use history trim; older
+  // mandates without it fall back to summing their uses.
+  if (mandate.dailyKey === day && mandate.dailySpentPi != null) return normalizePiAmount(String(mandate.dailySpentPi));
   return sumPi(mandate.uses.filter((use) => dayKey(new Date(use.at).getTime()) === day).map((use) => use.amountPi));
 }
 
@@ -156,11 +161,40 @@ export function checkMandate({ mandate, tenantId, invoiceId, amountPi, nowMs = D
 /** Record a successful charge. Idempotent per payment id. */
 export function recordMandateUse({ mandate, paymentId, amountPi, at = new Date().toISOString() }) {
   if (mandate.uses.some((use) => use.paymentId === paymentId)) return mandate;
-  mandate.uses.unshift({ paymentId, amountPi: normalizePiAmount(String(amountPi)), at });
+  const amount = normalizePiAmount(String(amountPi));
+  mandate.uses.unshift({ paymentId, amountPi: amount, at });
   if (mandate.uses.length > 200) mandate.uses.length = 200;
-  mandate.spentPi = fromStroops(toStroops(mandate.spentPi) + toStroops(String(amountPi)));
+  mandate.spentPi = fromStroops(toStroops(mandate.spentPi) + toStroops(amount));
+  const day = dayKey(new Date(at).getTime());
+  mandate.dailySpentPi =
+    mandate.dailyKey === day ? fromStroops(toStroops(mandate.dailySpentPi || '0') + toStroops(amount)) : amount;
+  mandate.dailyKey = day;
   mandate.lastChargedAt = at;
   if (toStroops(mandate.spentPi) >= toStroops(mandate.capPi)) mandate.status = MANDATE_EXHAUSTED;
+  save();
+  return mandate;
+}
+
+/**
+ * Undo a reservation when the payment it was made for was refused. The cap,
+ * the daily counter and the history stay consistent.
+ */
+export function releaseMandateUse({ mandate, paymentId } = {}) {
+  if (!mandate || !Array.isArray(mandate.uses)) return mandate;
+  const index = mandate.uses.findIndex((use) => use.paymentId === paymentId);
+  if (index < 0) return mandate;
+  const [use] = mandate.uses.splice(index, 1);
+  const amount = toStroops(String(use.amountPi));
+  const left = toStroops(mandate.spentPi) - amount;
+  mandate.spentPi = fromStroops(left > 0n ? left : 0n);
+  const day = dayKey(new Date(use.at).getTime());
+  if (mandate.dailyKey === day) {
+    const dailyLeft = toStroops(mandate.dailySpentPi || '0') - amount;
+    mandate.dailySpentPi = fromStroops(dailyLeft > 0n ? dailyLeft : 0n);
+  }
+  if (mandate.status === MANDATE_EXHAUSTED && toStroops(mandate.spentPi) < toStroops(mandate.capPi)) {
+    mandate.status = MANDATE_ACTIVE;
+  }
   save();
   return mandate;
 }

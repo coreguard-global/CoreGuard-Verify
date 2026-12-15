@@ -276,6 +276,23 @@ try {
   ok('a retried refund returns the same record', idemA.status === 201 && idemB.status === 200 && idemB.json?.idempotent === true && idemA.json?.refund?.id === idemB.json?.refund?.id);
   ok('and does not refund twice', idemB.json?.refund?.amountPi === '0.5');
 
+  // Idempotency is per merchant and payment: the same key at another tenant
+  // must create that tenant's own refund, never return someone else's.
+  const invBeta = (await createInvoice(server.base, bob.cookie, 'beta', 'Beta — 1 Pi', 1)).json?.invoice;
+  await pay(server.base, bob.cookie, 'beta', invBeta.id, 'pi_p4_paid_beta_1');
+  const betaRefund = await req(server.base, '/api/refunds', {
+    method: 'POST',
+    cookie: bob.cookie,
+    body: { tenant: 'beta', paymentId: 'pi_p4_paid_beta_1', amountPi: '0.25', reason: 'beta own refund', requestKey: 'ship-1' },
+  });
+  ok(
+    'an idempotency key from another merchant never returns or reveals their refund',
+    betaRefund.status === 201 &&
+      betaRefund.json?.refund?.tenantId === beta.id &&
+      betaRefund.json?.refund?.paymentId === 'pi_p4_paid_beta_1',
+    betaRefund.text.slice(0, 180),
+  );
+
   const otherTenant = await req(server.base, '/api/refunds', {
     method: 'POST',
     cookie: bob.cookie,

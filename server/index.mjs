@@ -47,7 +47,7 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
-import { addUsd, evaluateOrigination, planBnpl, reserveContributionFor, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { getPiPriceUsd } from './pi-price.mjs';
 import { createMemoryAssuranceStore, createSqliteAssuranceStore, createPostgresAssuranceStore } from './assurance-store.mjs';
@@ -89,6 +89,7 @@ import {
   mandatesForTenant,
   checkMandate,
   recordMandateUse,
+  releaseMandateUse,
   revokeMandate,
   publicMandate,
 } from './mandates.mjs';
@@ -1078,6 +1079,23 @@ async function completePayment({ intent, invoice, paymentId, session }) {
         tranche.status = 'paid';
         tranche.paidAt = paidAt;
         tranche.receiptId = receipt.receiptId;
+        // Apply the collar's reserve movement exactly once, at settlement.
+        if (invoice.collar) {
+          const moved = applyReserveMovement({
+            reserveUsd: String(db().bnplReserveUsd || '0'),
+            drawUsd: invoice.collar.reserveDrawUsd,
+            creditUsd: invoice.collar.reserveCreditUsd,
+          });
+          db().bnplReserveUsd = moved.reserveUsd;
+          event('bnpl.reserve_moved', {
+            facilityId: facility.id,
+            invoiceId: invoice.id,
+            drawUsd: moved.drawAppliedUsd,
+            residualUsd: moved.residualUsd,
+            creditUsd: invoice.collar.reserveCreditUsd,
+            actor: intent.username,
+          });
+        }
         // Early settlement is rewarded, never penalized (same terms,
         // plus the standard early-repay fee credit).
         if (tranche.dueDate && Date.parse(paidAt) < Date.parse(tranche.dueDate)) {
@@ -2750,14 +2768,8 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   if (!Number.isFinite(amountPi) || amountPi <= 0 || amountPi > 10000) {
     return json(res, 400, { error: 'a positive amountPi (<= 10000) is required' });
   }
+  let bnplPlan = null;
   let bnplContribution = null;
-  if (body.bnplValueUsd != null) {
-    try {
-      bnplContribution = reserveContributionFor({ valueUsd: body.bnplValueUsd });
-    } catch (err) {
-      return json(res, 422, { error: err.message, code: 'INVALID_BNPL_VALUE' });
-    }
-  }
   const rawCount = Number(body.tranches ?? 3);
   const rawInterval = Number(body.intervalDays ?? 30);
   const intervalDays = [7, 30].includes(rawInterval) ? rawInterval : 30;
@@ -2778,6 +2790,39 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   }
   const maxTranchesByProfile = termResolution?.maxTermMonths != null ? Math.max(2, Math.floor((termResolution.maxTermMonths * 30) / intervalDays)) : 12;
   const trancheCount = Number.isFinite(rawCount) ? Math.min(maxTranchesByProfile, Math.max(2, Math.round(rawCount))) : 3;
+  // A BNPL facility is bound to a server quote. The sealed quote carries the
+  // value, the reference price and the tranche schedule; the client cannot
+  // invent a cheaper value or a friendlier price. Sandbox deployments may
+  // recompute the plan from the declared value, live ones may not.
+  if (body.bnplValueUsd != null || body.quote) {
+    try {
+      if (body.quote && body.pq) {
+        const verdict = verifyBnplPlanAttestation({ attestation: body.pq, plan: body.quote });
+        if (verdict.decision !== 'PASS') {
+          return json(res, 422, { error: 'the BNPL quote seal does not verify', code: 'QUOTE_INVALID', checks: verdict.checks });
+        }
+        bnplPlan = body.quote;
+      } else if (!clientPriceAllowed(pi.mode)) {
+        return json(res, 422, { error: 'a sealed BNPL quote is required in live mode', code: 'QUOTE_REQUIRED' });
+      } else {
+        const ref = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
+        bnplPlan = planBnpl({ amountUsd: body.bnplValueUsd, tranches: trancheCount, referencePriceUsd: ref });
+      }
+      if (body.bnplValueUsd != null && Number(bnplPlan.valueUsd) !== Number(body.bnplValueUsd)) {
+        throw new TypeError('quote value does not match bnplValueUsd');
+      }
+      if (!Array.isArray(bnplPlan.tranches) || bnplPlan.tranches.length !== trancheCount) {
+        throw new TypeError(`quote has ${bnplPlan.tranches?.length ?? 0} tranches, facility has ${trancheCount}`);
+      }
+      const expectedPi = usdToPiAtPrice({ valueUsd: bnplPlan.valueUsd, priceUsd: bnplPlan.referencePriceUsd });
+      if (Math.abs(Number(expectedPi) - amountPi) > 0.011) {
+        throw new TypeError(`amountPi ${amountPi} does not match the quote (${expectedPi} Pi)`);
+      }
+      bnplContribution = bnplPlan.totals.reserveContributionUsd;
+    } catch (err) {
+      return json(res, 422, { error: err.message, code: 'INVALID_BNPL_VALUE' });
+    }
+  }
   const profile = computeProfile(ctx.session.username);
   const terms = facilityTermsFor(profile, purpose, amountPi);
   if (!terms.eligible) {
@@ -2835,9 +2880,11 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   });
   if (body.merchantId) facility.merchantId = String(body.merchantId).trim().slice(0, 80);
   if (body.mallId) facility.mallId = String(body.mallId).trim().slice(0, 80);
-  if (bnplContribution != null) {
-    facility.bnplValueUsd = String(body.bnplValueUsd);
-    facility.bnplReferencePriceUsd = body.referencePriceUsd != null ? String(body.referencePriceUsd) : null;
+  if (bnplContribution != null && bnplPlan) {
+    facility.bnplValueUsd = bnplPlan.valueUsd;
+    facility.bnplReferencePriceUsd = bnplPlan.referencePriceUsd;
+    facility.bnplPlan = bnplPlan;
+    facility.bnplTranches = bnplPlan.tranches;
     // Dual-rail settlement switch: a registered tenant profile freezes a
     // signed payout instruction into this facility at origination. The
     // profile never changes customer collar terms — it only routes the
@@ -2846,11 +2893,11 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     if (settlementProfile) {
       const settledMerchantFundedUsd = settledValueUsdFor(db().facilities || [], { merchantId: settlementProfile.merchantId, model: 'MERCHANT_FUNDED' });
       const planTermMonths = (trancheCount * intervalDays) / 30;
-      const preview = buildMerchantPayoutPreview({ profile: settlementProfile, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd, termMonths: planTermMonths });
+      const preview = buildMerchantPayoutPreview({ profile: settlementProfile, valueUsd: bnplPlan.valueUsd, settledMerchantFundedUsd, termMonths: planTermMonths });
       facility.settlementModel = settlementProfile.model;
       facility.merchantId = settlementProfile.merchantId;
       facility.mallId = settlementProfile.mallId || facility.mallId || null;
-      facility.settlementInstruction = buildSettlementInstruction({ profile: settlementProfile, facilityId, valueUsd: String(body.bnplValueUsd), settledMerchantFundedUsd, termMonths: planTermMonths });
+      facility.settlementInstruction = buildSettlementInstruction({ profile: settlementProfile, facilityId, valueUsd: bnplPlan.valueUsd, settledMerchantFundedUsd, termMonths: planTermMonths });
       // Reserve credit follows the preview's own itemization on both
       // rails (platform-funded: share of the term-adjusted discount fee;
       // merchant-funded: only an opted-in reserve-cover premium).
@@ -2989,7 +3036,7 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
       }
       return total.toFixed(2);
     })(),
-    reserveStatus: evaluateOrigination({ reserveUsd: String(db().bnplReserveUsd || '0'), openValueUsd: (() => { let t = 0; for (const f of db().facilities || []) { if (!f.bnplValueUsd) continue; const pending = (f.tranches || []).filter((x) => x.status !== 'paid').length; t += (Number(f.bnplValueUsd) * pending) / Math.max(1, (f.tranches || []).length || 1); } return t.toFixed(2); })() }).status,
+          reserveStatus: evaluateOrigination({ reserveUsd: String(db().bnplReserveUsd || '0'), openValueUsd: openBnplValueUsd(db().facilities || []) }).status,
     settlement: {
       profiles: (db().settlementProfiles || []).length,
       platformFunded: (db().settlementProfiles || []).filter((p) => p.model === 'PLATFORM_FUNDED').length,
@@ -3218,6 +3265,10 @@ route('GET', '/api/partners/wall', async (req, res) => {
 route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
+  const clientPrice = body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '';
+  if (clientPrice && !clientPriceAllowed(pi.mode)) {
+    return json(res, 422, { error: 'a client-declared reference price is not accepted in live mode', code: 'CLIENT_PRICE_FORBIDDEN' });
+  }
   try {
     // Reference-price authority: server env (trusted feed) wins; otherwise
     // the live multi-source median when the caller supplies none; a
@@ -3278,19 +3329,10 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       onTimeStreak: creditProfile.sanads?.repaidOnTime || 0,
       overdue: (creditProfile.sanads?.overdueNow || 0) > 0,
       outstandingPi: sumPiAmounts(pendingParts),
-      requestedPi: usdToPiAtPrice({ valueUsd: body.amountUsd, priceUsd: body.referencePriceUsd }),
+      requestedPi: usdToPiAtPrice({ valueUsd: body.amountUsd, priceUsd: referencePriceUsd }),
       guarantorStakePi: body.guarantorStakePi != null ? String(body.guarantorStakePi) : '0',
     });
-    let openValueUsd = '0';
-    {
-      let total = 0;
-      for (const f of db().facilities || []) {
-        if (!f.bnplValueUsd) continue;
-        const pending = (f.tranches || []).filter((t) => t.status !== 'paid').length;
-        total += (Number(f.bnplValueUsd) * pending) / Math.max(1, (f.tranches || []).length || 1);
-      }
-      openValueUsd = total.toFixed(2);
-    }
+    const openValueUsd = openBnplValueUsd(db().facilities || []);
     const origination = evaluateOrigination({ reserveUsd, openValueUsd });
     const preview =
       body.priceNowUsd != null
@@ -3371,6 +3413,10 @@ function directDealSellerProfile(sellerKey) {
 route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   const body = ctx.body || {};
+  const clientPrice = body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '';
+  if (clientPrice && !clientPriceAllowed(pi.mode)) {
+    return json(res, 422, { error: 'a client-declared reference price is not accepted in live mode', code: 'CLIENT_PRICE_FORBIDDEN' });
+  }
   const sellerKey = normPiUsername(body.sellerUsername);
   if (!sellerKey) return json(res, 422, { error: 'sellerUsername is required', code: 'INVALID_DIRECT_DEAL' });
   if (sellerKey === normPiUsername(ctx.session.username)) {
@@ -4960,6 +5006,42 @@ route('POST', '/api/intents', async (req, res, ctx) => {
         });
       }
     }
+    // The collar is applied when the tranche is priced, not only in the
+    // preview. Sandbox prices at the recorded reference (deterministic);
+    // live deployments use the server feed and fail closed if it is cold.
+    if (facility && tranche && facility.bnplPlan) {
+      const planTranche = (facility.bnplPlan.tranches || []).find((t) => t.seq === tranche.seq);
+      if (planTranche) {
+        let priceUsd;
+        let priceSource;
+        if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
+          priceUsd = resolveReferencePrice(undefined, process.env.PI_BNPL_REFERENCE_PRICE_USD);
+          priceSource = 'SERVER_ENV';
+        } else if (pi.mode === 'live') {
+          const live = await getPiPriceUsd();
+          priceUsd = live.priceUsd;
+          priceSource = live.stale ? `${live.source}_CACHE_STALE` : live.source;
+        } else {
+          priceUsd = facility.bnplPlan.referencePriceUsd;
+          priceSource = 'REFERENCE';
+        }
+        const priced = settleInstallment({
+          trancheValueUsd: planTranche.valueUsd,
+          referencePriceUsd: facility.bnplPlan.referencePriceUsd,
+          priceNowUsd: priceUsd,
+          bandPct: facility.bnplPlan.bandPct,
+          reserveBalanceUsd: String(db().bnplReserveUsd || '0'),
+        });
+        const due = Number(priced.piDuePi);
+        if (Number.isFinite(due) && due > 0 && Math.abs(due - Number(invoice.amountPi)) > 0.0000001) {
+          invoice.amountPi = due;
+          tranche.amountPi = due;
+        }
+        invoice.collar = { ...priced, priceSource, pricedAt: new Date().toISOString() };
+        tranche.collar = invoice.collar;
+        save();
+      }
+    }
   }
   const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
   json(res, 201, { intent });
@@ -6042,17 +6124,26 @@ route('POST', '/api/mandates/:id/charge', async (req, res, ctx) => {
 
   const paymentId = String(body.paymentId || newId('pi_mandate'));
   const intent = makeIntent({ invoice, uid: mandate.payerUid, username: mandate.payerName || 'agent (mandate)' });
-  const result = await authorizePayment({
-    intent,
-    invoice,
-    paymentId,
-    session: { uid: mandate.payerUid, username: mandate.payerName || 'agent (mandate)' },
-  });
+  // Reserve the cap before the async payment: two concurrent charges can no
+  // longer both pass the same remaining balance. A refused payment releases it.
+  recordMandateUse({ mandate, paymentId, amountPi: invoice.amountPi });
+  let result;
+  try {
+    result = await authorizePayment({
+      intent,
+      invoice,
+      paymentId,
+      session: { uid: mandate.payerUid, username: mandate.payerName || 'agent (mandate)' },
+    });
+  } catch (err) {
+    releaseMandateUse({ mandate, paymentId });
+    throw err;
+  }
 
   if (result.decision.verdict === VERDICT.ALLOW) {
-    recordMandateUse({ mandate, paymentId, amountPi: invoice.amountPi });
     emitSafely(tenant.id, 'payment.authorized', { paymentId, invoiceId: invoice.id, mandateId: mandate.id, amountPi: invoice.amountPi });
   } else {
+    releaseMandateUse({ mandate, paymentId });
     emitSafely(tenant.id, 'payment.blocked', { paymentId, invoiceId: invoice.id, mandateId: mandate.id });
   }
   reply(res, result, { mandate: publicMandate(mandate), charged: result.decision.verdict === VERDICT.ALLOW });

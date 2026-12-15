@@ -42,8 +42,10 @@ export const disputeById = (id) => disputes().find((d) => d.id === id) || null;
 /** How much of a payment can still be refunded. */
 export function refundablePi(payment) {
   const paid = toStroops(String(payment.amountPi ?? '0'));
+  // Pending requests reserve their amount too: two open refunds can never
+  // together exceed what was paid. Only a refused request frees the amount.
   const already = refundsForPayment(payment.id)
-    .filter((refund) => refund.status === REFUND_SETTLED)
+    .filter((refund) => refund.status !== REFUND_REFUSED)
     .reduce((total, refund) => total + toStroops(refund.amountPi), 0n);
   return fromStroops(paid > already ? paid - already : 0n);
 }
@@ -64,7 +66,11 @@ export function requestRefund({ payment, tenant, amountPi, reason, actor = null,
   if (!trimmedReason) return { ok: false, code: 'REFUND_REASON_REQUIRED', error: 'a refund needs a reason' };
 
   if (requestKey) {
-    const prior = refunds().find((refund) => refund.requestKey === requestKey);
+    // Idempotency is scoped to this merchant and this payment: a key chosen
+    // by another tenant must never return (or reveal) someone else's refund.
+    const prior = refunds().find(
+      (refund) => refund.requestKey === requestKey && refund.tenantId === tenant.id && refund.paymentId === payment.id,
+    );
     if (prior) return { ok: true, idempotent: true, refund: prior };
   }
 
