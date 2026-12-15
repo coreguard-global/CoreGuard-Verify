@@ -4719,7 +4719,7 @@ const main = async () => {
     ok(
       'domain validation is env-served only (no bundled static key file can shadow the per-lane env key)',
       !fsExists &&
-        (vercelCfg2.rewrites || []).some((r) => r.source === '/validation-key.txt' && r.destination === '/api/index.js'),
+        (vercelCfg2.rewrites || []).some((r) => r.source === '/validation-key.txt' && (r.destination === '/api/index' || r.destination === '/api/index.js')),
       'see vercel.json / api/index.js'
     );
     const adBannerSrc = readFileSync(join(ROOT, 'web/src/components/AdBanner.tsx'), 'utf8');

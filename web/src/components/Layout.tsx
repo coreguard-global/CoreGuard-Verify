@@ -307,7 +307,8 @@ export function LangSwitch() {
           <path d="M3 12h18" />
           <path d="M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z" />
         </svg>
-        <span lang={lang}>{current.native}</span>
+        <span className="lang-native" lang={lang}>{current.native}</span>
+        <span className="lang-short" aria-hidden="true">{current.short}</span>
         <span className={`lang-btn-meter${COVERAGE[current.code] < 100 ? ' beta' : ''}`} aria-hidden="true">
           {COVERAGE[current.code]}%
         </span>
@@ -524,7 +525,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
               onClick={() => void handleHeaderSignIn()}
             >
               <span className="me-pi" aria-hidden="true">π</span>
-              <span>{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
+              <span className="nav-signin-label">{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
             </button>
           )}
           <LangSwitch />
