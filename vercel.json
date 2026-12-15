@@ -3,15 +3,15 @@
   "rewrites": [
     {
       "source": "/validation-key.txt",
-      "destination": "/api/index.js"
+      "destination": "/api/index"
     },
     {
       "source": "/.well-known/pi.toml",
-      "destination": "/api/index.js"
+      "destination": "/api/index"
     },
     {
       "source": "/api/:path*",
-      "destination": "/api/index.js"
+      "destination": "/api/index"
     }
   ],
   "headers": [
