@@ -72,10 +72,12 @@ export default function PayPage() {
   }, []);
 
   const loadInvoices = useCallback(async () => {
-    const { invoices: all } = await api<{ invoices: Invoice[] }>('/api/invoices');
+    const data = await api<{ invoices: Invoice[] }>('/api/invoices');
     // A settled price is history, not a choice: offering it here only walks
-    // the Pioneer into a duplicate-payment BLOCK.
-    const open = all.filter((i) => !i.settled);
+    // the Pioneer into a duplicate-payment BLOCK. Malformed rows are dropped
+    // instead of ever reaching the render path.
+    const all = Array.isArray(data?.invoices) ? data.invoices : [];
+    const open = all.filter((i) => Boolean(i?.id) && !i.settled);
     setInvoices(open);
     // A shared buy link (?invoice=) preselects that item — e.g. a storefront
     // listing shared by a fellow Pioneer.

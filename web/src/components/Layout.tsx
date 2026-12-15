@@ -1001,10 +1001,13 @@ function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
  * pioneer staring at a blank screen (seen in Pi Browser on the Pay page).
  * The chrome survives; the recovery card offers a reload and plain links.
  */
-class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+class PageErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { failed: boolean; message: string }
+> {
+  state = { failed: false, message: '' };
+  static getDerivedStateFromError(err: unknown) {
+    return { failed: true, message: String((err as { message?: unknown })?.message ?? err).slice(0, 300) };
   }
   componentDidCatch(err: unknown) {
     console.error('page crash recovered by boundary', err);
@@ -1021,6 +1024,11 @@ class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, {
               Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and
               installments are safe on the server.
             </p>
+            {this.state.message && (
+              <p className="tiny dim mono" dir="ltr" style={{ overflowWrap: 'anywhere', marginTop: 12 }}>
+                {this.state.message}
+              </p>
+            )}
             <div className="page-recovery-actions">
               <button type="button" className="btn btn-primary" onClick={() => location.reload()}>
                 Reload page
