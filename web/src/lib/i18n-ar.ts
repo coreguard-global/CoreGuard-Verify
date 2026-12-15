@@ -1507,6 +1507,13 @@ export const AR: Record<string, string> = {
   "Connect / llms.txt": "اتصل / llms.txt",
   "Roadmap": "خارطة الطريق",
   "Admin": "الإدارة",
+  "Settlement receipts": "إيصالات التسوية",
+  "sealed instructions": "التعليمات المختومة",
+  "Each settled tranche shows the exchange rate used, the collar bounds and the reserve movement.": "كل قسط مُسوّى يُظهر سعر الصرف المستخدم وحدود الكولار وحركة الاحتياطي.",
+  "No settled tranche yet.": "لا توجد أقساط مُسوّاة بعد.",
+  "tranches · top-up": "أقساط · تعزيز",
+  "USD · surplus": "دولار · فائض",
+  "USD · seller": "دولار · البائع",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

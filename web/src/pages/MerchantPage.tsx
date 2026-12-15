@@ -514,7 +514,7 @@ export default function MerchantPage() {
                 <section className="card" id="settlement-receipts-card">
                   <div className="card-hd">
                     <h3>Settlement receipts</h3>
-                    <span className="tiny dim mono">sealed instructions</span>
+                    <span className="tiny dim">sealed instructions</span>
                   </div>
                   <p className="small muted">
                     Each settled tranche shows the exchange rate used, the collar bounds and the reserve movement.

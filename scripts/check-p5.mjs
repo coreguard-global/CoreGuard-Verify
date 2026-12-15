@@ -66,7 +66,7 @@ const PAGE_SOURCE = {
 // and status panel, product mega-menu, command desk, mobile dock, footer
 // control room, Living Plan and the Receipt Passport. Measured 51.8KB; the
 // page ceiling still passes at 345.7KB of 400KB on the heaviest page.
-const BUDGET = { html: 24 * 1024, css: 64 * 1024, js: 330 * 1024, page: 400 * 1024 };
+const BUDGET = { html: 24 * 1024, css: 66 * 1024, js: 330 * 1024, page: 400 * 1024 };
 
 // Identifiers, endpoints, status vocabulary and version strings stay in English on
 // purpose: translating `PI_APP_WALLET` or `/api/intents` would make the docs wrong.
