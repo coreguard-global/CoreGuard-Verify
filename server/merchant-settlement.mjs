@@ -347,6 +347,187 @@ export function verifySettlementInstruction(instruction) {
   }
 }
 
+export const COLLAR_LEDGER_VERSION = 'cg-collar-ledger/1';
+export const COLLAR_RECEIPT_VERSION = 'cg-collar-receipt/1';
+
+const optionalDecimal = (value, field) =>
+  value != null && String(value).trim() !== '' ? fromMicro(toMicro(value, field)) : null;
+const optionalBandPct = (value) => {
+  if (value == null || String(value).trim() === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * The calculation breakdown sealed into an installment settlement receipt:
+ * the exchange rate used, the collar bounds it was clamped to, and the
+ * reserve movement actually applied. This is what lets a receipt prove how
+ * the settled amount was computed, not only that the payment matched it.
+ */
+export function buildCollarReceipt({
+  collar,
+  trancheValueUsd = null,
+  appliedTopUpUsd = null,
+  reserveBeforeUsd = null,
+  reserveAfterUsd = null,
+  instructionId = null,
+  seq = null,
+} = {}) {
+  if (!collar || typeof collar !== 'object') throw new TypeError('a collar settlement is required');
+  const draw = toMicro(collar.reserveDrawUsd ?? '0', 'reserveDrawUsd');
+  const topUp = appliedTopUpUsd != null ? toMicro(appliedTopUpUsd, 'appliedTopUpUsd') : draw;
+  if (topUp > draw) throw new TypeError('appliedTopUpUsd cannot exceed reserveDrawUsd');
+  const quotedPayout = toMicro(collar.sellerPayoutUsd ?? '0', 'sellerPayoutUsd');
+  if (quotedPayout < draw) throw new TypeError('sellerPayoutUsd must include the reserve top-up');
+  const credit = toMicro(collar.reserveCreditUsd ?? '0', 'reserveCreditUsd');
+  const residual = toMicro(collar.residualUsd ?? '0', 'residualUsd') + (draw - topUp);
+  const sellerPayout = quotedPayout - draw + topUp;
+  return {
+    v: COLLAR_RECEIPT_VERSION,
+    instructionId: instructionId ? String(instructionId) : null,
+    trancheSeq: seq == null ? null : Number(seq),
+    trancheValueUsd: optionalDecimal(trancheValueUsd, 'trancheValueUsd'),
+    priceSource: collar.priceSource ? String(collar.priceSource) : null,
+    exchangeRate: {
+      referencePriceUsd: optionalDecimal(collar.referencePriceUsd, 'referencePriceUsd'),
+      priceNowUsd: optionalDecimal(collar.priceNowUsd, 'priceNowUsd'),
+      effectivePriceUsd: optionalDecimal(collar.effectivePriceUsd, 'effectivePriceUsd'),
+    },
+    collarBounds: {
+      bandPct: optionalBandPct(collar.bandPct),
+      floorPriceUsd: optionalDecimal(collar.floorPriceUsd, 'floorPriceUsd'),
+      capPriceUsd: optionalDecimal(collar.capPriceUsd, 'capPriceUsd'),
+    },
+    amount: {
+      piDuePi: String(collar.piDuePi ?? '0'),
+      spotValueUsd: optionalDecimal(collar.spotValueUsd, 'spotValueUsd'),
+      guaranteedFloorUsd: optionalDecimal(collar.guaranteedFloorUsd, 'guaranteedFloorUsd'),
+      sellerPayoutUsd: fromMicro(sellerPayout),
+    },
+    reserveMovement: {
+      reserveBeforeUsd: optionalDecimal(reserveBeforeUsd, 'reserveBeforeUsd'),
+      drawRequestedUsd: fromMicro(draw),
+      topUpUsd: fromMicro(topUp),
+      creditUsd: fromMicro(credit),
+      residualUsd: fromMicro(residual),
+      reserveAfterUsd: optionalDecimal(reserveAfterUsd, 'reserveAfterUsd'),
+    },
+    buyerCapped: collar.buyerCapped === true,
+    moonSurplusToReserve: collar.moonSurplusToReserve === true,
+  };
+}
+
+/**
+ * Totals are always derived from the entries, never trusted as stored data.
+ * The same function builds them at settlement and recomputes them during
+ * verification, so an edited total cannot pass the ledger check.
+ */
+function collarTotals(entries) {
+  const sum = (key) => entries.reduce((total, item) => total + toMicro(item[key], key), 0n);
+  return {
+    tranchesSettled: entries.length,
+    sellerPayoutUsd: fromMicro(sum('sellerPayoutUsd')),
+    reserveTopUpUsd: fromMicro(sum('reserveTopUpUsd')),
+    reserveCreditUsd: fromMicro(sum('reserveCreditUsd')),
+    residualUsd: fromMicro(sum('residualUsd')),
+  };
+}
+
+/**
+ * Post one settled tranche's collar result onto the merchant's frozen
+ * settlement instruction. The reserve top-up paid to the seller is part of
+ * the merchant payout leg, not only an event. Entries are added outside the
+ * sealed origination core (so the frozen instruction still verifies) and
+ * carry their own digest. Re-posting the same tranche sequence replaces its
+ * entry, so a retried settlement cannot double-count the top-up.
+ */
+export function applyCollarSettlement({
+  instruction,
+  tranche = {},
+  collar,
+  appliedTopUpUsd = null,
+  reserveBeforeUsd = null,
+  reserveAfterUsd = null,
+  at = new Date().toISOString(),
+} = {}) {
+  if (!instruction || typeof instruction !== 'object' || !instruction.instructionId) {
+    throw new TypeError('a settlement instruction is required');
+  }
+  if (!collar || typeof collar !== 'object') throw new TypeError('a collar settlement is required');
+  const seq = Number(tranche.seq);
+  if (!Number.isInteger(seq) || seq < 1) throw new TypeError('tranche.seq is required');
+  const draw = toMicro(collar.reserveDrawUsd ?? '0', 'reserveDrawUsd');
+  const topUp = appliedTopUpUsd != null ? toMicro(appliedTopUpUsd, 'appliedTopUpUsd') : draw;
+  if (topUp > draw) throw new TypeError('appliedTopUpUsd cannot exceed reserveDrawUsd');
+  const quotedPayout = toMicro(collar.sellerPayoutUsd ?? '0', 'sellerPayoutUsd');
+  if (quotedPayout < draw) throw new TypeError('sellerPayoutUsd must include the reserve top-up');
+  const credit = toMicro(collar.reserveCreditUsd ?? '0', 'reserveCreditUsd');
+  // Quoted payout minus the quoted draw is what the buyer's own Pi covers.
+  // The applied payout uses the top-up the reserve could actually pay.
+  const sellerPayout = quotedPayout - draw + topUp;
+  const residual = toMicro(collar.residualUsd ?? '0', 'residualUsd') + (draw - topUp);
+  const entry = {
+    seq,
+    receiptId: tranche.receiptId ? String(tranche.receiptId) : null,
+    trancheValueUsd: tranche.valueUsd != null ? String(tranche.valueUsd) : null,
+    piDuePi: String(collar.piDuePi ?? '0'),
+    // Exchange rate used for this tranche and the collar bounds it was clamped to.
+    priceSource: collar.priceSource ? String(collar.priceSource) : null,
+    referencePriceUsd: optionalDecimal(collar.referencePriceUsd, 'referencePriceUsd'),
+    priceNowUsd: optionalDecimal(collar.priceNowUsd, 'priceNowUsd'),
+    effectivePriceUsd: optionalDecimal(collar.effectivePriceUsd, 'effectivePriceUsd'),
+    bandPct: optionalBandPct(collar.bandPct),
+    floorPriceUsd: optionalDecimal(collar.floorPriceUsd, 'floorPriceUsd'),
+    capPriceUsd: optionalDecimal(collar.capPriceUsd, 'capPriceUsd'),
+    spotValueUsd: String(collar.spotValueUsd ?? '0'),
+    guaranteedFloorUsd: optionalDecimal(collar.guaranteedFloorUsd, 'guaranteedFloorUsd'),
+    sellerPayoutUsd: fromMicro(sellerPayout),
+    // Reserve movement actually applied at settlement.
+    reserveBeforeUsd: optionalDecimal(reserveBeforeUsd, 'reserveBeforeUsd'),
+    reserveDrawRequestedUsd: fromMicro(draw),
+    reserveTopUpUsd: fromMicro(topUp),
+    reserveCreditUsd: fromMicro(credit),
+    residualUsd: fromMicro(residual),
+    reserveAfterUsd: optionalDecimal(reserveAfterUsd, 'reserveAfterUsd'),
+    buyerCapped: collar.buyerCapped === true,
+    moonSurplusToReserve: collar.moonSurplusToReserve === true,
+    at: String(at),
+  };
+  const prior = Array.isArray(instruction.collar?.entries) ? instruction.collar.entries : [];
+  const entries = prior.filter((existing) => existing.seq !== seq);
+  entries.push(entry);
+  entries.sort((a, b) => a.seq - b.seq);
+  instruction.collar = {
+    v: COLLAR_LEDGER_VERSION,
+    entries,
+    totals: collarTotals(entries),
+    updatedAt: String(at),
+    digest: sha256hex(canonical({ instructionId: instruction.instructionId, entries })),
+  };
+  return instruction.collar;
+}
+
+export function verifyCollarLedger(instruction) {
+  const ledger = instruction?.collar;
+  if (!instruction?.instructionId || !ledger || ledger.v !== COLLAR_LEDGER_VERSION || !Array.isArray(ledger.entries)) return false;
+  if (!ledger.totals || typeof ledger.totals !== 'object') return false;
+  try {
+    if (sha256hex(canonical({ instructionId: instruction.instructionId, entries: ledger.entries })) !== ledger.digest) return false;
+    // The digest covers the entries. The totals are checked by recomputing
+    // them from those same entries, so editing a total alone fails here.
+    const expected = collarTotals(ledger.entries);
+    return (
+      ledger.totals.tranchesSettled === expected.tranchesSettled &&
+      ledger.totals.sellerPayoutUsd === expected.sellerPayoutUsd &&
+      ledger.totals.reserveTopUpUsd === expected.reserveTopUpUsd &&
+      ledger.totals.reserveCreditUsd === expected.reserveCreditUsd &&
+      ledger.totals.residualUsd === expected.residualUsd
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Settled merchant-funded USD for one tenant, computed from facilities. */
 export function settledValueUsdFor(facilities, { merchantId, model } = {}) {
   let micro = 0n;

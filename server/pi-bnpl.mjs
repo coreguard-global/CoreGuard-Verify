@@ -129,6 +129,11 @@ export function settleInstallment({
   return {
     v: BNPL_VERSION,
     piDuePi: fromStroops(piDue),
+    priceNowUsd: fromMicro(now),
+    referencePriceUsd: fromMicro(ref),
+    bandPct: band,
+    floorPriceUsd: fromMicro(floorPrice),
+    capPriceUsd: fromMicro(capPrice),
     effectivePriceUsd: fromMicro(effective),
     spotValueUsd: fromMicro(spotValue),
     // Seller receives the tranche value (spot-capped), never the moon

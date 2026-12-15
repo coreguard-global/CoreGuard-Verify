@@ -482,7 +482,42 @@ The quote is no longer an advisory preview:
   collar quote (`piDuePi`, band edges, draw/credit/residual).
 - At settlement the reserve movement is applied exactly once. A draw
   larger than the reserve is clamped and the unpaid part is reported as
-  residual in the `bnpl.reserve_moved` event, never hidden.
+  residual, never hidden.
+- The collar result is posted onto the merchant's frozen settlement
+  instruction (`applyCollarSettlement`, `instruction.collar`), not only
+  into the event log. Each settled tranche adds a sealed entry with
+  `sellerPayoutUsd`, `reserveTopUpUsd` (the top-up paid to the seller from
+  the reserve on a price drop), `reserveCreditUsd` (the surplus sent to
+  the reserve on a price rise), `residualUsd` and the receipt id; totals
+  accumulate across tranches. The ledger sits outside the origination
+  core so the frozen instruction digest still verifies, and it has its own
+  digest checked by `verifyCollarLedger`; verification also recomputes the
+  totals from the entries, so an edited total fails the check. Re-posting a
+  tranche replaces its entry, so a retry cannot double-count a top-up. On a price drop the
+  seller's payout for that tranche is the buyer's spot value plus the
+  top-up; on a price rise the seller gets the tranche value and the
+  surplus goes to the reserve. The `bnpl.collar_applied` and
+  `bnpl.reserve_moved` events carry the same instruction id and amounts
+  for audit. The merchant reads its own instructions (with the collar
+  ledger) from `GET /api/partners/settlement-profile/mine` under
+  `instructions`; the borrower sees the same instruction in
+  `/api/finance/mine` with the payout destination masked. Each entry also
+  records the exchange rate used (`priceNowUsd`, `effectivePriceUsd`,
+  `priceSource`), the collar bounds (`referencePriceUsd`, `bandPct`,
+  `floorPriceUsd`, `capPriceUsd`) and the applied reserve movement
+  (`reserveBeforeUsd`, `reserveDrawRequestedUsd`, `reserveTopUpUsd`,
+  `reserveCreditUsd`, `residualUsd`, `reserveAfterUsd`).
+- The sealed installment settlement receipt (`POST /api/payments/complete`)
+  carries a `collar` step with the same breakdown (`buildCollarReceipt`:
+  exchange rate, collar bounds, amounts and reserve movement), inside the
+  receipt's hash chain and Merkle root, so the receipt itself proves how
+  the settled amount was calculated. The pay page receipt shows the same
+  breakdown (rate, collar bounds, buyer/seller amounts and reserve
+  movement) under the `collar` step, and the merchant hub shows it per
+  settled tranche in its Settlement receipts card from the merchant's own
+  instruction. The verifier page / receipt passport shows the same
+  breakdown for anyone who opens the shared receipt link. These views only
+  read the stored data; the receipt and the instruction seals are unchanged.
 - Open BNPL value and reserve ratios use integer micro-USD arithmetic
   (`openBnplValueUsd`, `applyReserveMovement`). One plan is capped at
   `1,000,000 USD`.
@@ -491,10 +526,12 @@ The quote is no longer an advisory preview:
   reserve their cap before the async payment (releasing it on refusal), so
   two concurrent charges cannot overrun a mandate.
 
-Honest bound: the collar sets what the buyer owes and what the reserve
-moves. The merchant payout leg still settles through the merchant's
-settlement instruction (or outside CoreGuard when no profile exists);
-CoreGuard does not claim to move those funds itself.
+Honest bound: the collar sets what the buyer owes, what the reserve moves
+and what the merchant is owed on its settlement instruction. The actual
+Pi transfer to the merchant wallet still follows the merchant's payout
+rail; when no profile exists the collar result stays on the invoice and
+event log only, with no instruction to post it to. CoreGuard does not
+claim to move funds outside the Pi ledger itself.
 
 ## Verification
 
@@ -503,8 +540,16 @@ CoreGuard does not claim to move those funds itself.
   thin-reserve residual reporting, origination circuit-breaker states,
   refusal of invalid inputs, HTTP quote gates (401/422/200), subject-bound
   seals, quote-bound facilities, tampered-amount refusal, collar pricing at
-  intent time, clamped reserve draws, live-price authority and the plan
-  ceiling (690 checks in the clean suite).
+  intent time, clamped reserve draws, live-price authority, the plan
+  ceiling, and collar entries posted to the settlement instruction for
+  both a price drop and a price rise, the rate/bounds/reserve breakdown on
+  ledger entries and sealed settlement receipts, plus the merchant reading
+  its own instruction. A dedicated HTTP store restarts with a low server
+  price, a high one, and then a price whose required top-up is larger than
+  the reserve. It settles one tranche at each price and checks the top-up,
+  the surplus and the residual on the sealed receipt and the merchant's
+  settlement instruction, plus a tampered-totals refusal (712 checks in
+  the clean suite).
 - `npm run verify:p3p4` — mandates and refunds, including cross-tenant
   idempotency keys and cap reservation (52 checks).
 - `POST /api/bnpl/quote` — session-gated; optional `priceNowUsd` previews

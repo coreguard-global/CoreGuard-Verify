@@ -416,6 +416,13 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12px; line-hei
 .receipt .ok { color: var(--allow); }
 .receipt .no { color: var(--block); }
 .receipt .un { color: var(--unknown); }
+.receipt-calc {
+  margin: 2px 0 8px 18px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 138, 0, 0.35);
+}
+.receipt-calc .k { color: var(--muted-2); }
+.receipt-calc .v { color: var(--ice); }
 
 .stamp {
   display: inline-flex;
@@ -1774,6 +1781,8 @@ html.command-open body { overflow: hidden; }
 .passport-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin-top: 14px; }
 .passport-facts .k { display: block; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2); }
 .passport-facts strong { display: block; margin-top: 2px; font-size: 12px; color: var(--text); font-weight: 600; word-break: break-all; }
+.passport-calc { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.passport-calc > .k { font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2); }
 .passport-share { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .passport-qr { flex: none; background: #fff; padding: 4px; border-radius: 8px; line-height: 0; }
 .passport-qr svg { display: block; width: 100%; height: auto; }

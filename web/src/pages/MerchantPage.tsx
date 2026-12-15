@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
-import { Pill } from '../components/bits';
+import { CollarBreakdown, Pill, collarPayloadFromEntry } from '../components/bits';
 import { api, copyText, fmtPi, shortId, timeAgo, toast, ApiError } from '../lib/api';
 import { tf } from '../lib/i18n';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
@@ -22,6 +22,25 @@ interface Summary {
   payments: Array<Record<string, unknown>>;
   events: Array<{ type: string; at: string }>;
   totals: { paidPi: number; paid: number; blocked: number; unknown: number };
+}
+
+interface CollarEntry {
+  seq: number;
+  receiptId?: string | null;
+  [key: string]: unknown;
+}
+
+interface SettlementInstruction {
+  instructionId: string;
+  facilityId: string;
+  model?: string;
+  payoutAsset?: string;
+  executionStatus?: string;
+  collar?: {
+    entries?: CollarEntry[];
+    totals?: { tranchesSettled?: number; sellerPayoutUsd?: string; reserveTopUpUsd?: string; reserveCreditUsd?: string; residualUsd?: string };
+  };
+  [key: string]: unknown;
 }
 
 interface PlatformRevenue {
@@ -61,6 +80,7 @@ export default function MerchantPage() {
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [bookError, setBookError] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [settlements, setSettlements] = useState<SettlementInstruction[]>([]);
   const [revenue, setRevenue] = useState<PlatformRevenue | null>(null);
   const [settleUsername, setSettleUsername] = useState('');
   const [notifTitle, setNotifTitle] = useState('');
@@ -114,6 +134,20 @@ export default function MerchantPage() {
     }
   }, [owner, refreshIdentity]);
 
+  const loadSettlements = useCallback(async () => {
+    if (!sessionRef.current) {
+      setSettlements([]);
+      return;
+    }
+    try {
+      const res = await api<{ instructions?: SettlementInstruction[] }>('/api/partners/settlement-profile/mine');
+      setSettlements(Array.isArray(res.instructions) ? res.instructions : []);
+    } catch {
+      // No settlement profile for this account is not an error: the card stays hidden.
+      setSettlements([]);
+    }
+  }, []);
+
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
     try {
@@ -123,6 +157,7 @@ export default function MerchantPage() {
       sessionRef.current = u;
       setSession(u);
       await refreshIdentity();
+      await loadSettlements();
       toast(`Signed in as ${u.username}`, 'ok');
       return u;
     } catch (err) {
@@ -131,13 +166,14 @@ export default function MerchantPage() {
     } finally {
       setSigningIn(false);
     }
-  }, [refreshIdentity]);
+  }, [refreshIdentity, loadSettlements]);
 
   const signOut = useCallback(async () => {
     await api('/api/session', { method: 'DELETE' }).catch(() => {});
     sessionRef.current = null;
     setSession(null);
     setSummary(null);
+    setSettlements([]);
     await refreshIdentity();
     toast('Signed out — the price book stays public to read', 'ok');
   }, [refreshIdentity]);
@@ -207,6 +243,7 @@ export default function MerchantPage() {
         /* signed-out state stands */
       }
       await refreshIdentity();
+      await loadSettlements();
     })();
     return () => {
       alive = false;
@@ -472,6 +509,55 @@ export default function MerchantPage() {
                   {authNote}
                 </p>
               </section>
+
+              {settlements.length > 0 && (
+                <section className="card" id="settlement-receipts-card">
+                  <div className="card-hd">
+                    <h3>Settlement receipts</h3>
+                    <span className="tiny dim mono">sealed instructions</span>
+                  </div>
+                  <p className="small muted">
+                    Each settled tranche shows the exchange rate used, the collar bounds and the reserve movement.
+                    The instruction digest stays unchanged.
+                  </p>
+                  <div className="stack-sm mt-14">
+                    {settlements.map((inst) => (
+                      <div className="card card-tight" key={inst.instructionId}>
+                        <div className="flex-between" style={{ gap: 10 }}>
+                          <strong className="mono">{shortId(inst.instructionId, 16, 5)}</strong>
+                          <span className="tiny dim">
+                            {inst.model || '—'} · {inst.payoutAsset || '—'}
+                          </span>
+                        </div>
+                        <p className="tiny dim mono">{inst.facilityId}</p>
+                        {(inst.collar?.entries || []).length ? (
+                          (inst.collar?.entries || []).map((entry) => (
+                            <div className="receipt mt-8" key={entry.seq}>
+                              <div>
+                                <span className="k">tranche   </span>{' '}
+                                <span className="v">
+                                  #{entry.seq} · {entry.receiptId || '—'}
+                                </span>
+                              </div>
+                              <CollarBreakdown payload={collarPayloadFromEntry(entry)} />
+                            </div>
+                          ))
+                        ) : (
+                          <p className="tiny dim">No settled tranche yet.</p>
+                        )}
+                        {inst.collar?.totals && (
+                          <p className="tiny dim mt-8">
+                            totals: {inst.collar.totals.tranchesSettled ?? 0} tranches · top-up{' '}
+                            {inst.collar.totals.reserveTopUpUsd ?? '0'} USD · surplus{' '}
+                            {inst.collar.totals.reserveCreditUsd ?? '0'} USD · seller{' '}
+                            {inst.collar.totals.sellerPayoutUsd ?? '0'} USD
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {owner && (
                 <section className="card" id="ledger-card">

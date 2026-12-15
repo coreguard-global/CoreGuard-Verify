@@ -9,6 +9,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { copyText, fmtPi, shortId, toast } from '../lib/api';
 import type { Receipt } from '../lib/types';
+import { CollarBreakdown, type CollarPayload } from './bits';
 
 const VERDICT_COLOR: Record<string, string> = {
   ALLOW: '#2fd3a0',
@@ -78,6 +79,12 @@ export function ReceiptPassport({
   const amount = fmtPi(receipt.subject?.amountPi);
   const link = `${location.origin}/verify.html?id=${encodeURIComponent(receipt.receiptId)}`;
   const qr = useMemo(() => makeQr(link), [link]);
+  // The sealed collar step carries how the installment was computed. Show it
+  // to anyone who opens the shared receipt link; the receipt bytes are not
+  // changed and verification still runs over the same steps.
+  const collarSteps = (receipt.steps || [])
+    .filter((s) => s.kind === 'collar' && s.payload && (s.payload as CollarPayload).exchangeRate)
+    .map((s) => ({ seq: s.seq, payload: s.payload as CollarPayload }));
 
   const downloadJson = useCallback(() => {
     try {
@@ -280,6 +287,22 @@ export function ReceiptPassport({
             <strong className="mono">{shortId(receipt.signature, 16, 8)}</strong>
           </div>
         </div>
+        {collarSteps.length > 0 && (
+          <div className="passport-calc">
+            <span className="k">Installment calculation</span>
+            {collarSteps.map((s) => (
+              <div className="receipt mt-8" key={s.seq}>
+                <div>
+                  <span className="k">tranche   </span>{' '}
+                  <span className="v">
+                    #{s.payload.trancheSeq ?? '—'} · sealed step {String(s.seq).padStart(2, '0')}
+                  </span>
+                </div>
+                <CollarBreakdown payload={s.payload} />
+              </div>
+            ))}
+          </div>
+        )}
         <div className="passport-share">
           <QrCode value={link} label="QR code for the verify link" />
           <div className="passport-share-copy">

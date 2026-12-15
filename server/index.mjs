@@ -46,7 +46,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
-import { buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
+import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
 import { addUsd, applyReserveMovement, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
@@ -1010,6 +1010,38 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
     });
   }
 
+  // Installment settlement: seal the collar calculation into the receipt
+  // before it is built — the exchange rate used, the collar bounds and the
+  // reserve movement actually applied — so the receipt proves how the
+  // settled amount was computed, not only that the payment matched it.
+  let collarReserveMove = null;
+  let collarReserveBeforeUsd = null;
+  if (status === 'PAID' && invoice?.kind === 'facility-tranche' && invoice.collar) {
+    const collarFacility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
+    const collarTranche = collarFacility?.tranches?.find((t) => t.invoiceId === invoice.id);
+    if (collarFacility && collarTranche && collarTranche.status !== 'paid') {
+      collarReserveBeforeUsd = String(db().bnplReserveUsd || '0');
+      collarReserveMove = applyReserveMovement({
+        reserveUsd: collarReserveBeforeUsd,
+        drawUsd: invoice.collar.reserveDrawUsd,
+        creditUsd: invoice.collar.reserveCreditUsd,
+      });
+      const planTranche = (collarFacility.bnplPlan?.tranches || []).find((t) => t.seq === collarTranche.seq);
+      baseSteps.push({
+        kind: 'collar',
+        at: new Date().toISOString(),
+        payload: buildCollarReceipt({
+          collar: invoice.collar,
+          trancheValueUsd: planTranche?.valueUsd ?? null,
+          appliedTopUpUsd: collarReserveMove.drawAppliedUsd,
+          reserveBeforeUsd: collarReserveBeforeUsd,
+          reserveAfterUsd: collarReserveMove.reserveUsd,
+          instructionId: collarFacility.settlementInstruction?.instructionId || null,
+          seq: collarTranche.seq,
+        }),
+      });
+    }
+  }
   const receipt = buildReceipt({
     subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
     steps: baseSteps,
@@ -1173,17 +1205,46 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
         tranche.status = 'paid';
         tranche.paidAt = paidAt;
         tranche.receiptId = receipt.receiptId;
-        // Apply the collar's reserve movement exactly once, at settlement.
+        // Apply the collar's reserve movement exactly once, at settlement,
+        // and post the seller top-up onto the merchant's settlement
+        // instruction (not only into the event log).
         if (invoice.collar) {
-          const moved = applyReserveMovement({
-            reserveUsd: String(db().bnplReserveUsd || '0'),
+          const reserveBeforeUsd = collarReserveBeforeUsd ?? String(db().bnplReserveUsd || '0');
+          const moved = collarReserveMove || applyReserveMovement({
+            reserveUsd: reserveBeforeUsd,
             drawUsd: invoice.collar.reserveDrawUsd,
             creditUsd: invoice.collar.reserveCreditUsd,
           });
           db().bnplReserveUsd = moved.reserveUsd;
+          let collarEntry = null;
+          if (facility.settlementInstruction) {
+            const planTranche = (facility.bnplPlan?.tranches || []).find((t) => t.seq === tranche.seq);
+            const ledger = applyCollarSettlement({
+              instruction: facility.settlementInstruction,
+              tranche: { seq: tranche.seq, receiptId: receipt.receiptId, valueUsd: planTranche?.valueUsd ?? null },
+              collar: invoice.collar,
+              appliedTopUpUsd: moved.drawAppliedUsd,
+              reserveBeforeUsd,
+              reserveAfterUsd: moved.reserveUsd,
+              at: paidAt,
+            });
+            collarEntry = ledger.entries.find((entry) => entry.seq === tranche.seq) || null;
+            event('bnpl.collar_applied', {
+              facilityId: facility.id,
+              invoiceId: invoice.id,
+              instructionId: facility.settlementInstruction.instructionId,
+              seq: tranche.seq,
+              sellerPayoutUsd: collarEntry?.sellerPayoutUsd ?? null,
+              reserveTopUpUsd: collarEntry?.reserveTopUpUsd ?? null,
+              reserveCreditUsd: collarEntry?.reserveCreditUsd ?? null,
+              residualUsd: collarEntry?.residualUsd ?? null,
+              actor: intent.username,
+            });
+          }
           event('bnpl.reserve_moved', {
             facilityId: facility.id,
             invoiceId: invoice.id,
+            instructionId: facility.settlementInstruction?.instructionId || null,
             drawUsd: moved.drawAppliedUsd,
             residualUsd: moved.residualUsd,
             creditUsd: invoice.collar.reserveCreditUsd,
@@ -3393,7 +3454,16 @@ route('GET', '/api/partners/settlement-profile/mine', async (req, res, ctx) => {
   }));
   const ownIds = new Set(profiles.map((p) => p.merchantId));
   const points = computeCgPoints(facilities.filter((f) => ownIds.has(f.merchantId)));
-  json(res, 200, { profiles, pointsByTenant, points });
+  // The tenant's own frozen settlement instructions, including the per-tranche
+  // collar ledger: a reserve top-up paid to the seller on a price drop and
+  // the surplus sent to the reserve on a price rise are posted here.
+  const ownTenantKeys = new Set(profiles.map((p) => p.tenantKey));
+  const instructions = facilities
+    .filter((f) => f.settlementInstruction && ownTenantKeys.has(f.settlementInstruction.tenantKey))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, 100)
+    .map((f) => f.settlementInstruction);
+  json(res, 200, { profiles, pointsByTenant, points, instructions });
 });
 
 // Licensed settlement partner acknowledgement: the partner that
