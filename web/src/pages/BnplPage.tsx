@@ -238,6 +238,9 @@ export default function BnplPage() {
             <figure className="hero-banner" style={{ maxWidth: 520, margin: '24px auto 0' }}>
               <img
                 src="/assets/brand/bnpl-hero-tall.png"
+                srcSet="/assets/brand/bnpl-hero-tall.webp"
+                loading="lazy"
+                decoding="async"
                 alt="CoreGuard BNPL tall poster — buy now, pay later in Pi, one checkout for malls, merchants, apps and factories"
                 width={1024}
                 height={1536}

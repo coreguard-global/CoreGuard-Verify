@@ -512,7 +512,7 @@ function TabIcon({ name }: { name: string }) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 1.8,
+    strokeWidth: name === 'pi' ? 2.4 : 1.8,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     'aria-hidden': true,
@@ -551,8 +551,9 @@ function TabIcon({ name }: { name: string }) {
   }
   return (
     <svg {...common}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M8 15V9h4a3 3 0 0 1 0 6H8" />
+      <path d="M6.5 8.5h11" />
+      <path d="M9.5 8.5v9" />
+      <path d="M14.5 8.5v7.2c0 1.1.7 1.8 1.8 1.8" />
     </svg>
   );
 }

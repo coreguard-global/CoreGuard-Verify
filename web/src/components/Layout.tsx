@@ -88,7 +88,7 @@ const PRODUCT_ICONS: Record<string, string> = {
  * visual: a storefront awning for SOUQ, a gift for HADIA, a balance for
  * MIZAN. `currentColor` + the brand chip in CSS keep the set coherent.
  */
-function NavIcon({ name }: { name?: string }) {
+export function NavIcon({ name }: { name?: string }) {
   const common = {
     width: 16,
     height: 16,
@@ -358,12 +358,229 @@ export function LangSwitch() {
   );
 }
 
+interface MenuRow {
+  href: string;
+  label: string;
+  note?: string;
+  icon?: string;
+  status?: string;
+}
+
+const QUICK_LINKS: MenuRow[] = [
+  { href: '/', label: 'Home', icon: 'home' },
+  { href: '/app', label: 'Pay an invoice', icon: 'card' },
+  { href: '/verify', label: 'Verify receipts', icon: 'verify' },
+  { href: '/how-it-works', label: 'How it works', icon: 'how' },
+  { href: '/how-it-works#partners', label: 'Partners', icon: 'partners' },
+  { href: '/profile', label: 'Trust profile', icon: 'profile' },
+];
+
+/**
+ * Smart mobile menu: a search box, the flagship (BNPL in Pi) as one large
+ * tile, six quick destinations, then the catalogue in collapsible sections.
+ * It only navigates; it never reads or changes a payment.
+ */
+function MobileMenu({
+  open,
+  onClose,
+  more,
+  identity,
+}: {
+  open: boolean;
+  onClose: () => void;
+  more: NavLink[];
+  identity: React.ReactNode;
+}) {
+  const [q, setQ] = useState('');
+  const [section, setSection] = useState('buy');
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      const el = ref.current;
+      if (!el || !el.parentElement) return;
+      const top = el.parentElement.getBoundingClientRect().bottom;
+      el.style.height = `${Math.max(window.innerHeight - top, 240)}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setQ('');
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  const sections: Array<{ id: string; label: string; rows: MenuRow[] }> = [
+    ...PRODUCT_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.label,
+      rows: g.items.map((i) => ({
+        href: i.href,
+        label: i.name,
+        note: i.note,
+        icon: PRODUCT_ICONS[i.name],
+        status: i.status.toLowerCase(),
+      })),
+    })),
+    { id: 'guarantees', label: 'Guarantees', rows: GUARANTEE_LINKS },
+    {
+      id: 'more',
+      label: 'More',
+      rows: more.map((l) => ({ ...l, icon: l.icon || (l.href === '/admin' ? 'admin' : undefined) })),
+    },
+  ];
+
+  const needle = q.trim().toLowerCase();
+  const seen = new Set<string>();
+  const hits = needle
+    ? [...QUICK_LINKS, ...sections.flatMap((s) => s.rows)].filter((r) => {
+        const key = r.href + r.label;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return `${r.label} ${r.note || ''} ${t(r.label)} ${t(r.note || '')} ${r.href}`.toLowerCase().includes(needle);
+      })
+    : [];
+
+  const row = (r: MenuRow) => (
+    <a
+      key={r.href + r.label}
+      href={r.href}
+      className="nav-mobile-link"
+      {...(isActive(r.href) && !r.href.includes('#') ? { 'aria-current': 'page' as const } : {})}
+      onClick={onClose}
+    >
+      <span className="nav-ic" aria-hidden="true">
+        <NavIcon name={r.icon} />
+      </span>
+      <span className="nav-mobile-copy">
+        <span>{t(r.label)}</span>
+        {r.note && <small>{t(r.note)}</small>}
+      </span>
+      {r.status && <i className={`menu-dot ${r.status}`} aria-hidden="true" />}
+    </a>
+  );
+
+  return (
+    <div id="nav-mobile" ref={ref} className={`nav-mobile${open ? ' open' : ''}`}>
+      {open && (
+        <div className="wrap">
+          {identity}
+          <label className="menu-search">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              placeholder={t('Search pages, receipts, docs…')}
+              aria-label={t('Search pages, receipts, docs…')}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
+          {needle ? (
+            <div className="menu-sec">
+              <div className="nav-mobile-group" style={{ paddingTop: 8 }}>
+                {hits.length ? hits.map(row) : <p className="small muted" style={{ padding: 10 }}>{t('No result.')}</p>}
+              </div>
+            </div>
+          ) : (
+            <>
+              <a className="menu-hero" href="/bnpl" onClick={onClose}>
+                <span className="menu-hero-coin" aria-hidden="true" data-no-i18n>
+                  π
+                </span>
+                <span>
+                  <strong>{t('Buy now, pay later')}</strong>
+                  <small>{t('Installments in Pi only')}</small>
+                </span>
+                <span className="menu-hero-go" aria-hidden="true">
+                  →
+                </span>
+              </a>
+              <div className="menu-quick">
+                {QUICK_LINKS.map((l) => (
+                  <a
+                    key={l.href}
+                    href={l.href}
+                    {...(isActive(l.href) && !l.href.includes('#') ? { 'aria-current': 'page' as const } : {})}
+                    onClick={onClose}
+                  >
+                    <span className="nav-ic" aria-hidden="true">
+                      <NavIcon name={l.icon} />
+                    </span>
+                    <span>{t(l.label)}</span>
+                  </a>
+                ))}
+              </div>
+              {sections.map((s) => (
+                <div className="menu-sec" key={s.id}>
+                  <button
+                    type="button"
+                    className="nav-mobile-label"
+                    aria-expanded={section === s.id}
+                    onClick={() => setSection((v) => (v === s.id ? '' : s.id))}
+                  >
+                    <span>{t(s.label)}</span>
+                    <i>{s.rows.length}</i>
+                  </button>
+                  {section === s.id && <div className="nav-mobile-group">{s.rows.map(row)}</div>}
+                </div>
+              ))}
+              <div className="menu-legend" data-no-i18n>
+                <span><i className="menu-dot" />BUILT</span>
+                <span><i className="menu-dot partial" />PARTIAL</span>
+                <span><i className="menu-dot roadmap" />ROADMAP</span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FooterCol({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`footer-col${open ? ' open' : ''}`}>
+      <h4>
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {title}
+        </button>
+      </h4>
+      {children}
+    </div>
+  );
+}
+
 export function BrandMark() {
   return (
     <a className="brand" href="/">
-      <img className="brand-mark" src="/assets/brand/shield.png" alt="CoreGuard shield" width={34} height={34} />
-      Core<span className="em">Guard</span>
-      <span className="brand-tag">Verify · Protect · Empower</span>
+      <img
+        className="brand-mark"
+        src="/assets/brand/shield.png"
+        srcSet="/assets/brand/shield-64.png 1x, /assets/brand/shield-128.png 2x"
+        alt="CoreGuard shield"
+        width={34}
+        height={34}
+      />
+      <span className="brand-text">
+        <span className="brand-word">
+          Core<span className="em">Guard</span>
+        </span>
+        <span className="brand-tag">Verify · Protect · Empower</span>
+      </span>
     </a>
   );
 }
@@ -398,6 +615,13 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
     };
   }, []);
   const [mobile, setMobile] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   // The mobile menu scrolls inside its own panel; the page behind it must
   // not scroll along (touch chaining showed up as a stuck-feeling sheet).
   useEffect(() => {
@@ -480,7 +704,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
   }
 
   return (
-    <header className="nav">
+    <header className={`nav${scrolled ? ' nav-scrolled' : ''}`}>
       <div className="wrap nav-in">
         <BrandMark />
         <nav className="nav-main" aria-label="Main">
@@ -543,77 +767,36 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
           </button>
         </div>
       </div>
-      <div id="nav-mobile" className={`nav-mobile${mobile ? ' open' : ''}`}>
-        <div className="wrap">
-          <div className="nav-mobile-id">
-            {meUsername ? (
-              <>
-                <span className="me-chip" title={meUsername}>
-                  <span className="me-pi" aria-hidden="true">π</span>
-                  <span className="me-name" dir="ltr">@{meUsername}</span>
-                </span>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleSignOut()}>
-                  <span>{t('Sign out')}</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary btn-block"
-                disabled={idBusy}
-                onClick={() => void handleHeaderSignIn()}
-              >
-                <span className="me-pi" aria-hidden="true">π</span>
-                <span>{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
-              </button>
-            )}
-          </div>
-          <div className="nav-mobile-group">
-            {PRIMARY_LINKS.map((l) => (
-              <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
-                <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon} /></span>
-                <span>{t(l.label)}</span>
-              </a>
-            ))}
-            <a href="/how-it-works#partners" className="nav-mobile-link" onClick={() => setMobile(false)}>
-              <span className="nav-ic" aria-hidden="true"><NavIcon name="partners" /></span>
-              <span>{t('Partners')}</span>
-            </a>
-          </div>
-          <div className="nav-mobile-label">Guarantees</div>
-          <div className="nav-mobile-group">
-            {GUARANTEE_LINKS.map((l) => (
-              <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
-                <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon} /></span>
-                <span>{t(l.label)}</span>
-              </a>
-            ))}
-          </div>
-          {PRODUCT_GROUPS.map((group) => (
-            <React.Fragment key={group.id}>
-              <div className="nav-mobile-label">{group.label}</div>
-              <div className="nav-mobile-group">
-                {group.items.map((item) => (
-                  <a key={item.name} href={item.href} className="nav-mobile-link" onClick={() => setMobile(false)}>
-                    <span className="nav-ic" aria-hidden="true"><NavIcon name={PRODUCT_ICONS[item.name]} /></span>
-                    <span className="nav-mobile-item-name">{item.name}</span>
-                    <span className="nav-mobile-item-note">· {t(item.note)}</span>
-                  </a>
-                ))}
+      <MobileMenu
+        open={mobile}
+        onClose={() => setMobile(false)}
+        more={more}
+        identity={
+              <div className="nav-mobile-id">
+                {meUsername ? (
+                  <>
+                    <span className="me-chip" title={meUsername}>
+                      <span className="me-pi" aria-hidden="true">π</span>
+                      <span className="me-name" dir="ltr">@{meUsername}</span>
+                    </span>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleSignOut()}>
+                      <span>{t('Sign out')}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-block"
+                    disabled={idBusy}
+                    onClick={() => void handleHeaderSignIn()}
+                  >
+                    <span className="me-pi" aria-hidden="true">π</span>
+                    <span>{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
+                  </button>
+                )}
               </div>
-            </React.Fragment>
-          ))}
-          <div className="nav-mobile-label">More</div>
-          <div className="nav-mobile-group">
-            {more.map((l) => (
-              <a key={l.href} href={l.href} className="nav-mobile-link" {...(isActive(l.href) ? { 'aria-current': 'page' as const } : {})} onClick={() => setMobile(false)}>
-                <span className="nav-ic" aria-hidden="true"><NavIcon name={l.icon || (l.href === '/admin' ? 'admin' : undefined)} /></span>
-                <span>{t(l.label)}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-      </div>
+        }
+      />
     </header>
   );
 }
@@ -690,30 +873,30 @@ export function FooterFull() {
           <div className="footer-brand">
             <BrandMark />
             <p className="tagline">Verify · Protect · Empower. Execution integrity for a smarter onchain future.</p>
+            <p className="footer-slogan">
+              <span>More than security.</span> <em>It’s trust.</em>
+            </p>
             <div className="footer-badges">
               <span>Pi only</span>
               <span>{label}</span>
               <span>MIT</span>
             </div>
           </div>
-          <div>
-            <h4>Buy in Pi</h4>
+          <FooterCol title="Buy in Pi">
             <a href="/bnpl">Buy now, pay later</a>
             <a href="/how-it-works">How it works</a>
             <a href="/store">Pioneer store</a>
             <a href="/circle">Savings circles</a>
             <a href="/charity">Charity box</a>
-          </div>
-          <div>
-            <h4>Trust</h4>
+          </FooterCol>
+          <FooterCol title="Trust">
             <a href="/verify">Verify receipts</a>
             <a href="/sanad">Sanad promises</a>
             <a href="/profile">Trust profile</a>
             <a href="/attack">Attack lab</a>
             <a href="/brand">Brand identity</a>
-          </div>
-          <div>
-            <h4>Build &amp; company</h4>
+          </FooterCol>
+          <FooterCol title="Build & company">
             <a href="/partner">Partner gateway</a>
             <a href="/merchant">Merchant hub</a>
             <a href="/developers">Integration kit</a>
@@ -726,7 +909,7 @@ export function FooterFull() {
             <a href="https://minepi.com/pi-next" target="_blank" rel="noreferrer noopener">
               Pi Next
             </a>
-          </div>
+          </FooterCol>
         </div>
         <div className="footer-base">
           <span>© 2026 CoreGuard Global · MIT code · Protected brand</span>
@@ -786,7 +969,7 @@ function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
   return (
     <div className={`splash${leaving ? ' splash-leaving' : ''}`} aria-hidden="true">
       <div className="splash-in">
-        <img className="splash-logo" src="/assets/brand/shield-fire.png" alt="" width={104} height={104} />
+        <img className="splash-logo" src="/assets/brand/shield-fire.png" srcSet="/assets/brand/shield-fire-208.webp" alt="" width={104} height={104} />
         <div className="splash-word">
           Core<span>Guard</span>
         </div>

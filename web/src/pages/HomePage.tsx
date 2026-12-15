@@ -2,7 +2,7 @@
  * the embed, then the verification vocabulary and the honest boundaries. */
 
 import React, { useEffect, useState } from 'react';
-import { PageChrome, ModeChip } from '../components/Layout';
+import { PageChrome, ModeChip, NavIcon } from '../components/Layout';
 import { HomePlanCard } from '../components/HomePlanCard';
 import { api } from '../lib/api';
 
@@ -60,6 +60,13 @@ const PERSONAS: PersonaView[] = [
     primary: { href: '/developers', label: 'Read the integration kit' },
     secondary: { href: '/partner', label: 'Partner brief' },
   },
+];
+
+const STEPS: Array<{ t: string; i: string }> = [
+  { t: 'Choose a store', i: 'store' },
+  { t: 'Check out with CoreGuard', i: 'shield' },
+  { t: 'Pay in Pi', i: 'handcoin' },
+  { t: 'Track your installments', i: 'chart' },
 ];
 
 const VIEWS: Array<{ t: string; s: string; persona: Persona }> = [
@@ -197,21 +204,19 @@ export default function HomePage() {
                   {view.secondary.label}
                 </a>
               </div>
+              <ol className="steps">
+                {STEPS.map((s) => (
+                  <li className="step" key={s.t}>
+                    <span className="nav-ic" aria-hidden="true">
+                      <NavIcon name={s.i} />
+                    </span>
+                    <span>{s.t}</span>
+                  </li>
+                ))}
+              </ol>
               <p className="hero-note">
                 Testnet prototype · world-readable evidence · no revenue, customers or partners claimed
               </p>
-              <div className="card card-tight" style={{ marginTop: 18, borderColor: 'rgba(255,138,0,0.45)' }}>
-                <p className="small" style={{ margin: 0 }}>
-                  <strong>If we win Pi NEXT:</strong> 50% of any hackathon prize goes to <strong>CoreGuard Global</strong> —
-                  our organization — as the first financing partner for loans and credit (or as the financing pool
-                  itself if no licensed partner arrives first) · 25% builds the platform and smart contracts under
-                  Pi core-team guidance · 25% rewards contributors, companies and integrations. A pledge for
-                  winners&rsquo; announcement day — winning is never promised. Follow{' '}
-                  <a href="https://www.linkedin.com/company/coreguard-global" target="_blank" rel="noreferrer noopener">CoreGuard Global on LinkedIn</a>{' '}
-                  ·{' '}
-                  <a href="https://github.com/coreguard-global" target="_blank" rel="noreferrer noopener">GitHub organization</a>.
-                </p>
-              </div>
             </div>
 
             <HomePlanCard />
@@ -223,6 +228,9 @@ export default function HomePage() {
             <figure className="hero-banner" style={{ margin: '24px auto 0' }}>
               <img
                 src="/assets/brand/bnpl-hero-wide.png"
+                srcSet="/assets/brand/bnpl-hero-wide.webp"
+                loading="lazy"
+                decoding="async"
                 alt="CoreGuard BNPL wide banner — Cube Energy, the energy of everyday life, more than a token, a complete ecosystem on Pi Network"
                 width={1672}
                 height={941}
@@ -267,6 +275,23 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="section" style={{ paddingTop: 8 }}>
+          <div className="wrap">
+          <div className="card card-tight" style={{ borderColor: 'rgba(255,138,0,0.45)' }}>
+            <p className="small" style={{ margin: 0 }}>
+              <strong>If we win Pi NEXT:</strong> 50% of any hackathon prize goes to <strong>CoreGuard Global</strong> —
+              our organization — as the first financing partner for loans and credit (or as the financing pool
+              itself if no licensed partner arrives first) · 25% builds the platform and smart contracts under
+              Pi core-team guidance · 25% rewards contributors, companies and integrations. A pledge for
+              winners&rsquo; announcement day — winning is never promised. Follow{' '}
+              <a href="https://www.linkedin.com/company/coreguard-global" target="_blank" rel="noreferrer noopener">CoreGuard Global on LinkedIn</a>{' '}
+              ·{' '}
+              <a href="https://github.com/coreguard-global" target="_blank" rel="noreferrer noopener">GitHub organization</a>.
+            </p>
+          </div>
           </div>
         </section>
 

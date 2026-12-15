@@ -77,6 +77,9 @@ export default function RoadmapPage() {
             <img
               className="roadmap-poster"
               src="/assets/brand/cube-energy-poster.png"
+                srcSet="/assets/brand/cube-energy-poster.webp"
+                loading="lazy"
+                decoding="async"
               alt="Cube Energy poster — shopping, malls, apps, automotive and smart home, powered by Pi Network, with the CG token and the NFT marketplace"
               width={1254}
               height={1254}

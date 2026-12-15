@@ -3,7 +3,14 @@
 /* Arabic dictionary (AR) + rich blocks (AR_HTML). English is the source. */
 
 export const AR: Record<string, string> = {
-  'Value comes from daily use': 'القيمة تأتي من الاستخدام اليومي',
+  'Choose a store': 'اختر متجرًا',
+  'Check out with CoreGuard': 'ادفع عبر CoreGuard',
+  'Pay in Pi': 'ادفع بالـPi',
+  'Track your installments': 'تابع أقساطك',
+  'More than security.': 'أكثر من أمان.',
+  'It’s trust.': 'دي ثقة.',
+  'No result.': 'مفيش نتيجة.',
+    'Value comes from daily use': 'القيمة تأتي من الاستخدام اليومي',
   /* ------------------------------------------------------------- brand art */
   'CoreGuard BNPL wide banner — Cube Energy, the energy of everyday life, more than a token, a complete ecosystem on Pi Network':
     'بانر CoreGuard BNPL العريض — Cube Energy، طاقة الحياة اليومية، أكثر من مجرد عملة، منظومة كاملة على Pi Network',

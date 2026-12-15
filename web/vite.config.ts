@@ -29,7 +29,7 @@ function brandPreloader() {
   const screen =
     '<div id="root"><div class="splash splash-static" data-cg-loading>' +
     '<div class="splash-in">' +
-    '<img class="splash-logo" src="/assets/brand/shield-fire.png" alt="" width="104" height="104">' +
+    '<img class="splash-logo" src="/assets/brand/shield-fire.png" srcset="/assets/brand/shield-fire-208.webp" alt="" width="104" height="104">' +
     '<div class="splash-word">Core<span>Guard</span></div>' +
     '<div class="splash-phrase">Value comes from daily use</div>' +
     '<div class="splash-bar"><span></span></div>' +
