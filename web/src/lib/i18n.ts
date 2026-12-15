@@ -103,6 +103,23 @@ function notifyLang(): void {
 }
 const activeDict = (): LocaleDict | null => DICTS[lang] || null;
 
+/**
+ * React-managed rich translation: returns the active locale's rich HTML
+ * for `key`, or null when the default (JSX) rendering should be used.
+ * Dynamic elements (children change with component state) MUST use this
+ * with dangerouslySetInnerHTML instead of data-i18n-html: the DOM
+ * translator's innerHTML replacement destroys React-owned child nodes,
+ * and React then crashes with removeChild NotFoundError on its next
+ * update of that subtree (the Pay page crash). React-managed innerHTML
+ * keeps React as the owner of the node's content.
+ */
+export function richHtml(key: string): string | null {
+  const dict = activeDict();
+  if (!dict) return null;
+  const value = dict.rich?.[norm(key)];
+  return value || null;
+}
+
 /** Dictionary lookup tolerant of CSS text-transforms: several eyebrow/badge
  *  strings are keyed in UPPERCASE in the dictionaries while the JSX renders
  *  them sentence-case (uppercased only visually). Exact match wins; the

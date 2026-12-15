@@ -1011,6 +1011,23 @@ class PageErrorBoundary extends React.Component<
   }
   componentDidCatch(err: unknown) {
     console.error('page crash recovered by boundary', err);
+    // Self-heal the stale-shell removeChild class once per session: a
+    // Pi Browser WebView serving a previous deploy's shell/DOM combo
+    // throws NotFoundError on reconcile; one hard reload fetches the
+    // current shell (the service worker bypasses cache for navigations).
+    // Guarded so a genuine repeat crash still lands on the recovery card
+    // instead of looping.
+    const message = String((err as { message?: unknown })?.message ?? err);
+    if (message.includes('removeChild')) {
+      try {
+        if (!sessionStorage.getItem('cg_removechild_reload')) {
+          sessionStorage.setItem('cg_removechild_reload', '1');
+          setTimeout(() => location.reload(), 700);
+        }
+      } catch {
+        /* private mode: recovery card stands */
+      }
+    }
   }
   render() {
     if (!this.state.failed) return this.props.children;

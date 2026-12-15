@@ -7,6 +7,7 @@ import SignInGate from '../components/SignInGate';
 import { api, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
 import { handleOAuthRedirect, initPiForMode, loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import type { Intent, Invoice, PublicConfig, Receipt, SessionUser, VerdictResult } from '../lib/types';
+import { richHtml } from '../lib/i18n';
 
 type StepKind = '' | 'done' | 'warn' | 'fail';
 interface StepState {
@@ -508,9 +509,13 @@ export default function PayPage() {
                     {user ? `${verified ? 'verified' : 'sandbox'} · ${user.username}` : 'not signed in'}
                   </span>
                 </div>
-                <p className="small muted" id="auth-copy" data-i18n-html="pay.identity">
-                  {authCopy}
-                </p>
+                {richHtml('pay.identity') ? (
+                  <p className="small muted" id="auth-copy" dangerouslySetInnerHTML={{ __html: richHtml('pay.identity') as string }} />
+                ) : (
+                  <p className="small muted" id="auth-copy">
+                    {authCopy}
+                  </p>
+                )}
                 <div className="flex flex-wrap mt-14">
                   {!user && (
                     <button className="btn btn-primary" id="btn-signin" disabled={signingIn} onClick={() => void signIn()}>
@@ -630,12 +635,15 @@ export default function PayPage() {
                       <button className="btn btn-ghost btn-sm" id="btn-replay" disabled={replaying} onClick={() => void handleReplay()}>
                         {replaying ? 'Replaying…' : 'Replay the same callback'}
                       </button>
-                      <p className="tiny dim mt-8" id="replay-note" data-i18n-html="pay.replay">
-                        {replayNote || (
-                          <>
-                            Sandbox: re-sends the same <code>paymentId</code> to prove a retry cannot charge or refuse twice.
-                          </>
-                        )}
+                      <p className="tiny dim mt-8" id="replay-note">
+                        {replayNote ||
+                          (richHtml('pay.replay') ? (
+                            <span dangerouslySetInnerHTML={{ __html: richHtml('pay.replay') as string }} />
+                          ) : (
+                            <>
+                              Sandbox: re-sends the same <code>paymentId</code> to prove a retry cannot charge or refuse twice.
+                            </>
+                          ))}
                       </p>
                     </div>
                   )}
@@ -739,12 +747,15 @@ export default function PayPage() {
                 </div>
               </div>
 
-              {cfg?.mode !== 'live' && (
-                <div className="note" data-i18n-html="pay.sandbox">
-                  <strong>Sandbox notice.</strong> When no Pi credentials are configured, the app uses a
-                  deterministic local ledger and says so. No real Pi moves and nothing here is a mainnet claim.
-                </div>
-              )}
+              {cfg?.mode !== 'live' &&
+                (richHtml('pay.sandbox') ? (
+                  <div className="note" dangerouslySetInnerHTML={{ __html: richHtml('pay.sandbox') as string }} />
+                ) : (
+                  <div className="note">
+                    <strong>Sandbox notice.</strong> When no Pi credentials are configured, the app uses a
+                    deterministic local ledger and says so. No real Pi moves and nothing here is a mainnet claim.
+                  </div>
+                ))}
             </aside>
           </div>
         </div>
