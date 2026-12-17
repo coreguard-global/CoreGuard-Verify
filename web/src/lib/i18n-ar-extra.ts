@@ -355,6 +355,8 @@ Object.assign(AR_EXTRA, {
   "When you sell in installments or record a sanad, each person and what they owe you appears here.": "لما تبيع بالتقسيط أو تسجّل سند، كل شخص والأقساط اللي عليه ليك هيظهروا هنا.",
   "When you buy now and pay later with Pi, every purchase and its installments appear here.": "لما تشتري وتقسّط بالـPi، كل مشترياتك وأقساطها هتظهر هنا.",
   "Record a sanad": "سجّل سند",
+  "Add BNPL installments to your store": "ضيف أقساط BNPL لمتجرك",
+  "Or record a manual sanad for a direct loan:": "أو سجّل سند يدوي لقرض مباشر:",
   "We could not load your installments.": "مقدرناش نعرض أقساطك. جرّب تاني.",
   "Pi wallet (public address)": "عنوان محفظة Pi العام",
   "Copy the wallet address": "انسخ عنوان المحفظة",

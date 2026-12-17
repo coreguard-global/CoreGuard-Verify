@@ -409,7 +409,17 @@ export default function InstallmentsPage() {
           <span className="ins-empty-ic" aria-hidden="true">π</span>
           <strong>{t(owed ? 'Nobody owes you installments yet.' : 'You have no installments to pay.')}</strong>
           <p>{t(owed ? 'When you sell in installments or record a sanad, each person and what they owe you appears here.' : 'When you buy now and pay later with Pi, every purchase and its installments appear here.')}</p>
-          <a className="btn btn-primary" href={owed ? '/sanad' : '/bnpl'}>{t(owed ? 'Record a sanad' : 'Buy now, pay later')}</a>
+          {owed ? (
+            <>
+              <a className="btn btn-primary" href="/partner">{t('Add BNPL installments to your store')}</a>
+              <p className="tiny dim mt-8">
+                {t('Or record a manual sanad for a direct loan:')}{' '}
+                <a href="/sanad">{t('Record a sanad')}</a>
+              </p>
+            </>
+          ) : (
+            <a className="btn btn-primary" href="/bnpl">{t('Buy now, pay later')}</a>
+          )}
         </div>
       );
     }
