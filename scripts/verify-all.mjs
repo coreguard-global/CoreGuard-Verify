@@ -3962,6 +3962,11 @@ const main = async () => {
       widgetSource.includes('ctaHref') && widgetSource.includes("bnpl: '1'") && widgetSource.includes('amountUsd'),
       'see web/public/sdk/cg-bnpl-widget.js'
     );
+    ok(
+      'the widget deep link binds the merchant (merchantId/mallId ride along so the seller sees the plan automatically)',
+      widgetSource.includes("params.set('merchantId'") && widgetSource.includes("params.set('mallId'"),
+      'see ctaHref in web/public/sdk/cg-bnpl-widget.js'
+    );
     const mineUser = await signIn('bnpl_groups_user');
     const mineGrouped = await req('/api/bnpl/mine', { cookie: mineUser.cookie });
     ok(

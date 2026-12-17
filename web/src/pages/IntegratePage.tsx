@@ -52,6 +52,7 @@ const WIDGET = `<div id="bnpl-slot"></div>
     amountUsd: '100',
     referencePriceUsd: '1',
     tranches: 4,
+    merchantId: 'my-store', // the Store ID from your store setup — binds plans to you
     brandName: 'Your Store',
     brandColor: '#FF8A00',
     logoUrl: 'https://your-store.example/logo.png'

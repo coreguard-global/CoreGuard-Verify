@@ -1514,6 +1514,12 @@ export const AR: Record<string, string> = {
   "tranches · top-up": "أقساط · تعزيز",
   "USD · surplus": "دولار · فائض",
   "USD · seller": "دولار · البائع",
+  "Each settled tranche shows the exchange rate used, the collar bounds and the reserve movement. The instruction digest stays unchanged.": "كل قسط مُسوّى يُظهر سعر الصرف المستخدم وحدود الكولار وحركة الاحتياطي. بصمة التعليمة تفضل كما هي.",
+  "Receive installments in Pi — store setup": "استلم الأقساط بالـPi — إعداد المتجر",
+  "Pi only": "Pi فقط",
+  "My installments → Owed to me": "أقساطي ← اللي ليّا",
+  "How you want to be paid": "تحب تستلم إزاي",
+  "integration guide": "دليل التكامل",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

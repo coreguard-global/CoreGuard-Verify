@@ -81,6 +81,12 @@ export default function MerchantPage() {
   const [bookError, setBookError] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [settlements, setSettlements] = useState<SettlementInstruction[]>([]);
+  const [spProfile, setSpProfile] = useState<Record<string, unknown> | null>(null);
+  const [spMerchantId, setSpMerchantId] = useState('');
+  const [spMallId, setSpMallId] = useState('');
+  const [spWallet, setSpWallet] = useState('');
+  const [spModel, setSpModel] = useState<'PLATFORM_FUNDED' | 'MERCHANT_FUNDED'>('PLATFORM_FUNDED');
+  const [spBusy, setSpBusy] = useState(false);
   const [revenue, setRevenue] = useState<PlatformRevenue | null>(null);
   const [settleUsername, setSettleUsername] = useState('');
   const [notifTitle, setNotifTitle] = useState('');
@@ -140,13 +146,56 @@ export default function MerchantPage() {
       return;
     }
     try {
-      const res = await api<{ instructions?: SettlementInstruction[] }>('/api/partners/settlement-profile/mine');
+      const res = await api<{ instructions?: SettlementInstruction[]; profiles?: Array<Record<string, unknown>> }>('/api/partners/settlement-profile/mine');
       setSettlements(Array.isArray(res.instructions) ? res.instructions : []);
+      const mine = (res.profiles || [])[0] || null;
+      setSpProfile(mine);
+      if (mine) {
+        setSpMerchantId(String(mine.merchantId || ''));
+        setSpMallId(String(mine.mallId || ''));
+        const payout = (mine.payout || {}) as Record<string, unknown>;
+        setSpWallet(String(payout.destination || ''));
+        if (mine.model === 'MERCHANT_FUNDED' || mine.model === 'PLATFORM_FUNDED') setSpModel(mine.model);
+      }
     } catch {
       // No settlement profile for this account is not an error: the card stays hidden.
       setSettlements([]);
     }
   }, []);
+
+  const saveSettlementSetup = useCallback(async () => {
+    const merchantId = spMerchantId.trim();
+    const wallet = spWallet.trim();
+    if (!merchantId) {
+      toast('Enter your store ID first (e.g. my-store)', 'error');
+      return;
+    }
+    if (!/^G[A-Z2-7]{55}$/.test(wallet)) {
+      toast('Enter a valid Pi wallet address (G…, 56 chars) — settlements arrive there in Pi only', 'error');
+      return;
+    }
+    setSpBusy(true);
+    try {
+      const res = await api<{ profile?: Record<string, unknown> }>('/api/partners/settlement-profile', {
+        method: 'POST',
+        body: {
+          merchantId,
+          mallId: spMallId.trim() || undefined,
+          model: spModel,
+          payoutAsset: 'PI',
+          payoutDestination: wallet,
+          confirmWalletRotation: true,
+        },
+      });
+      setSpProfile(res.profile || null);
+      toast('Store setup saved — add the BNPL card snippet below to your website or app', 'ok');
+      await loadSettlements();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not save store setup', 'error');
+    } finally {
+      setSpBusy(false);
+    }
+  }, [spMerchantId, spMallId, spWallet, spModel, loadSettlements]);
 
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
@@ -509,6 +558,57 @@ export default function MerchantPage() {
                   {authNote}
                 </p>
               </section>
+
+              {session && (
+                <section className="card" id="store-setup-card">
+                  <div className="card-hd">
+                    <h3>Receive installments in Pi — store setup</h3>
+                    <span className="pill pill-orange">Pi only</span>
+                  </div>
+                  <p className="small muted">
+                    One-time setup. Your customers pay Pi installments through CoreGuard; you follow what they owe
+                    you and what has settled in <strong>My installments → Owed to me</strong>, and every settled
+                    tranche lands as Pi in the wallet below. No Pi Browser is needed after this one sign-in — Pi
+                    sign-in also works from a normal browser.
+                  </p>
+                  <div className="stack-sm mt-14">
+                    <label className="oc-field" htmlFor="sp-merchant">Store ID (your name in the mall/app)
+                      <input id="sp-merchant" className="oc-input" dir="ltr" value={spMerchantId} onChange={(e) => setSpMerchantId(e.target.value)} placeholder="my-store" />
+                    </label>
+                    <label className="oc-field" htmlFor="sp-mall">Mall/app ID (optional — leave empty for your own store)
+                      <input id="sp-mall" className="oc-input" dir="ltr" value={spMallId} onChange={(e) => setSpMallId(e.target.value)} placeholder="grand-mall" />
+                    </label>
+                    <label className="oc-field" htmlFor="sp-wallet">Your Pi wallet address (G…, where Pi settlements arrive)
+                      <input id="sp-wallet" className="oc-input mono" dir="ltr" value={spWallet} onChange={(e) => setSpWallet(e.target.value)} placeholder="G…" />
+                    </label>
+                    <fieldset>
+                      <legend className="small muted">How you want to be paid</legend>
+                      <label className="tiny" htmlFor="sp-model-platform">
+                        <input id="sp-model-platform" type="radio" name="sp-model" checked={spModel === 'PLATFORM_FUNDED'} onChange={() => setSpModel('PLATFORM_FUNDED')} />{' '}
+                        Most money upfront — about 80% at sale, the rest as installments settle
+                      </label>
+                      <br />
+                      <label className="tiny" htmlFor="sp-model-merchant">
+                        <input id="sp-model-merchant" type="radio" name="sp-model" checked={spModel === 'MERCHANT_FUNDED'} onChange={() => setSpModel('MERCHANT_FUNDED')} />{' '}
+                        Tranche by tranche — you receive each installment as your customer pays it
+                      </label>
+                    </fieldset>
+                    <button type="button" className="btn btn-primary" disabled={spBusy} onClick={() => void saveSettlementSetup()}>
+                      {spBusy ? 'Saving…' : 'Save store setup'}
+                    </button>
+                    {spProfile && (
+                      <p className="tiny dim">
+                        Saved for <span className="mono" dir="ltr">{String(spProfile.merchantId || '')}</span> ·{' '}
+                        {String(spProfile.model || '')} · Pi wallet{' '}
+                        <span className="mono" dir="ltr">{String(((spProfile.payout || {}) as Record<string, unknown>).destination || '')}</span>.{' '}
+                        Add the BNPL card to your website or app —{' '}
+                        <a href="/integrate">integration guide</a> · follow dues in{' '}
+                        <a href="/installments">My installments</a>.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
 
               {settlements.length > 0 && (
                 <section className="card" id="settlement-receipts-card">

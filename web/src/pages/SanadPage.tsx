@@ -120,7 +120,7 @@ export default function SanadPage() {
     }
   }, []);
 
-  const [bnplQuery, setBnplQuery] = useState<{ amountUsd: string; tranches: string; referencePriceUsd: string } | null>(null);
+  const [bnplQuery, setBnplQuery] = useState<{ amountUsd: string; tranches: string; referencePriceUsd: string; merchantId?: string; mallId?: string } | null>(null);
   const [bnplPlan, setBnplPlan] = useState<any>(null);
   const [bnplPq, setBnplPq] = useState<any>(null);
   const [bnplBusy, setBnplBusy] = useState(false);
@@ -138,6 +138,8 @@ export default function SanadPage() {
       amountUsd: q.get('amountUsd') || '',
       tranches: q.get('tranches') || '4',
       referencePriceUsd: q.get('referencePriceUsd') || '1',
+      merchantId: q.get('merchantId') || undefined,
+      mallId: q.get('mallId') || undefined,
     });
   }, []);
 
@@ -148,7 +150,7 @@ export default function SanadPage() {
       try {
         const res = await api<any>('/api/bnpl/quote', {
           method: 'POST',
-          body: { amountUsd: bnplQuery.amountUsd, tranches: Number(bnplQuery.tranches), referencePriceUsd: bnplQuery.referencePriceUsd },
+          body: { amountUsd: bnplQuery.amountUsd, tranches: Number(bnplQuery.tranches), referencePriceUsd: bnplQuery.referencePriceUsd, merchantId: bnplQuery.merchantId, mallId: bnplQuery.mallId },
         });
         if (alive) {
           setBnplPlan(res.plan || null);
@@ -198,11 +200,13 @@ export default function SanadPage() {
           referencePriceUsd: bnplPlan.referencePriceUsd,
           quote: bnplPlan,
           pq: bnplPq,
+          merchantId: bnplQuery?.merchantId,
+          mallId: bnplQuery?.mallId,
         },
       });
       toast('Installment plan created', 'ok');
       const url = new URL(location.href);
-      for (const k of ['bnpl', 'amountUsd', 'tranches', 'referencePriceUsd']) url.searchParams.delete(k);
+      for (const k of ['bnpl', 'amountUsd', 'tranches', 'referencePriceUsd', 'merchantId', 'mallId']) url.searchParams.delete(k);
       history.replaceState(null, '', url.pathname + url.search + url.hash);
       setBnplQuery(null);
       setBnplPlan(null);
