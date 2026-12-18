@@ -14,6 +14,7 @@ import { api, copyText, toast } from '../lib/api';
 import { currentLang, onLangChange, t, tf } from '../lib/i18n';
 import { loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import './installments.css';
+import { statementCsv, calendarFile, deliverInstallmentFile, type FileRow } from '../lib/installment-files';
 
 type Direction = 'OWE' | 'OWED';
 
@@ -125,6 +126,14 @@ export default function InstallmentsPage() {
   const [busy, setBusy] = useState(false);
   const [nav, setNav] = useState(readUrl);
   const [query, setQuery] = useState('');
+  const [alerts, setAlerts] = useState<{ enabled: boolean; leadHours: number }>({ enabled: false, leadHours: 24 });
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertFailed, setAlertFailed] = useState(false);
+  const [alertLoaded, setAlertLoaded] = useState(false);
+  const [network, setNetwork] = useState('');
+  const [deliveryReady, setDeliveryReady] = useState(false);
+  const [schedulerReady, setSchedulerReady] = useState(false);
+  const [delivery, setDelivery] = useState<{ status: string; plannedAt: string }[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
 
   const loadMe = useCallback(() => {
@@ -138,6 +147,30 @@ export default function InstallmentsPage() {
     return () => window.removeEventListener('cg-auth-changed', loadMe);
   }, [loadMe]);
 
+  const loadAlerts = useCallback(() => {
+    setAlertFailed(false);
+    api<{ consent: { enabled: boolean; leadHours?: number } | null; network: string; deliveryReady: boolean; schedulerConfigured: boolean; delivery?: { status: string; plannedAt: string }[] }>('/api/bnpl/notifications/mine')
+      .then((res) => { setAlerts({ enabled: !!res.consent?.enabled, leadHours: res.consent?.leadHours || 24 }); setNetwork(res.network); setDeliveryReady(res.deliveryReady); setSchedulerReady(res.schedulerConfigured); setDelivery(res.delivery || []); setAlertLoaded(true); })
+      .catch(() => { setAlertFailed(true); setAlertLoaded(false); });
+  }, []);
+  useEffect(() => { if (user) loadAlerts(); else { setAlertLoaded(false); setAlerts({ enabled:false, leadHours:24 }); setDelivery([]); } }, [user, loadAlerts]);
+  const saveAlerts = async (enabled: boolean, leadHours = alerts.leadHours) => {
+    setAlertBusy(true);
+    try {
+      if (enabled) {
+        const cfg = await loadConfig();
+        if (!piBridgeLikely()) { toast(t('Open this app in Pi Browser to allow Pi notifications.'), 'error'); return; }
+        const verified = await signInWithPi({ cfg, scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'] });
+        if (verified.username.replace(/^@/, '').toLowerCase() !== String(user).replace(/^@/, '').toLowerCase()) { setUser(verified.username); window.dispatchEvent(new Event('cg-auth-changed')); return; }
+      }
+      await api('/api/bnpl/notifications/opt-in', { method:'POST', body: { enabled, leadHours, language:lang } });
+      setAlerts({ enabled, leadHours });
+      toast(t(enabled ? 'Pi reminder preference saved' : 'Pi reminders turned off'), 'ok');
+      if (enabled) await api('/api/bnpl/notifications/check', { method:'POST', body:{} }).catch(() => {});
+      loadAlerts();
+    } catch { toast(t('Could not save reminder preferences. Try again.'), 'error'); }
+    finally { setAlertBusy(false); }
+  };
   const load = useCallback(() => {
     setFailed(false);
     api<{ groups?: Group[] }>('/api/bnpl/mine')
@@ -151,6 +184,13 @@ export default function InstallmentsPage() {
     if (user) load();
     else setGroups(null);
   }, [user, load]);
+
+  useEffect(() => {
+    if (!user) return;
+    const refresh = () => { if (document.visibilityState === 'visible') { load(); loadAlerts(); } };
+    window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
+    return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, [user, load, loadAlerts]);
 
   useEffect(() => {
     let alive = true;
@@ -337,6 +377,31 @@ export default function InstallmentsPage() {
     );
   };
 
+  const fileRows: FileRow[] = scope.flatMap((g) => g.installments.map((i) => ({ ...i, product: planName(g), party: g.counterpartyUsername || g.merchantId || g.mallId || t('Not recorded'), wallet: g.counterpartyWallet || '', status:isLate(i) ? 'overdue' : i.status, direction:g.direction })));
+  const upcoming = fileRows.filter((i) => !isSettled(i) && i.dueDate && Date.parse(i.dueDate) > Date.now());
+  const near = scope.flatMap((g) => g.installments.map((i) => ({ ...i, product:planName(g) }))).filter((i) => !isSettled(i) && i.dueDate && Date.parse(i.dueDate) <= Date.now()+alerts.leadHours*3600000);
+  const exportCsv = () => {
+    const labels = ['Product name','Counterparty','Pi wallet (public address)','Direction','Plan ID','Installment number','Amount (Pi)','Due date','Status','Paid on','Invoice ID','Receipt ID'].map(t);
+    const rows = [[t('Statement for'), user || ''], [t('Network'),network], [t('Generated at'),new Date().toISOString()], [t('Total (Pi)'),String(sums.total)], [t('Paid (Pi)'),String(sums.settled)], [t('Remaining (Pi)'),String(sums.remaining)], [t('Next 30 days (Pi)'),String(sums.next30)], [t('This file includes all installments in the selected tab, person or purchase. Search filters do not change the statement.')]];
+    void deliverInstallmentFile(statementCsv(fileRows.map((r) => ({ ...r, direction:t(r.direction === 'OWED' ? 'Owed to me' : 'I owe') })),labels,(state) => t(state === 'paid' || state === 'covered' ? 'Paid' : state === 'cancelled' ? 'Cancelled' : state === 'overdue' ? 'Overdue' : 'Upcoming'),rows),'text/csv;charset=utf-8',`CoreGuard-installments-${network}-${view}-${new Date().toISOString().slice(0,10)}.csv`).catch(() => toast(t('Could not download the file. Try again.'),'error'));
+  };
+  const exportCalendar = () => {
+    void deliverInstallmentFile(calendarFile(fileRows,alerts.leadHours,lang,network),'text/calendar;charset=utf-8',`CoreGuard-installments-${network}-${view}.ics`).catch(() => toast(t('Could not download the file. Try again.'),'error'));
+  };
+  const reminderTools = (
+    <section className="ins-card ins-reminders" aria-label={t('Reminders and statement')}>
+      <header className="ins-card-hd"><div><span className="ins-kind">{t('Stay ahead of your installments')}</span><h2>{t('Reminders and statement')}</h2><p>{t('Save your statement, add dates to your phone calendar, and choose Pi reminders. None of these actions makes a payment.')}</p></div></header>
+      {near.length > 0 && <div className="ins-alert" role="status"><strong>{tf('{n} installments need your attention', { n:near.length })}</strong><ul>{near.slice(0,3).map((i) => <li key={`${i.source}:${i.refId}:${i.seq}`}><bdi>{i.product}</bdi> · <bdi>{fmtPi(i.amountPi)} Pi</bdi> · {date(i.dueDate)}</li>)}</ul><p>{t('Open the purchase below for its current amount, due date and payment receipt.')}</p></div>}
+      <div className="ins-export"><button type="button" className="btn btn-ghost" disabled={!fileRows.length || failed || !network} onClick={exportCsv}>{t('Download statement (CSV)')}</button><button type="button" className="btn btn-ghost" disabled={!upcoming.length || failed || !network} onClick={exportCalendar}>{t('Add dates to my calendar')}</button><button type="button" className="btn btn-ghost" onClick={() => { load(); loadAlerts(); }}>{t('Refresh installments')}</button></div>
+      <p className="ins-note">{t('The statement includes all installments in this tab, person or purchase, with exact Pi amounts and receipt IDs. Search filters do not change it.')}</p>
+      <div className="ins-reminder-settings"><div className="field"><label htmlFor="reminder-lead">{t('Remind me before the due date')}</label><select id="reminder-lead" value={alerts.leadHours} disabled={alertBusy} onChange={(e) => setAlerts((a) => ({ ...a,leadHours:Number(e.target.value) }))}>{[14,24,48,72].map((h) => <option key={h} value={h}>{tf('{n} hours before', { n:h })}</option>)}</select></div><button type="button" className="btn btn-primary" disabled={alertBusy || !alertLoaded} onClick={() => void saveAlerts(true, alerts.leadHours)}>{alertBusy ? t('Saving…') : t(alerts.enabled ? 'Save Pi reminder settings' : 'Enable Pi reminders')}</button>{alerts.enabled && <button type="button" className="btn btn-ghost" disabled={alertBusy} onClick={() => void saveAlerts(false)}>{t('Turn off Pi reminders')}</button>}</div>
+      {alertFailed && <p className="ins-note" role="alert">{t('We could not load reminder preferences. Refresh to try again.')}</p>}
+      <p className="ins-note">{t('Import the calendar file into your phone calendar and allow its reminders. It is a snapshot: re-export after a payment or date change, replacing the old calendar entries.')}</p>
+      <p className="ins-note">{t(alerts.enabled ? 'Pi reminders are enabled for your account.' : 'Pi reminders are off. You choose whether to allow them in Pi Browser.')}{' '}{t(deliveryReady && schedulerReady ? 'Pi sending is available. Delivery depends on the scheduled service and your Pi permissions.' : 'Automatic Pi delivery still needs the scheduled service configured on this deployment. A saved preference is not a delivery confirmation.')}</p>
+      {delivery.length > 0 && <p className="ins-note">{t('Latest Pi delivery status')}: {t(delivery[0].status === 'SENT' ? 'Confirmed by Pi' : delivery[0].status === 'SENDING' || delivery[0].status === 'FAILED' ? 'Delivery not confirmed' : 'Not delivered')}</p>}
+    </section>
+  );
+
   const body = () => {
     if (failed) {
       return (
@@ -503,6 +568,7 @@ export default function InstallmentsPage() {
                     </button>
                   )}
                   {mine.length > 0 && !failed && summary}
+                  {!failed && reminderTools}
                   {mine.length > 0 && !plan && !failed && (
                     <div className="ins-tools">
                       {!place && <label htmlFor="installments-search" className="sr-only">{t(owed ? 'Search by Pi username or wallet' : 'Search by store, mall or product')}</label>}

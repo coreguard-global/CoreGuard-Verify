@@ -798,15 +798,30 @@ export const OPENAPI_SPEC = {
     },
     '/api/bnpl/notifications/opt-in': {
       post: {
-        summary: 'One-tap consent for Pi in-app installment notifications (14h before due + at settlement, both directions). Requires the in_app_notifications scope granted at Pi sign-in; sending also needs the server API key (live mode), otherwise entries record as SIMULATED with the exact payload.',
+        summary: 'User-controlled consent for advance Pi installment reminders in both directions, with a chosen 14/24/48/72-hour lead and en/ar language. The user grants in_app_notifications in Pi Browser. Automatic live delivery requires the separately configured scheduler and server API key; saving consent is not delivery confirmation.',
         security: [{ cookieAuth: [] }],
-        requestBody: body({ type: 'object', required: [], additionalProperties: true, description: '{enabled?: boolean}' }),
+        requestBody: body({ type: 'object', required: [], additionalProperties: true, description: '{enabled?: boolean, leadHours?: 14|24|48|72, language?: en|ar}' }),
         responses: { 200: json(free), 401: err('Session required') },
+      },
+    },
+    '/api/bnpl/notifications/check': {
+      post: {
+        summary: 'Check due Pi reminders for the authenticated account only; never initiates payment. Returns attempted/confirmed counts, honest sandbox or storage-required status.',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', additionalProperties: false }),
+        responses: { 200: json(free), 401: err('Session required'), 503: err('Storage unavailable') },
+      },
+    },
+    '/api/cron/installment-reminders': {
+      get: {
+        summary: 'Scheduled Pi reminder delivery. Requires deployment-specific CRON_SECRET as an Authorization Bearer value. Commits network-separated delivery claims before sending; exposes counts only, never private account records.',
+        parameters: [{ name:'Authorization', in:'header', required:true, schema:{ type:'string' } }],
+        responses: { 200: json(free), 401: err('Scheduler authorization required'), 503: err('Storage unavailable') },
       },
     },
     '/api/bnpl/notifications/mine': {
       get: {
-        summary: 'The caller\u2019s notification consent and upcoming DUE_SOON schedule (14h lead, both directions, all plans)',
+        summary: 'The caller\u2019s notification consent, private DUE_SOON schedule (chosen 14/24/48/72-hour lead) and delivery status, both directions, all purchase sources',
         security: [{ cookieAuth: [] }],
         responses: { 200: json(free), 401: err('Session required') },
       },

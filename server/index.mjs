@@ -150,6 +150,7 @@ import {
   verifySubscriptionClaim,
 } from './subscription.mjs';
 import { dispatchPiNotifications, planTrancheNotifications } from './pi-notifications.mjs';
+import { productName, installmentSchedule, dueNotifications, notificationKey, notificationUsername } from './installment-reminders.mjs';
 import { isSubscriptionActiveOnChain } from './soroban.mjs';
 import { verifyLiveSettlement } from './x402-settle.mjs';
 
@@ -2735,7 +2736,7 @@ function planView(p) {
   const holdbackPi = Math.round(Number(p.totalPi || 0) * (PLAN_HOLDBACK_PERCENT / 100) * 100) / 100;
   return {
     ...p,
-    itemTitle: item?.title || 'item',
+    itemTitle: p.itemTitle || item?.title || 'item',
     paidCount: (p.installments || []).filter((i) => i.status === 'paid').length,
     installmentCount: (p.installments || []).length,
     holdbackPercent: PLAN_HOLDBACK_PERCENT,
@@ -2808,6 +2809,7 @@ route('POST', '/api/store/items/:id/buy-plan', async (req, res, ctx) => {
   const plan = {
     id: newId('plan'),
     itemId: item.id,
+    itemTitle: productName(item.title),
     sellerUid: item.uid,
     sellerUsername: item.username,
     buyerUid: ctx.session.uid,
@@ -3158,6 +3160,7 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   });
   const facility = {
     id: facilityId,
+    itemTitle: productName(body.itemTitle || body.item || body.subscriptionServiceName),
     borrowerUid: ctx.session.uid,
     borrowerUsername: ctx.session.username,
     idemKey: idemKeyOf(req) || undefined,
@@ -4031,6 +4034,7 @@ route('POST', '/api/bnpl/direct-deal/accept', async (req, res, ctx) => {
   const preview = buildMerchantPayoutPreview({ profile: sellerProfile, valueUsd: deal.valueUsd, settledMerchantFundedUsd, termMonths: deal.tranches });
   const facility = {
     id: facilityId,
+    itemTitle: productName(deal.item),
     borrowerUid: deal.buyerUid,
     borrowerUsername: deal.buyerUsername,
     payerWallet: deal.buyerWallet || null,
@@ -4164,9 +4168,11 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
 route('POST', '/api/bnpl/notifications/opt-in', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   db().notificationConsents ??= {};
-  const key = normPiUsername(ctx.session.username);
+  const key = notificationUsername(ctx.session.username);
   const enabled = (ctx.body || {}).enabled !== false;
-  if (enabled) db().notificationConsents[key] = { enabled: true, at: new Date().toISOString(), uid: ctx.session.uid };
+  const hours = [14, 24, 48, 72].includes(Number(ctx.body?.leadHours)) ? Number(ctx.body.leadHours) : 14;
+  const language = ctx.body?.language === 'ar' ? 'ar' : 'en';
+  if (enabled) db().notificationConsents[key] = { enabled: true, leadHours: hours, language, at: new Date().toISOString(), uid: ctx.session.uid };
   else delete db().notificationConsents[key];
   save();
   json(res, 200, { enabled, username: ctx.session.username });
@@ -4174,30 +4180,53 @@ route('POST', '/api/bnpl/notifications/opt-in', async (req, res, ctx) => {
 
 route('GET', '/api/bnpl/notifications/mine', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
-  const key = normPiUsername(ctx.session.username);
-  const consent = (db().notificationConsents || {})[key] || null;
-  const mine = [];
-  for (const f of db().facilities || []) {
-    const sellerUsername = f.settlementInstruction?.tenantKey
-      ? (db().settlementProfiles || []).find((pr) => pr.tenantKey === f.settlementInstruction.tenantKey)?.ownerUsername || null
-      : null;
-    const plan = planTrancheNotifications({ facility: f, buyerUsername: f.borrowerUsername || null, sellerUsername });
-    for (const e of plan.entries) if (normPiUsername(e.recipientUsername) === key) mine.push(e);
-  }
-  for (const sanad of db().sanads || []) {
-    const fakeFacility = {
-      id: sanad.id,
-      tranches: (sanad.installments && sanad.installments.length ? sanad.installments : [{ seq: 1, amountPi: sanad.amountPi, dueDate: sanad.dueDate, status: sanad.status === 'repaid' ? 'paid' : 'pending' }]),
+  const key = notificationUsername(ctx.session.username);
+  const schedule = installmentSchedule(db(), { username: key, network: pi.network });
+  const delivery = Object.values(db().installmentNotificationDelivery || {}).filter((d) => d.recipientUsername === key).map(({ recipientUsername, userUid, ...d }) => d).sort((a,b) => String(b.plannedAt).localeCompare(String(a.plannedAt))).slice(0, 50);
+  json(res, 200, { consent: (db().notificationConsents || {})[key] || null, schedule, delivery,
+    deliveryReady: pi.mode === 'live' && (!process.env.VERCEL || STORE_BACKEND === 'postgres'),
+    schedulerConfigured: Boolean(process.env.CRON_SECRET) && process.env.PI_INSTALLMENT_SCHEDULER_ENABLED === '1', network: pi.network });
+});
+
+// One claim is committed before external delivery. A crash after acceptance
+// leaves SENDING (uncertain), not a blind retry that could notify twice.
+let notificationDispatchBusy = false;
+async function sendInstallmentReminders(username = null) {
+  if (notificationDispatchBusy) return { busy: true, attempted: 0 };
+  if (pi.mode !== 'live') return { mode: 'sandbox', attempted: 0 };
+  if (process.env.VERCEL && STORE_BACKEND !== 'postgres') return { storageRequired: true, attempted: 0 };
+  notificationDispatchBusy = true;
+  try {
+    const now = Date.now();
+    db().installmentNotificationDelivery ??= {};
+    const entries = dueNotifications(installmentSchedule(db(), { username, network: pi.network }), db().installmentNotificationDelivery, now).slice(0, 24);
+    if (!entries.length) return { attempted: 0 };
+    for (const e of entries) db().installmentNotificationDelivery[notificationKey(e, pi.network)] = {
+      ...e, status: 'SENDING', plannedAt: new Date(now).toISOString(), attempts: (db().installmentNotificationDelivery[notificationKey(e, pi.network)]?.attempts || 0) + 1,
     };
-    const plan = planTrancheNotifications({
-      facility: fakeFacility,
-      buyerUsername: sanad.borrowerUsername || null,
-      lenderUsername: sanad.lenderUsername || null,
-    });
-    for (const e of plan.entries) if (normPiUsername(e.recipientUsername) === key) mine.push(e);
-  }
-  mine.sort((a, b) => String(a.notifyAt).localeCompare(String(b.notifyAt)));
-  json(res, 200, { consent, schedule: mine });
+    save();
+    await flushStorage();
+    const consents = Object.fromEntries(entries.map((e) => [e.recipientUsername, true]));
+    const results = await dispatchPiNotifications({ entries, consents, apiKey: process.env.PI_API_KEY || '', base: process.env.PI_PLATFORM_BASE || 'https://api.minepi.com', now });
+    for (let i=0; i<entries.length; i++) {
+      const e = entries[i]; const key = notificationKey(e, pi.network);
+      db().installmentNotificationDelivery[key] = { ...db().installmentNotificationDelivery[key], ...results[i] };
+    }
+    save();
+    await flushStorage();
+    return { attempted: results.length, sent: results.filter((d) => d.status === 'SENT').length };
+  } finally { notificationDispatchBusy = false; }
+}
+route('POST', '/api/bnpl/notifications/check', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
+  json(res, 200, await sendInstallmentReminders(notificationUsername(ctx.session.username)));
+});
+// External scheduler: no cookies or public data. Configure separately per lane.
+route('GET', '/api/cron/installment-reminders', async (req, res) => {
+  const expected = Buffer.from(String(process.env.CRON_SECRET || ''));
+  const provided = Buffer.from(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+  if (!expected.length || expected.length !== provided.length || !timingSafeEqual(expected, provided)) return json(res, 401, { error: 'Scheduler authorization required' });
+  json(res, 200, await sendInstallmentReminders());
 });
 
 /** A Pi public wallet address (G…, 56 chars) or null — the installments
@@ -4228,7 +4257,7 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
       ? (db().settlementProfiles || []).find((pr) => pr.tenantKey === facility.settlementInstruction.tenantKey) || null
       : (db().settlementProfiles || []).find((pr) => pr.merchantId === facility.merchantId) || null;
     const facilityDeal = facility.directDealId ? (db().directDeals || []).find((d) => d.id === facility.directDealId) || null : null;
-    const facilityItemTitle = facilityDeal?.item || facility.subscriptionRail?.serviceName || null;
+    const facilityItemTitle = facility.itemTitle || facilityDeal?.item || facility.subscriptionRail?.serviceName || null;
     const facilityWallet = publicWalletOrNull(
       isBorrower ? (sellerProfile?.payout?.asset === 'PI' ? sellerProfile.payout.destination : null) : facility.payerWallet,
     );
@@ -4329,7 +4358,7 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
         receiptId: inst.receiptId || null,
         invoiceId: inst.invoiceId || null,
         paidAt: inst.paidAt || null,
-        itemTitle: planItem?.title || null,
+        itemTitle: plan.itemTitle || planItem?.title || null,
         counterpartyWallet: null,
         direction,
         counterpartyUsername: (isBuyer ? plan.sellerUsername : plan.buyerUsername) || null,

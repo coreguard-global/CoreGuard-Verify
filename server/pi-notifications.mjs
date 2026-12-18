@@ -140,7 +140,7 @@ export async function dispatchPiNotifications({ entries = [], consents = {}, api
         signal: AbortSignal.timeout(8000),
       });
       const payload = await res.json().catch(() => null);
-      const delivered = Array.isArray(payload?.delivered_notifications) ? payload.delivered_notifications.length : 0;
+      const delivered = Array.isArray(payload?.delivered_notifications) ? payload.delivered_notifications.filter((d) => (typeof d === 'string' ? d : d?.user_uid) === e.userUid).length : 0;
       results.push({
         refId: e.refId, seq: e.seq, kind: e.kind, direction: e.direction,
         recipientUsername: e.recipientUsername,

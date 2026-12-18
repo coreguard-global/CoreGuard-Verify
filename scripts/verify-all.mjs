@@ -509,6 +509,7 @@ const main = async () => {
       cookie: payer.cookie,
       body: { installments: 3 },
     });
+    ok('store plan freezes the product name at creation', plan.json?.plan?.itemTitle === 'Plan course');
     ok('a buyer can start an installment plan on a store item', plan.status === 201 && plan.json?.plan?.installments?.length === 3, `status ${plan.status}`);
     const firstInst = plan.json.plan.installments[0];
     const pi = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: firstInst.invoiceId } })).json;
@@ -5051,13 +5052,24 @@ const main = async () => {
     const notifyFacility = await req('/api/finance/facilities', {
       method: 'POST',
       cookie: notifyUser.cookie,
-      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1' },
+      body: { itemTitle: 'Recorded merchant product', purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1' },
     });
+    ok('merchant facility freezes its recorded product name', notifyFacility.json?.facility?.itemTitle === 'Recorded merchant product');
     const notifyOptIn = await req('/api/bnpl/notifications/opt-in', {
       method: 'POST',
       cookie: notifyUser.cookie,
       body: { enabled: true },
     });
+    const anonymousSchedule = await req('/api/bnpl/notifications/mine');
+    const anonymousCheck = await req('/api/bnpl/notifications/check', { method:'POST', body:{} });
+    const anonymousCron = await req('/api/cron/installment-reminders');
+    ok('installment schedule, delivery check and cron reject unauthenticated callers', anonymousSchedule.status === 401 && anonymousCheck.status === 401 && anonymousCron.status === 401);
+    const wrongViewer = await req('/api/bnpl/notifications/mine', { cookie: unrelated.cookie });
+    ok('notification schedules cannot reveal other users installments', (wrongViewer.json?.schedule || []).length === 0);
+    const disableAlerts = await req('/api/bnpl/notifications/opt-in', { method:'POST', cookie:notifyUser.cookie, body:{enabled:false} });
+    const disabledSchedule = await req('/api/bnpl/notifications/mine', { cookie:notifyUser.cookie });
+    ok('revoking Pi notification consent removes the scheduled entries', disableAlerts.status === 200 && disabledSchedule.json?.schedule?.length === 0);
+    await req('/api/bnpl/notifications/opt-in', { method:'POST', cookie:notifyUser.cookie, body:{enabled:true} });
     const notifyMine = await req('/api/bnpl/notifications/mine', { cookie: notifyUser.cookie });
     const sched = notifyMine.json?.schedule || [];
     const planCheck = planTrancheNotifications({ facility: notifyFacility.json?.facility, buyerUsername: 'notify_user' });

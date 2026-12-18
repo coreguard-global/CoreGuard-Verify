@@ -1,0 +1,2 @@
+# Current work
+- [ ] Activate scheduled Pi delivery on both Vercel deployments: configure separate deployment CRON_SECRET values and matching GitHub Actions secrets CG_TESTNET_REMINDER_SECRET / CG_MAINNET_REMINDER_SECRET, enable the scheduler flag, redeploy each site and verify an actual consenting Pi account receives the notification. Code and offline two-network checks are complete; live delivery is not yet confirmed.

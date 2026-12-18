@@ -71,3 +71,14 @@ html[dir="rtl"] .ins-back .ins-chev { transform: none; }
 .ins-empty-ic { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 20px; background: var(--grad); color: var(--deep); font-size: 30px; font-weight: 800; }
 .ins-loading, .ins-nomatch { padding: 26px; text-align: center; color: var(--muted); font-size: 14px; }
 @media (max-width: 420px) { .ins-row { padding: 12px; gap: 10px; } .ins-ic { width: 40px; height: 40px; } .ins-row > .ins-chev { display: none; } }
+
+/* Statement and reminders: comfortable controls, no hidden mobile actions. */
+.ins-reminders { margin-block: 20px; }
+.ins-export, .ins-reminder-settings { display:flex; flex-wrap:wrap; gap:10px; align-items:end; padding:16px; }
+.ins-reminder-settings .field { flex:1 1 210px; }
+.ins-reminders .ins-note { padding-inline:16px; overflow-wrap:anywhere; }
+.ins-alert { margin:16px; padding:16px; border:1px solid var(--orange); border-radius:14px; background:var(--orange-dim); }
+.ins-alert ul { padding-inline-start:20px; margin-block:8px; }
+.ins-alert li { margin-block:6px; overflow-wrap:anywhere; }
+.ins-alert p { font-size:12px; }
+@media(max-width:480px) { .ins-export .btn, .ins-reminder-settings .btn { flex:1 1 100%; min-height:44px; } }

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { statementCsv, csvCell, calendarFile, type FileRow } from '../web/src/lib/installment-files';
+const now=Date.parse('2026-12-18T12:00:00Z');
+const row:FileRow={source:'plan',refId:'a',seq:1,amountPi:'0.1234567',dueDate:new Date(now+3600000).toISOString(),status:'pending',receiptId:'rcpt1',invoiceId:'inv1',product:'هاتف, ممتاز',party:'@buyer',wallet:'GTEST',direction:'I owe'};
+assert.equal(csvCell(' =1+1'),"' =1+1");assert.equal(csvCell('@buyer'),"'@buyer");assert.equal(csvCell('a,"b"'),'"a,""b"""');
+const csv=statementCsv([row],['Product','Party'],(s)=>s,[['Total','0.1234567']]);
+assert(csv.startsWith('\uFEFF'));assert(csv.includes('0.1234567'));assert(csv.includes('rcpt1'));assert(csv.includes("'@buyer"));assert(csv.includes('هاتف'));
+const calendar=calendarFile([row,{...row,seq:2,status:'paid'},{...row,seq:3,dueDate:'invalid'},{...row,seq:4,status:'covered'},{...row,seq:5,dueDate:new Date(now-3600000).toISOString()}],24,'ar','testnet',now);
+assert.equal((calendar.match(/BEGIN:VEVENT/g)||[]).length,1);assert(calendar.includes('TRIGGER:-PT24H'));assert(calendar.includes('DTSTART:20261218T130000Z'));assert(calendar.includes('قسط'));assert(calendar.includes('DTEND:20261218T133000Z'));
+assert.notEqual(calendar,calendarFile([row],24,'ar','mainnet',now));
+assert.equal(calendar.match(/UID:([^\r]+)/)?.[1],calendarFile([row],24,'en','testnet',now).match(/UID:([^\r]+)/)?.[1]);
+assert(calendar.split('\r\n').every((l)=>Buffer.byteLength(l,'utf8')<=74));assert(calendar.includes('هاتف\\,'));
+assert.equal(calendarFile([{...row,status:'paid'}],24,'en','testnet',now).includes('VEVENT'),false);
+console.log('PASS: safe CSV cells, UTF-8 Arabic, exact Pi decimals and receipts, UTC calendar dates, future unpaid only, 24-hour alarm, folded Arabic lines and network-specific IDs');

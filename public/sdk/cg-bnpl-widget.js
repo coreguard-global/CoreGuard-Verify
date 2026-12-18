@@ -166,6 +166,7 @@ function ctaHref(opts, plan, endpoint) {
   // Merchant binding: without these the facility created on CoreGuard
   // cannot freeze the merchant's settlement profile, and the seller
   // never sees the plan in their "owed to me" list.
+  if (opts.itemTitle) params.set('itemTitle', String(opts.itemTitle).trim().slice(0, 120));
   if (opts.merchantId) params.set('merchantId', String(opts.merchantId));
   if (opts.mallId) params.set('mallId', String(opts.mallId));
   return `${base}${sep}${params.toString()}`;

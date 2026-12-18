@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
 import { api, fmtPi, toast } from '../lib/api';
+import { t } from '../lib/i18n';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import { buildSchedule } from '../lib/finance';
 import { PiCoin } from '../components/bits';
@@ -100,6 +101,7 @@ export default function SanadPage() {
   const [countryCode, setCountryCode] = useState('');
   const [lenderWallet, setLenderWallet] = useState('');
   const [facPurpose, setFacPurpose] = useState('study');
+  const [itemTitle, setItemTitle] = useState('');
   const [facAmount, setFacAmount] = useState('');
   const [facTranches, setFacTranches] = useState(4);
   const [facInterval, setFacInterval] = useState(30);
@@ -134,6 +136,7 @@ export default function SanadPage() {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     if (q.get('bnpl') !== '1') return;
+    setItemTitle((q.get('itemTitle') || '').slice(0, 120));
     setBnplQuery({
       amountUsd: q.get('amountUsd') || '',
       tranches: q.get('tranches') || '4',
@@ -193,6 +196,7 @@ export default function SanadPage() {
       await api('/api/finance/facilities', {
         method: 'POST',
         body: {
+          itemTitle,
           purpose: 'purchase',
           amountPi,
           tranches: bnplPlan.tranches.length,
@@ -206,7 +210,7 @@ export default function SanadPage() {
       });
       toast('Installment plan created', 'ok');
       const url = new URL(location.href);
-      for (const k of ['bnpl', 'amountUsd', 'tranches', 'referencePriceUsd', 'merchantId', 'mallId']) url.searchParams.delete(k);
+      for (const k of ['bnpl', 'amountUsd', 'tranches', 'referencePriceUsd', 'merchantId', 'mallId', 'itemTitle']) url.searchParams.delete(k);
       history.replaceState(null, '', url.pathname + url.search + url.hash);
       setBnplQuery(null);
       setBnplPlan(null);
@@ -216,7 +220,7 @@ export default function SanadPage() {
     } finally {
       setBnplBusy(false);
     }
-  }, [bnplPlan]);
+  }, [itemTitle, bnplPlan, bnplPq, bnplQuery]);
 
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
@@ -277,7 +281,7 @@ export default function SanadPage() {
     try {
       const res = await api<{ firstPayPath: string }>('/api/finance/facilities', {
         method: 'POST',
-        body: { purpose: facPurpose, amountPi, tranches: facTranches, intervalDays: facInterval },
+        body: { itemTitle, purpose: facPurpose, amountPi, tranches: facTranches, intervalDays: facInterval },
       });
       toast('Facility opened — tranche 1 is payable now, later tranches unlock as you settle', 'ok');
       await loadFacilities();
@@ -285,7 +289,7 @@ export default function SanadPage() {
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not open the facility', 'error');
     }
-  }, [facPurpose, facAmount, facTranches, facInterval, loadFacilities]);
+  }, [itemTitle, facPurpose, facAmount, facTranches, facInterval, loadFacilities]);
 
   useEffect(() => {
     if (!user) return;
@@ -403,6 +407,7 @@ export default function SanadPage() {
                         </p>
                       </>
                     )}
+                    <div className="field mt-14"><label htmlFor="bnpl-item-title">{t('Product name')}</label><input id="bnpl-item-title" maxLength={120} value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder={t('Name of the product you are buying')} /><p className="small muted">{t('Saved with this purchase, even if the store changes its listing later.')}</p></div>
                     <button type="button" className="btn btn-primary btn-block mt-14" disabled={bnplBusy} onClick={() => void confirmBnpl()}>
                       Create my plan
                     </button>
@@ -898,6 +903,7 @@ export default function SanadPage() {
                   </p>
                   <div className="grid grid-2 mt-14">
                     <div className="field">
+                      <label htmlFor="fac-product">{t('Product name')}</label><input id="fac-product" maxLength={120} value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder={t('Name of the product you are buying')} />
                       <label htmlFor="fac-purpose">Purpose</label>
                       <select id="fac-purpose" value={facPurpose} onChange={(e) => setFacPurpose(e.target.value)}>
                         <option value="study">Study fees</option>
