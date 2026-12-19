@@ -505,7 +505,7 @@ export function CommandDesk() {
 
 /* -------------------------------------------------------------- mobile */
 
-function TabIcon({ name }: { name: string }) {
+export function TabIcon({ name }: { name: string }) {
   const common = {
     width: 21,
     height: 21,
@@ -565,7 +565,6 @@ export function MobileDock() {
     { href: '/bnpl.html', label: 'Buy', icon: 'buy' },
     { href: '/app', label: 'Pay', icon: 'pi', center: true },
     { href: '/installments', label: 'My installments', icon: 'installments' },
-    { href: '/verify', label: 'Verify', icon: 'verify' },
     { href: '/profile', label: 'Profile', icon: 'profile' },
   ];
   return (

@@ -1,6 +1,7 @@
 /* Arabic pack — second layer. Merged over AR at load time (see i18n.ts).
  * Keys are the exact English leaf/fragment text; {n} stands for a number. */
 export const AR_EXTRA: Record<string, string> = {
+  "Check a payment receipt. No sign-in needed.": "تحقّق من إيصال الدفع، من غير ما تحتاج تسجّل دخول.",
   "TESTNET": "الشبكة التجريبية",
   "sandbox": "وضع تجريبي",
   "sandbox · testnet": "وضع تجريبي · الشبكة التجريبية",

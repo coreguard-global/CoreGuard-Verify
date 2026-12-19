@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
+import { TabIcon } from '../components/AppChrome';
 import { copyText, fmtPi, toast } from '../lib/api';
 
 interface Profile {
@@ -102,6 +103,15 @@ export default function ProfilePage() {
               a Pioneer types about themselves. No receipt, no credit.
             </p>
           </div>
+
+          <a className="profile-verify-card" href="/verify">
+            <span className="profile-verify-icon"><TabIcon name="verify" /></span>
+            <span className="profile-verify-copy">
+              <strong>Verify</strong>
+              <span>Check a payment receipt. No sign-in needed.</span>
+            </span>
+            <span className="profile-verify-arrow" aria-hidden="true">↗</span>
+          </a>
 
           <div className="flex" style={{ gap: 10, marginBottom: 22 }}>
             <input
