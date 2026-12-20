@@ -671,6 +671,36 @@ async function ensureFreshState(minIntervalMs = 1000) {
   return stateRefreshInFlight;
 }
 
+/* The Pi wallet waits a bounded time for the server approval. One slow or
+   dropped call to the Platform must not burn that window, and an approval the
+   Platform already recorded (a duplicated call, a retry after a lost answer)
+   is an approval — not a failure. Order: approve → on error read the payment
+   back → approved there means approved → otherwise one more attempt for a
+   transport-level failure only. A real refusal (4xx) is never retried. */
+async function approveOnPlatform(paymentId) {
+  try {
+    return await pi.approve(paymentId);
+  } catch (first) {
+    const recorded = async () => {
+      try {
+        const seen = await pi.getPayment(paymentId);
+        return seen?.status === 'approved' || seen?.status === 'completed';
+      } catch {
+        return false;
+      }
+    };
+    if (await recorded()) return { reconciled: true };
+    const transient = !first?.status || first.status >= 500 || first.status === 429;
+    if (!transient) throw first;
+    try {
+      return await pi.approve(paymentId);
+    } catch (second) {
+      if (await recorded()) return { reconciled: true };
+      throw second;
+    }
+  }
+}
+
 async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
   // Pi's SDK can fire onReadyForServerApproval twice, and a mobile network can
   // duplicate the POST. The first answer is the answer: replaying it costs one
@@ -770,7 +800,7 @@ async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
         pi.simulatePayment({ paymentId, amount: intent.amountPi, payee: intent.payee, invoiceId: invoice.id });
       }
       try {
-        await pi.approve(paymentId);
+        await approveOnPlatform(paymentId);
         status = 'APPROVED';
         db().nonces[intent.nonce] = intent.id;
         steps.push({
@@ -7169,6 +7199,15 @@ export const requestHandler = async (req, res) => {
 
   const match = routes.find((r) => r.method === req.method && r.regex.test(pathname));
   if (!match) return json(res, 404, { error: 'no such endpoint' });
+
+  // Every API request starts from the database's current ledger, not only the
+  // payment routes: a write made from an older copy is what used to erase a
+  // sibling instance's fresh intent while the Pi wallet was waiting for the
+  // approval. One small revision read, TTL-deduped and single-flight; a no-op
+  // outside Postgres.
+  if (STORE_BACKEND === 'postgres') {
+    await ensureFreshState(req.method === 'GET' || req.method === 'HEAD' ? 1000 : 150);
+  }
 
   // Refuse a cookie-authenticated write coming from another site before a body
   // byte is read. This origin guard is the explicit layer; SameSite is the second.

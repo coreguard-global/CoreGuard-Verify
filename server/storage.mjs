@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import pg from 'pg';
 
 import { DATA_DIR, DATA_FILE, DB_FILE, RECEIPTS_FILE } from './paths.mjs';
+import { mergeState } from './state-merge.mjs';
 
 const BACKENDS = new Set(['json', 'sqlite', 'postgres']);
 
@@ -39,9 +40,10 @@ export const EVIDENCE_FORMAT = { json: 'ndjson/1', sqlite: 'sqlite/1', postgres:
 export const LEASE_NAME = 'pi-verify-leader';
 
 // Active-active mode (Postgres only): instances skip the leadership lease and
-// write through optimistic concurrency instead. A conflicting write reloads
-// the latest state, swaps it into the store, and fails that one request with
-// STATE_CONFLICT instead of silently clobbering the other writer.
+// write through optimistic concurrency instead. A conflicting write folds the
+// other writer's document into the live state (three-way merge, see
+// state-merge.mjs) and writes again; only a write that keeps losing fails
+// that one request with STATE_CONFLICT. No writer's records are overwritten.
 export const MULTIINSTANCE_ACTIVE_ACTIVE =
   STORE_BACKEND === 'postgres' && String(process.env.PI_MULTIINSTANCE || '').trim() === '1';
 
@@ -56,6 +58,9 @@ let pgReceipts = [];
 let pgReceiptBytes = 0;
 let pgLease = null;
 let pgRevision = 0;
+// The exact document this instance last saw in the database (at pgRevision).
+// It is the common ancestor for the three-way merge when a write conflicts.
+let pgBaseJson = null;
 let stateReloadHandler = null;
 
 /** Register the callback that swaps the in-memory state after a conflict reload. */
@@ -371,7 +376,8 @@ async function initStorageOnce() {
   `);
   await pgMigrate();
   const stateRow = await pgQuery('SELECT json, revision FROM state WHERE id = 1');
-  pgState = stateRow.rows[0] ? JSON.parse(stateRow.rows[0].json) : null;
+  pgBaseJson = stateRow.rows[0] ? String(stateRow.rows[0].json) : null;
+  pgState = pgBaseJson ? JSON.parse(pgBaseJson) : null;
   pgRevision = stateRow.rows[0] ? Number(stateRow.rows[0].revision || 0) : 0;
   const receipts = await pgQuery('SELECT json FROM receipts ORDER BY seq ASC');
   pgReceipts = receipts.rows.map((row) => JSON.parse(row.json));
@@ -446,18 +452,31 @@ async function pgSaveState(json) {
       if (existing.rows.length) {
         await client.query('ROLLBACK');
         inTx = false;
-        pgRevision = Number(existing.rows[0].revision);
-        pgState = JSON.parse(existing.rows[0].json);
-        stateReloadHandler?.(pgState);
+        // Another instance wrote first. Hand the winner's document to the
+        // caller, which folds it into the live state and writes again — the
+        // winner's records are never overwritten with this instance's copy.
         const err = new Error('state conflict: another instance wrote first; retry the request');
         err.code = 'STATE_CONFLICT';
+        err.remoteJson = String(existing.rows[0].json);
+        err.remoteRevision = Number(existing.rows[0].revision);
         throw err;
       }
-      await client.query(
+      const inserted = await client.query(
         'INSERT INTO state (id, json, revision, updated_at) VALUES (1, $1, 1, now()) ON CONFLICT (id) DO NOTHING',
         [json]
       );
-      const after = await client.query('SELECT revision FROM state WHERE id = 1');
+      const after = await client.query('SELECT json, revision FROM state WHERE id = 1');
+      if (inserted.rowCount === 0 && after.rows.length) {
+        // Two instances booted on an empty database at once: the other one
+        // seeded it first. Adopt its document instead of assuming ours landed.
+        await client.query('ROLLBACK');
+        inTx = false;
+        const err = new Error('state conflict: another instance seeded the store first; retry the request');
+        err.code = 'STATE_CONFLICT';
+        err.remoteJson = String(after.rows[0].json);
+        err.remoteRevision = Number(after.rows[0].revision);
+        throw err;
+      }
       pgRevision = Number(after.rows[0]?.revision || 1);
     } else {
       pgRevision = Number(updated.rows[0].revision);
@@ -614,38 +633,76 @@ export function loadState() {
  */
 export async function refreshPgState() {
   if (STORE_BACKEND !== 'postgres' || !pgReady) return false;
-  const { rows } = await pgQuery('SELECT json, revision FROM state WHERE id = 1');
-  if (!rows.length) return false;
-  const rev = Number(rows[0].revision || 0);
-  if (rev <= pgRevision) return false;
-  pgState = JSON.parse(rows[0].json);
-  pgRevision = rev;
-  stateReloadHandler?.(pgState);
-  return true;
+  // Serialized with the write queue: a refresh never interleaves with a save
+  // that is mid-flight, so a queued write cannot overwrite what was just read.
+  const run = writeQueue.then(async () => {
+    const head = await pgQuery('SELECT revision FROM state WHERE id = 1');
+    if (!head.rows.length || Number(head.rows[0].revision || 0) <= pgRevision) return false;
+    const { rows } = await pgQuery('SELECT json, revision FROM state WHERE id = 1');
+    if (!rows.length) return false;
+    const rev = Number(rows[0].revision || 0);
+    if (rev <= pgRevision) return false;
+    pgAdoptRemote(String(rows[0].json), rev);
+    return true;
+  });
+  writeQueue = run.then(
+    () => {},
+    () => {}
+  );
+  return run;
 }
 
-// Bounded CAS retry: when another instance wrote first, re-read the
-// freshest document, re-apply this instance's in-memory state on top is
-// NOT safe in general (last-writer-wins on the whole document), so the
-// correct bounded behavior is: reload fresh state as the base and retry
-// the write once per attempt with the NEW revision — the in-memory
-// object reference is shared, so callers' mutations land on the fresh
-// document on the next save. This converts a user-visible 409 into a
-// brief retry for the common active-active race.
-let pgSaveInFlight = false;
-let pgSavePending = null;
-async function pgSaveWithRetry(json, attempts = 3) {
+/**
+ * Fold the database's newer document into the live state, in place. Local
+ * changes that are not saved yet survive; everything a sibling instance wrote
+ * arrives. The object identity of the state (and of its records) is kept, so
+ * a request that is mid-flight keeps writing to the stored records.
+ */
+function pgAdoptRemote(remoteJson, remoteRevision) {
+  const theirs = JSON.parse(remoteJson);
+  if (pgState && typeof pgState === 'object' && !pgBaseJson) {
+    // No common ancestor (a first boot that lost the seeding race): the
+    // stored document is authoritative — keys and secrets included.
+    for (const k of Object.keys(pgState)) delete pgState[k];
+    Object.assign(pgState, theirs);
+  } else if (pgState && typeof pgState === 'object') {
+    let base = {};
+    try {
+      base = pgBaseJson ? JSON.parse(pgBaseJson) : {};
+    } catch {
+      base = {};
+    }
+    mergeState(base, pgState, theirs);
+  } else {
+    pgState = theirs;
+  }
+  pgBaseJson = remoteJson;
+  pgRevision = remoteRevision;
+  stateReloadHandler?.(pgState);
+}
+
+// Bounded optimistic write. The document is serialized when the write runs
+// (not when it was requested), so consecutive saves coalesce and a conflict
+// can be resolved by merging: on STATE_CONFLICT the winner's document is
+// folded into the live state (three-way merge against the last document this
+// instance saw) and the merged result is written at the new revision. A
+// sibling's records are never overwritten by a stale copy.
+const PG_SAVE_ATTEMPTS = 8;
+async function pgSaveWithRetry(state, attempts = PG_SAVE_ATTEMPTS) {
   let lastErr = null;
   for (let i = 0; i < attempts; i += 1) {
+    const json = JSON.stringify(state);
+    if (json === pgBaseJson) return; // nothing new to store
     try {
       await pgSaveState(json);
+      pgBaseJson = json;
       return;
     } catch (err) {
       lastErr = err;
-      if (err?.code !== 'STATE_CONFLICT') throw err;
-      // pgSaveState already reloaded pgState + revision on conflict:
-      // retry the same serialized mutation against the new revision.
-      await new Promise((r) => setTimeout(r, 25 * (i + 1)));
+      if (err?.code !== 'STATE_CONFLICT' || typeof err.remoteJson !== 'string') throw err;
+      pgAdoptRemote(err.remoteJson, err.remoteRevision);
+      logEvent('storage.merged', { attempt: i + 1, revision: err.remoteRevision });
+      await new Promise((r) => setTimeout(r, 10 * (i + 1) + Math.floor(Math.random() * 25)));
     }
   }
   throw lastErr;
@@ -653,9 +710,8 @@ async function pgSaveWithRetry(json, attempts = 3) {
 
 export function saveState(state) {
   if (STORE_BACKEND === 'postgres') {
-    const json = JSON.stringify(state);
     pgState = state;
-    pgEnqueue(() => pgSaveWithRetry(json));
+    pgEnqueue(() => pgSaveWithRetry(state));
   } else if (STORE_BACKEND === 'sqlite') {
     sqliteSaveState(state);
   } else {

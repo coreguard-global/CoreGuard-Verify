@@ -1,0 +1,81 @@
+{
+  "createdAt": "2026-12-20T13:51:29.454Z",
+  "wallet": "GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD",
+  "invoices": [
+    {
+      "id": "inv_badge_30d",
+      "label": "Verified merchant badge — 30 days",
+      "memo": "CoreGuard Badge Shield · 30d",
+      "amountPi": 1,
+      "kind": "badge",
+      "active": true,
+      "createdBy": "coreguard",
+      "tenantId": "tnt_default"
+    },
+    {
+      "id": "inv_checkout_50",
+      "label": "Verified checkout — Badge Shield",
+      "memo": "CoreGuard verified checkout",
+      "amountPi": 50,
+      "kind": "checkout",
+      "active": true,
+      "createdBy": "coreguard",
+      "tenantId": "tnt_default"
+    },
+    {
+      "id": "inv_escrow_12",
+      "label": "Reserve-before-sign escrow (prototype)",
+      "memo": "CoreGuard escrow reservation",
+      "amountPi": 12,
+      "kind": "escrow",
+      "active": true,
+      "createdBy": "coreguard",
+      "tenantId": "tnt_default"
+    },
+    {
+      "id": "inv_attest_25",
+      "label": "Execution attestation report",
+      "memo": "CoreGuard execution attestation",
+      "amountPi": 25,
+      "kind": "attestation",
+      "active": true,
+      "createdBy": "coreguard",
+      "tenantId": "tnt_default"
+    }
+  ],
+  "intents": [],
+  "payments": [],
+  "attestations": [],
+  "nonces": {},
+  "events": [],
+  "tenants": [
+    {
+      "id": "tnt_default",
+      "slug": "default",
+      "name": "CoreGuard demo store",
+      "wallet": "GCZSBLNSZW7ZMAUDEX2JPGBPNFPUQPIFYHGK2AEVWVAOTWSFKUQOS3PD",
+      "ownerUid": null,
+      "status": "active",
+      "createdAt": "2026-12-20T13:51:29.454Z",
+      "migratedFrom": "single-tenant"
+    }
+  ],
+  "storeItems": [],
+  "storeUnlocks": {},
+  "sanads": [],
+  "charities": [],
+  "plans": [],
+  "partnerApplications": [],
+  "circles": [],
+  "platformFees": [],
+  "partnerWidgets": [],
+  "settlementProfiles": [],
+  "facilities": [],
+  "rebateCredits": [],
+  "keys": {
+    "issuer": {
+      "private": "MC4CAQAwBQYDK2VwBCIEILmHuwTb5PxRiNjsZ1/k/lb6YAzeZRm+IFhyJ/mR6Pqm",
+      "public": "MCowBQYDK2VwAyEA94boEz4zv3vAeP2dFCGht2rPET7MPZKBAl8DrGkwCvg="
+    }
+  }
+}

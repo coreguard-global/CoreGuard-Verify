@@ -389,6 +389,30 @@ const main = async () => {
       const pgVerified = await req(base, '/api/assurance/verify', { method: 'POST', body: { caseId: pgCaseId } });
       ok('the settled case verifies on the first instance', pgVerified.json?.valid === true && pgVerified.json?.settled === true, JSON.stringify(pgVerified.json?.failures));
 
+      // Concurrent intent creation on sibling instances must never clobber
+      // each other's intents before /api/payments/authorize runs.
+      const payA = await req(base, '/api/session', { method: 'POST', body: { accessToken: 'sandbox.aa_buyer_a' } });
+      const payB = await req(base2, '/api/session', { method: 'POST', body: { accessToken: 'sandbox.aa_buyer_b' } });
+      const cookieA = payA.headers.get('set-cookie')?.split(';')[0] || '';
+      const cookieB = payB.headers.get('set-cookie')?.split(';')[0] || '';
+      const intentA = await req(base, '/api/intents', { method: 'POST', headers: { Cookie: cookieA }, body: { invoiceId: 'inv_badge_30d' } });
+      const intentB = await req(base2, '/api/intents', { method: 'POST', headers: { Cookie: cookieB }, body: { invoiceId: 'inv_escrow_12' } });
+      const authAonB = await req(base2, '/api/payments/authorize', {
+        method: 'POST',
+        headers: { Cookie: cookieA },
+        body: { intentId: intentA.json?.intent?.id, paymentId: 'sbx_aa_cross_a' },
+      });
+      const authBonA = await req(base, '/api/payments/authorize', {
+        method: 'POST',
+        headers: { Cookie: cookieB },
+        body: { intentId: intentB.json?.intent?.id, paymentId: 'sbx_aa_cross_b' },
+      });
+      ok(
+        'sibling active-active writes preserve both intents for cross-instance approval',
+        authAonB.status === 200 && authAonB.json?.verdict === 'ALLOW' && authBonA.status === 200 && authBonA.json?.verdict === 'ALLOW',
+        `A->B=${authAonB.status}/${authAonB.json?.verdict || authAonB.json?.error}, B->A=${authBonA.status}/${authBonA.json?.verdict || authBonA.json?.error}`
+      );
+
       await stopServer(aaSecond);
     } finally {
       rmDirBestEffort(aaDirA);

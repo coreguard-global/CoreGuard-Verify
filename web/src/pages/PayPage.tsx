@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
 import { ChecksTable, PiCoin, ReceiptBlock, Stamp } from '../components/bits';
 import SignInGate from '../components/SignInGate';
-import { api, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
+import { api, apiRetry, copyText, fmtPi, shortId, toast, ApiError } from '../lib/api';
 import { handleOAuthRedirect, initPiForMode, loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import type { Intent, Invoice, PublicConfig, Receipt, SessionUser, VerdictResult } from '../lib/types';
 import { richHtml } from '../lib/i18n';
@@ -193,7 +193,7 @@ export default function PayPage() {
     async (intent: Intent, paymentId: string): Promise<VerdictResult> => {
       setFlowState('authorizing');
       paymentIdRef.current = paymentId;
-      const res = await api<VerdictResult>('/api/payments/authorize', {
+      const res = await apiRetry<VerdictResult>('/api/payments/authorize', {
         method: 'POST',
         body: { intentId: intent.id, paymentId },
       });
@@ -220,7 +220,7 @@ export default function PayPage() {
   const complete = useCallback(
     async (intent: Intent, paymentId: string, txid: string | null): Promise<VerdictResult> => {
       setFlowState('verifying execution');
-      const res = await api<VerdictResult>('/api/payments/complete', {
+      const res = await apiRetry<VerdictResult>('/api/payments/complete', {
         method: 'POST',
         body: { intentId: intent.id, paymentId, txid },
       });
@@ -290,9 +290,12 @@ export default function PayPage() {
           },
           {
             onReadyForServerApproval: (paymentId: string) => {
-              void approve(intent, paymentId).catch((e: unknown) =>
-                toast(e instanceof Error ? e.message : 'Approval failed', 'error'),
-              );
+              void approve(intent, paymentId).catch((e: unknown) => {
+                const msg = e instanceof Error ? e.message : 'Approval failed';
+                markStep('approval', 'fail', msg);
+                setVerdictError(msg);
+                toast(msg, 'error');
+              });
             },
             onReadyForServerCompletion: (paymentId: string, txid: string) => {
               void complete(intent, paymentId, txid).catch((e: unknown) =>

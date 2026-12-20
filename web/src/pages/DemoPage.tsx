@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome } from '../components/Layout';
-import { api, shortId, toast } from '../lib/api';
+import { api, apiRetry, shortId, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import type { Intent, PublicConfig, Receipt, SessionUser } from '../lib/types';
 
@@ -104,7 +104,7 @@ export default function DemoPage() {
   }, []);
 
   const authorize = useCallback(async (intent: Intent, paymentId: string) => {
-    const res = await api<{ verdict: string; reason?: string }>('/api/payments/authorize', {
+    const res = await apiRetry<{ verdict: string; reason?: string }>('/api/payments/authorize', {
       method: 'POST',
       body: { intentId: intent.id, paymentId },
     });
@@ -114,7 +114,7 @@ export default function DemoPage() {
 
   const completeSandbox = useCallback(
     async (intent: Intent, paymentId: string) => {
-      const res = await api<{ verdict: string; receipt?: Receipt }>('/api/payments/complete', {
+      const res = await apiRetry<{ verdict: string; receipt?: Receipt }>('/api/payments/complete', {
         method: 'POST',
         body: { intentId: intent.id, paymentId },
       });
@@ -140,7 +140,7 @@ export default function DemoPage() {
             },
             onReadyForServerCompletion: async (paymentId: string, txid: string) => {
               try {
-                const res = await api<{ verdict: string; receipt?: Receipt }>('/api/payments/complete', {
+                const res = await apiRetry<{ verdict: string; receipt?: Receipt }>('/api/payments/complete', {
                   method: 'POST',
                   body: { intentId: intent.id, paymentId, txid },
                 });

@@ -29,9 +29,12 @@ export const APP_WALLET =
 
 let state = null;
 
-// Active-active Postgres: a conflict reload swaps in the freshest document.
+// Active-active Postgres: a refresh or a conflict folds the freshest document
+// into the live state (storage.mjs merges in place and reports it here).
 onStateReload((fresh) => {
-  state = fresh;
+  // Same normalization as a boot load: the merged document must carry the
+  // deployment's configured wallet and tenant defaults too.
+  state = normalizeState(fresh);
 });
 
 function seed() {
