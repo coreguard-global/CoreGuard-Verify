@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageChrome, ModeChip, NavIcon } from '../components/Layout';
 import { HomePlanCard } from '../components/HomePlanCard';
+import { Fold, FoldGroup, QuickStart } from '../components/Experience';
 import { api } from '../lib/api';
 
 type Persona = 'buyer' | 'seller' | 'partner';
@@ -223,6 +224,8 @@ export default function HomePage() {
           </div>
         </section>
 
+        <QuickStart />
+
         <section className="section" style={{ paddingTop: 0 }}>
           <div className="wrap">
             <figure className="hero-banner" style={{ margin: '24px auto 0' }}>
@@ -321,12 +324,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="section" id="protection">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>How repayment is protected</h2>
-              <p>Four barriers. One honest bound. A missed installment does not evaporate — it closes the next door.</p>
-            </div>
+        <FoldGroup kicker="Go deeper" title="Everything explained, one tap at a time" sub="Open only what you want to read. Nothing here is needed to start.">
+        <Fold id="protection" icon="shield" title="How repayment is protected" sub="Four barriers. One honest bound. A missed installment does not evaporate — it closes the next door.">
             <div className="grid grid-2">
               {PROTECTIONS.map((p) => (
                 <div className="card" style={{ paddingTop: 20 }} key={p.n}>
@@ -378,15 +377,9 @@ export default function HomePage() {
                 reported residual. That number is shown, never hidden.
               </p>
             </div>
-          </div>
-        </section>
+          </Fold>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>The price collar, in plain words</h2>
-              <p>Your plan is priced in value, not a fixed Pi number. A 20% band shares normal volatility.</p>
-            </div>
+        <Fold icon="scale" title="The price collar, in plain words" sub="Your plan is priced in value, not a fixed Pi number. A 20% band shares normal volatility.">
             <div className="table-wrap">
               <table className="matrix">
                 <thead>
@@ -412,18 +405,9 @@ export default function HomePage() {
               tops the seller up to $80. If Pi rises to $10, the buyer pays 83.33 Pi, the seller still receives
               $100, and the surplus funds the next crash.
             </p>
-          </div>
-        </section>
+          </Fold>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>Add BNPL anywhere</h2>
-              <p>
-                Any mall, merchant, app, company or factory adds CoreGuard BNPL with one snippet. English by
-                default; Arabic when your page is Arabic.
-              </p>
-            </div>
+        <Fold icon="integrate" title="Add BNPL anywhere" sub="Any mall, merchant, app, company or factory adds CoreGuard BNPL with one snippet. English by default; Arabic when your page is Arabic.">
             <pre className="code" style={{ fontSize: 12 }}>
               <span className="k">import</span> {'{ mountBnpl }'} <span className="k">from</span>{' '}
               <span className="s">'https://coreguard-verify.vercel.app/sdk/cg-bnpl-widget.js'</span>;<br />
@@ -438,18 +422,9 @@ export default function HomePage() {
                 Read the partner brief
               </a>
             </div>
-          </div>
-        </section>
+          </Fold>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>The wider Pi suite</h2>
-              <p>
-                BNPL leads. The same receipt engine powers eleven Pi services: promises, store, gifts,
-                advances, loans, cars, growth, payroll and circles.
-              </p>
-            </div>
+        <Fold icon="cycle" title="The wider Pi suite" sub="BNPL leads. The same receipt engine powers eleven Pi services: promises, store, gifts, advances, loans, cars, growth, payroll and circles.">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {['SANAD', 'SAKK', 'SOUQ', 'HADIA', 'SALAF', 'QARD', 'ZAYN', 'TARIQ', 'NAMAA', 'MIZAN', 'DAWRA'].map(
                 (name) => (
@@ -459,18 +434,9 @@ export default function HomePage() {
                 ),
               )}
             </div>
-          </div>
-        </section>
+          </Fold>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>Three answers. Never a fourth.</h2>
-              <p>
-                A verification layer that can be talked into saying &ldquo;paid&rdquo; is worse than no layer at
-                all. So the vocabulary is closed.
-              </p>
-            </div>
+        <Fold icon="verify" title="Three answers. Never a fourth." sub="A verification layer that can be talked into saying &ldquo;paid&rdquo; is worse than no layer at all. So the vocabulary is closed.">
             <div className="grid grid-3">
               <div className="card">
                 <span className="pill pill-allow">ALLOW</span>
@@ -503,17 +469,11 @@ export default function HomePage() {
                 </p>
               </div>
             </div>
-          </div>
-        </section>
+          </Fold>
 
-        <section className="section">
-          <div className="wrap">
+        <Fold icon="handcoin" title="What actually happens to a payment" sub="The server is the only place money is decided. The browser can start a flow; it cannot authorise one.">
             <div className="split">
               <div>
-                <div className="section-hd" style={{ marginBottom: 18 }}>
-                  <h2>What actually happens to a payment</h2>
-                  <p>The server is the only place money is decided. The browser can start a flow; it cannot authorise one.</p>
-                </div>
                 <div className="timeline">
                   {FLOW.map((f, i) => (
                     <div className="tl-item done" key={i}>
@@ -559,8 +519,8 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
-          </div>
-        </section>
+          </Fold>
+        </FoldGroup>
 
         <section className="section">
           <div className="wrap wrap-narrow">

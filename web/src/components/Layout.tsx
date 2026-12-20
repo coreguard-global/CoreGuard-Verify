@@ -10,6 +10,7 @@ import { formatUptime, useLaneHealth } from '../lib/lane';
 import { COVERAGE } from '../lib/i18n-coverage';
 import { CommandDesk, LaneRail, MobileDock, ProductMega, PRODUCT_GROUPS } from './AppChrome';
 import type { ToastDetail } from '../lib/api';
+import './experience.css';
 
 // Re-exported so every existing page import keeps working.
 export { ConfigProvider, useConfig };
@@ -454,6 +455,18 @@ function MobileMenu({
       })
     : [];
 
+  const known: MenuRow[] = [
+    { href: '/bnpl', label: 'Buy now, pay later', icon: 'bnpl' },
+    { href: '/installments', label: 'My installments', icon: 'installments' },
+    ...QUICK_LINKS,
+    ...sections.flatMap((s) => s.rows),
+  ];
+  const recent = open
+    ? recentVisits()
+        .map((p) => known.find((r) => !r.href.includes('#') && r.href.replace(/\.html$/, '') === p))
+        .filter((r): r is MenuRow => !!r)
+    : [];
+
   const row = (r: MenuRow) => (
     <a
       key={r.href + r.label}
@@ -499,6 +512,17 @@ function MobileMenu({
             </div>
           ) : (
             <>
+              {recent.length > 0 && (
+                <div className="menu-recent">
+                  <span>{t('Recent')}</span>
+                  {recent.map((r) => (
+                    <a key={r.href} href={r.href} onClick={onClose}>
+                      <NavIcon name={r.icon} />
+                      {t(r.label)}
+                    </a>
+                  ))}
+                </div>
+              )}
               <a className="menu-hero" href="/bnpl" onClick={onClose}>
                 <span className="menu-hero-coin" aria-hidden="true" data-no-i18n>
                   π
@@ -545,6 +569,17 @@ function MobileMenu({
                 <span><i className="menu-dot partial" />PARTIAL</span>
                 <span><i className="menu-dot roadmap" />ROADMAP</span>
               </div>
+              <button
+                type="button"
+                className="menu-tour"
+                onClick={() => {
+                  onClose();
+                  window.dispatchEvent(new Event('cg:tour'));
+                }}
+              >
+                <NavIcon name="how" />
+                {t('Take the quick tour')}
+              </button>
             </>
           )}
         </div>
@@ -1073,6 +1108,195 @@ class PageErrorBoundary extends React.Component<
   }
 }
 
+/** Pages this device opened last, newest first. Paths only — never data. */
+function rememberVisit(): void {
+  try {
+    const here = location.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/';
+    const list = (JSON.parse(localStorage.getItem('cg_recent') || '[]') as string[]).filter((p) => p !== here);
+    list.unshift(here);
+    localStorage.setItem('cg_recent', JSON.stringify(list.slice(0, 6)));
+  } catch {
+    /* private mode: the menu simply shows no recent pages */
+  }
+}
+
+function recentVisits(): string[] {
+  try {
+    const here = location.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/';
+    const list = JSON.parse(localStorage.getItem('cg_recent') || '[]') as unknown;
+    return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && p !== here).slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A thin reading-progress line, and a gentle rise for content below the fold. */
+function ScrollFx() {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const paint = () => {
+      raf = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (bar.current) bar.current.style.transform = `scaleX(${max > 40 ? Math.min(1, window.scrollY / max) : 0})`;
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    paint();
+
+    let io: IntersectionObserver | null = null;
+    let timer = 0;
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!calm && 'IntersectionObserver' in window) {
+      io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            (e.target as HTMLElement).dataset.rv = '1';
+            io?.unobserve(e.target);
+          }
+        },
+        { rootMargin: '0px 0px -5% 0px' },
+      );
+      timer = window.setTimeout(() => {
+        document
+          .querySelectorAll<HTMLElement>('main .section-hd, main .card, main .qs-tile, main .fold, main .hero-banner')
+          .forEach((el) => {
+            if (el.dataset.rv || el.closest('[data-rv]')) return;
+            // Only what is still below the screen waits; nothing visible is ever hidden.
+            if (el.getBoundingClientRect().top < window.innerHeight) return;
+            el.dataset.rv = '0';
+            io?.observe(el);
+          });
+      }, 350);
+    }
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      io?.disconnect();
+      document.querySelectorAll<HTMLElement>("[data-rv='0']").forEach((el) => {
+        el.dataset.rv = '1';
+      });
+    };
+  }, []);
+  return <div className="scroll-meter" ref={bar} aria-hidden="true" />;
+}
+
+const TOUR: Array<{ icon: string; title: string; text: string }> = [
+  {
+    icon: 'bnpl',
+    title: 'Buy now, pay later — in Pi',
+    text: 'Pick what you want and split the price into simple Pi payments. You see the most each payment can cost before you agree.',
+  },
+  {
+    icon: 'handcoin',
+    title: 'Pay from your Pi wallet',
+    text: 'Open CoreGuard in Pi Browser, tap Pay and approve in your wallet. Every payment gets a receipt you can check.',
+  },
+  {
+    icon: 'installments',
+    title: 'Follow it in My installments',
+    text: 'See what is due, what you paid and what is left, with a reminder before each due date.',
+  },
+];
+
+/**
+ * Three-card welcome. Opens once, on the first visit to the home page, and
+ * again whenever the menu asks for it. It explains and links; nothing else.
+ */
+function QuickTour() {
+  const [step, setStep] = useState(-1);
+  const next = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const open = () => setStep(0);
+    window.addEventListener('cg:tour', open);
+    let timer = 0;
+    try {
+      const firstHome = location.pathname === '/' && !location.search && !location.hash;
+      if (firstHome && localStorage.getItem('cg_tour_seen') !== '1') timer = window.setTimeout(open, 1200);
+    } catch {
+      /* private mode: no automatic tour */
+    }
+    return () => {
+      window.removeEventListener('cg:tour', open);
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const close = () => {
+    try {
+      localStorage.setItem('cg_tour_seen', '1');
+    } catch {
+      /* not remembered in private mode */
+    }
+    setStep(-1);
+  };
+
+  useEffect(() => {
+    if (step < 0) return;
+    next.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [step]);
+
+  if (step < 0) return null;
+  const slide = TOUR[step];
+  const last = step === TOUR.length - 1;
+  return (
+    <div
+      className="tour"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tour-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="tour-card" key={step}>
+        <button type="button" className="tour-skip" onClick={close}>
+          {t('Skip')}
+        </button>
+        <div className="tour-art" aria-hidden="true">
+          <NavIcon name={slide.icon} />
+        </div>
+        <span className="tour-step">{t('Quick tour')}</span>
+        <h2 id="tour-title">{t(slide.title)}</h2>
+        <p>{t(slide.text)}</p>
+        <div className="tour-dots" aria-hidden="true">
+          {TOUR.map((_, i) => (
+            <i key={i} className={i === step ? 'on' : ''} />
+          ))}
+        </div>
+        <div className="tour-actions">
+          {step > 0 && (
+            <button type="button" className="btn btn-ghost" onClick={() => setStep(step - 1)}>
+              {t('Back')}
+            </button>
+          )}
+          {last ? (
+            <a className="btn btn-primary" href="/bnpl" onClick={close}>
+              {t('Start now')}
+            </a>
+          ) : (
+            <button type="button" className="btn btn-primary" ref={next} onClick={() => setStep(step + 1)}>
+              {t('Next')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PageChrome({
   children,
   footer = 'base',
@@ -1093,6 +1317,8 @@ export function PageChrome({
     }
   });
   const [leaving, setLeaving] = useState(false);
+
+  useEffect(rememberVisit, []);
 
   useEffect(() => {
     if (!splash) return;
@@ -1122,6 +1348,8 @@ export function PageChrome({
       <CommandDesk />
       <MobileDock />
       <ToastHost />
+      <ScrollFx />
+      {!splash && <QuickTour />}
       <Splash visible={splash} leaving={leaving} />
     </ConfigProvider>
   );

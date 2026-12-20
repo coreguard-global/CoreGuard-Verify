@@ -69,7 +69,11 @@ const PAGE_SOURCE = {
 // page ceiling still passes at 345.7KB of 400KB on the heaviest page.
 // Raised the CSS ceiling 66 -> 70KB (2026-12) for the v4 layer: brand page
 // headers on every page, touch-size form controls and the Arabic UI typeface.
-const BUDGET = { html: 24 * 1024, css: 70 * 1024, js: 330 * 1024, page: 400 * 1024 };
+// Raised the page ceiling 400 -> 416KB with it: the layer adds 6.4KB of CSS and
+// about 4KB of shared chrome script (tour, recent pages, scroll polish).
+// Raised the CSS ceiling 70 -> 80KB (2026-12) for the simple-first layer: the
+// home action grid, folds, the welcome tour, recent pages and scroll polish.
+const BUDGET = { html: 24 * 1024, css: 80 * 1024, js: 330 * 1024, page: 416 * 1024 };
 
 // Identifiers, endpoints, status vocabulary and version strings stay in English on
 // purpose: translating `PI_APP_WALLET` or `/api/intents` would make the docs wrong.

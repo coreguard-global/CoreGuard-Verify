@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
 import { LivingPlan } from '../components/LivingPlan';
 import { PiCoin } from '../components/bits';
+import { Fold, FoldGroup } from '../components/Experience';
 import { currentLang, onLangChange } from '../lib/i18n';
 
 const STEPS: Array<{ t: string; s: string }> = [
@@ -275,27 +276,6 @@ export default function BnplPage() {
 
         <section className="section">
           <div className="wrap">
-            <PqSeal />
-          </div>
-        </section>
-
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>Your brand, your checkout</h2>
-              <p>
-                Set brandName, brandColor and logoUrl. The card above is CoreGuard; the one below is a
-                white-label example.
-              </p>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <div id="bnpl-brand-slot" key={`brand-${lang}`} />
-            </div>
-          </div>
-        </section>
-
-        <section className="section">
-          <div className="wrap">
             <div className="grid grid-3">
               {STEPS.map((s) => (
                 <div className="card" key={s.t}>
@@ -332,12 +312,18 @@ export default function BnplPage() {
           </div>
         </section>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>How repayment is protected</h2>
-              <p>Four barriers. One honest bound. Evasion has no return.</p>
+        <FoldGroup kicker="Go deeper" title="The details, when you want them" sub="Open only what you want to read. Nothing here is needed to start.">
+        <Fold icon="admin" title="The seal on every plan" sub="For the technically curious: how each plan is signed.">
+            <PqSeal />
+          </Fold>
+
+        <Fold icon="brand" title="Your brand, your checkout" sub="Set brandName, brandColor and logoUrl. The card above is CoreGuard; the one below is a white-label example.">
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <div id="bnpl-brand-slot" key={`brand-${lang}`} />
             </div>
+          </Fold>
+
+        <Fold icon="shield" title="How repayment is protected" sub="Four barriers. One honest bound. Evasion has no return.">
             <div className="grid grid-2">
               {BARRIERS.map((b, i) => (
                 <div className="card" style={{ paddingTop: 20 }} key={b.t}>
@@ -374,15 +360,9 @@ export default function BnplPage() {
                 {g.residual}
               </p>
             </div>
-          </div>
-        </section>
+          </Fold>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>The collar, in one example</h2>
-              <p>A $100 plan at $1.00 per Pi, with a 20% band.</p>
-            </div>
+        <Fold icon="scale" title="The collar, in one example" sub="A $100 plan at $1.00 per Pi, with a 20% band.">
             <div className="table-wrap">
               <table className="matrix">
                 <thead>
@@ -421,8 +401,8 @@ export default function BnplPage() {
               The plan is denominated in value, not in a fixed Pi amount. That is what lets the buyer, the seller
               and the reserve share normal volatility instead of dumping it on one side.
             </p>
-          </div>
-        </section>
+          </Fold>
+        </FoldGroup>
 
         <section className="section">
           <div className="wrap wrap-narrow">
