@@ -243,6 +243,44 @@ safe as that filesystem's locking. Postgres is the multi-host option.
 `node:sqlite` is built into Node 22+. The JSON backend still runs on Node 20.
 The Postgres backend needs `npm install pg`.
 
+## Production lanes: permanent Postgres, never ephemeral storage (verified 2026-12-20)
+
+Both live deployments run on **permanent, separate Neon Postgres**
+databases — never on `/tmp` or any ephemeral file storage. A deploy on
+Vercel therefore cannot lose state: redeploys only swap code; the data
+lives in Neon and survives every deploy, cold start and instance churn.
+
+| Lane | Vercel project | Neon project | Region | Plan | `PI_STORE` | Receipts (live count) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Testnet | `coreguard-verify` | (separate project) | — | Free | `postgres` | 11 |
+| Mainnet | `coreguard-mainnet` | `coreguard-mainnet` (`patient-star-00711364`) | `aws-eu-central-1` | `free_v3` | `postgres` | 300 |
+
+Evidence checks were run against the live APIs and the Neon/Vercel
+control planes on 2026-12-20:
+
+- `GET /api/config` on both lanes reports `storage.backend: "postgres"`,
+  `evidenceFormat: "postgres/1"`, optimistic-concurrency multi-instance.
+- `vercel env ls production` shows a per-project `PI_DATABASE_URL`
+  (Config type) on each project — distinct databases, distinct keys.
+- Neon `describe_project` for the mainnet project: `subscription_type:
+  "free_v3"`, Postgres 18, created 2026-12-13, still active; the
+  mainnet receipt count has only grown since creation (288 archived
+  sandbox artefacts at audit + every real receipt since), which is the
+  observable proof that nothing resets on deploy.
+- Lane isolation is enforced in code (`server/pi-lane.mjs`): each lane
+  boots only against its own database identity, and the PQ receipt keys
+  differ per lane (published prefixes differ on `/api/config`).
+
+Free-tier bounds are real and documented, not hidden: Neon Free allows
+10 branches, 1 GB storage per branch and a monthly compute allowance;
+usage is visible in the Neon console (`get_branch_consumption`). When a
+lane's usage approaches those bounds, the upgrade path is a Neon paid
+plan on the same project (data unchanged) — never a storage migration
+under live traffic. The mainnet lane additionally runs the published
+`PI_ALLOW_MIXED_LANE=1` bypass until the owner approves the governed
+purge of the 288 archived sandbox receipts; that flag changes the boot
+guard only, never the storage.
+
 ## Supabase and the dashboard
 
 `supabase/migrations/` holds the dashboard read model: merchants, invoices,
