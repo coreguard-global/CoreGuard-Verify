@@ -1,5 +1,5 @@
-/* v5 experience layer: simple-first home, folds, quick tour, scroll polish.
- * Logical properties throughout, so Arabic (RTL) mirrors without overrides. */
+/* v5/v6 experience layer: simple-first home, folds, quick tour, unified inner-page
+ * identity and scroll polish. Logical properties throughout so RTL mirrors cleanly. */
 .qs-kicker{display:inline-flex;align-items:center;gap:8px;margin-bottom:12px;font:600 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--orange-hi)}
 .qs-kicker::before{content:'';width:22px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--orange),transparent)}
 html[dir='rtl'] .qs-kicker{letter-spacing:0;font-family:inherit;font-size:13px}
@@ -38,12 +38,28 @@ html[dir='rtl'] .qs-tile:hover .qs-go{translate:-3px 0}
 .fold-copy{display:grid;gap:3px;min-width:0;flex:1}
 .fold-copy h2{margin:0;font-size:clamp(16px,1.6vw,19px);line-height:1.3;letter-spacing:-.01em;transition:color .2s ease}
 .fold-copy p{margin:0;font-size:13.5px;line-height:1.5;color:var(--muted)}
+.fold-badge{flex:none;padding:4px 10px;border-radius:999px;font:600 11px/1 var(--mono);color:var(--orange-hi);background:rgba(255,138,0,.1);border:1px solid rgba(255,138,0,.3)}
 .fold-caret{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);transition:transform .25s ease,background .2s ease,border-color .2s ease}
 .fold-caret::before{content:'';width:8px;height:8px;margin-top:-4px;border-bottom:2px solid var(--orange-hi);border-right:2px solid var(--orange-hi);transform:rotate(45deg)}
 .fold[open] .fold-caret{transform:rotate(180deg);background:rgba(255,138,0,.14);border-color:rgba(255,138,0,.4)}
 .fold-body{padding:4px 18px 20px;animation:fold-in .28s ease both}
+.fold-compact{border-radius:16px;margin-top:14px}
+.fold-compact>summary{min-height:56px;padding:10px 14px;gap:11px}
+.fold-compact .qs-ic{width:36px;height:36px;border-radius:10px}
+.fold-compact .qs-ic svg{width:18px;height:18px}
+.fold-compact .fold-copy h2{font-size:15px}
+.fold-compact .fold-copy p{font-size:12.5px}
+.fold-compact .fold-caret{width:30px;height:30px}
+.fold-compact .fold-body{padding:2px 14px 16px}
 @keyframes fold-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media (max-width:560px){.fold>summary{padding:12px 14px;gap:12px}.fold-body{padding:2px 14px 16px}.fold .qs-ic{width:40px;height:40px;border-radius:12px}}
+
+/* Unified inner-page identity polish */
+.page .page-hd{position:relative;border:1px solid rgba(255,138,0,.24);box-shadow:0 24px 60px -42px rgba(255,138,0,.55),inset 0 1px 0 rgba(255,255,255,.06)}
+.page .card{border-color:rgba(255,255,255,.085);background:linear-gradient(175deg,rgba(255,255,255,.04),rgba(255,255,255,.012))}
+.page .card .card{background:rgba(255,255,255,.025)}
+.docs-controls{margin-bottom:16px}
+.docs-controls .docs-search{width:100%;min-height:48px;border-radius:14px}
 
 .scroll-meter{position:fixed;inset-block-start:0;inset-inline:0;z-index:120;height:3px;pointer-events:none;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,#ff8a00,#ffb03a 60%,#fff1d6);box-shadow:0 0 12px rgba(255,138,0,.7)}
 html[dir='rtl'] .scroll-meter{transform-origin:100% 50%;background:linear-gradient(270deg,#ff8a00,#ffb03a 60%,#fff1d6)}
@@ -76,7 +92,6 @@ html[dir='rtl'] .tour-step{letter-spacing:0;font-family:inherit;font-size:13px}
 @keyframes tour-bg{from{opacity:0}to{opacity:1}}
 @keyframes tour-in{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
 
-.section-hd h2{text-wrap:balance}
-.hero .display{text-wrap:balance}
+.section-hd h2,.hero .display{text-wrap:balance}
 @media (prefers-reduced-motion:reduce){.qs-tile,.fold-caret,.fold-body,.tour,.tour-card,[data-rv]{animation:none;transition:none}[data-rv='0']{opacity:1;transform:none}}
 @media print{[data-rv='0']{opacity:1;transform:none}.scroll-meter,.tour{display:none}}

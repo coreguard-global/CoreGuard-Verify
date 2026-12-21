@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome, ModeChip, useConfig } from '../components/Layout';
+import { Fold } from '../components/Experience';
 import { loadConfig } from '../lib/session';
 import { api, toast } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
@@ -248,11 +249,7 @@ app.post('/api/payments/complete', async (req, res) => {
             </div>
 
             <aside className="sidebar stack">
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Capability matrix</h3>
-                  <span className="tiny dim mono">honest states</span>
-                </div>
+              <Fold compact icon="chart" title="Capability matrix" sub="Honest capability states from the live server.">
                 <table className="matrix">
                   <thead>
                     <tr>
@@ -283,12 +280,9 @@ app.post('/api/payments/complete', async (req, res) => {
                 <p className="tiny dim mt-14">
                   States are literal: LIVE, SANDBOX, BUILT, PLAN_ONLY. Nothing is upgraded for a screenshot.
                 </p>
-              </div>
+                            </Fold>
 
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Sandbox faults</h3>
-                </div>
+              <Fold compact icon="bug" title="Sandbox faults" sub="Inject faults and test unhappy paths safely.">
                 <p className="small muted">
                   The lab can inject <code>no_txid</code>, <code>transport_down</code> and amount or payee drift,
                   so a developer can test the unhappy paths without waiting for a real incident.
@@ -296,19 +290,9 @@ app.post('/api/payments/complete', async (req, res) => {
                 <a className="btn btn-ghost btn-block btn-sm mt-14" href="/attack">
                   Open the lab
                 </a>
-              </div>
+                            </Fold>
 
-              <div className="card">
-                <div className="card-hd">
-                  <h3>PiNet</h3>
-                  <span
-                    className="tiny dim mono"
-                    id="pinet-state"
-                    style={{ color: pinetReady ? 'var(--allow)' : 'var(--unknown)' }}
-                  >
-                    {cfg ? (pinetReady ? 'hosting ready' : 'needs a key') : 'checking…'}
-                  </span>
-                </div>
+              <Fold compact icon="integrate" title="PiNet" sub="PiNet hosting readiness and domain state.">
                 <p className="small muted">
                   PiNet publishes a Pi app at <code>*.pinet.com</code> so people without a Pi account can still
                   browse it. Pi SDK actions stay inside Pi Browser — which is why nothing here is gated behind a
@@ -343,13 +327,9 @@ app.post('/api/payments/complete', async (req, res) => {
                     <span className="dim">reading status…</span>
                   )}
                 </div>
-              </div>
+                            </Fold>
 
-              <div className="card" id="partner">
-                <div className="card-hd">
-                  <h3>Partner with Sanad</h3>
-                  <span className="pill pill-orange">pilot</span>
-                </div>
+              <Fold compact id="partner" icon="partners" title="Partner with Sanad" sub="Apply to pilot CoreGuard with your customers.">
                 <p className="small" style={{ color: 'var(--orange-hi)', fontWeight: 600 }}>
                   Real value is sustainable daily use, not price
                 </p>
@@ -449,12 +429,9 @@ app.post('/api/payments/complete', async (req, res) => {
                   {partnerBusy ? 'Sending…' : 'Apply to partner'}
                 </button>
                 <p className="tiny dim mt-8">Applications are recorded under your verified Pi identity. No partnership, funding or guarantee is promised by applying.</p>
-              </div>
+                            </Fold>
 
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Boundaries</h3>
-                </div>
+              <Fold compact icon="shield" title="Boundaries" sub="What CoreGuard does and does not claim.">
                 <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.75 }}>
                   <li>No Pi protocol-level interception or protection.</li>
                   <li>
@@ -464,7 +441,7 @@ app.post('/api/payments/complete', async (req, res) => {
                   <li>Mainnet needs Pi Core Team approval for the incoming multisig wallet.</li>
                   <li>MIT code, protected brand, no revenue claim.</li>
                 </ul>
-              </div>
+                            </Fold>
             </aside>
           </div>
         </div>

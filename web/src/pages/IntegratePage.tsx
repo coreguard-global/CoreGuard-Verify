@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
+import { Fold } from '../components/Experience';
 
 const SITE = 'https://coreguard-verify.vercel.app';
 
@@ -198,25 +199,15 @@ export default function IntegratePage() {
 
           <div className="split mt-14">
             <div className="stack">
-              <section className="card">
-                <div className="card-hd">
-                  <h3>For AI agents</h3>
-                  <span className="tiny dim mono">start with the manual</span>
-                </div>
+              <Fold compact icon="dev" title="For AI agents" sub="Copy-paste prompt for coding assistants.">
                 <p className="small muted">
                   The files are generated from the running server, so an agent reads the same contract a developer
                   does. Send this prompt to any coding assistant:
                 </p>
                 <Snippet code={PROMPT} label="prompt.txt" />
-              </section>
+                            </Fold>
 
-              <section className="card">
-                <div className="card-hd">
-                  <h3>API surface</h3>
-                  <span className="tiny dim mono">
-                    {failed ? 'spec unavailable' : endpointCount ? `${endpointCount} operations` : 'loading…'}
-                  </span>
-                </div>
+              <Fold compact icon="docs" title="API surface" sub="Key endpoints at a glance.">
                 <p className="small muted">
                   The complete list is in <a href="/llms-full.txt">llms-full.txt</a> and the live{' '}
                   <a href="/docs">API reference</a>. Routes are checked against the spec in CI, so the document
@@ -258,15 +249,11 @@ export default function IntegratePage() {
                     </tbody>
                   </table>
                 </div>
-              </section>
+                            </Fold>
             </div>
 
             <aside className="sidebar stack">
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Generated files</h3>
-                  <span className="tiny dim mono">auto-updated</span>
-                </div>
+              <Fold compact icon="integrate" title="Generated files" sub="Auto-updated machine-readable specs.">
                 <div className="stack-sm">
                   {FILES.map(([name, href, note]) => (
                     <div key={name}>
@@ -281,12 +268,9 @@ export default function IntegratePage() {
                   Built by <code>scripts/build-llms.mjs</code> from the OpenAPI document, the package versions and
                   the widget. Every build regenerates them; CI fails when a checked-in copy is stale.
                 </p>
-              </div>
+                            </Fold>
 
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Rules that never change</h3>
-                </div>
+              <Fold compact icon="shield" title="Rules that never change" sub="Core principles that stay true on every page.">
                 <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.75 }}>
                   <li>No key, secret or password in the browser.</li>
                   <li>
@@ -298,12 +282,9 @@ export default function IntegratePage() {
                   <li>No invented volumes, partners or social proof.</li>
                   <li>CoreGuard does not lend and does not hold customer Pi.</li>
                 </ul>
-              </div>
+                            </Fold>
 
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Brand</h3>
-                </div>
+              <Fold compact icon="brand" title="Brand" sub="Shield rules and official colors.">
                 <p className="small muted">
                   Keep the shield unmodified. Core Orange <code>#FF8A00</code>, Deep Core{' '}
                   <code>#0B0F14</code>, Ice White <code>#F5F7FA</code>.
@@ -311,21 +292,17 @@ export default function IntegratePage() {
                 <a className="btn btn-ghost btn-block btn-sm mt-14" href="/brand">
                   Brand assets
                 </a>
-              </div>
+                            </Fold>
             </aside>
           </div>
 
-          <section className="card mt-14">
-            <div className="card-hd">
-              <h3>Honest limits</h3>
-              <span className="pill">not guaranteed</span>
-            </div>
+          <Fold compact icon="verify" title="Honest limits" sub="Clear boundaries on what is not guaranteed.">
             <p className="small muted">
               We do not guarantee that every borrower repays, a fixed fiat value for Pi, payment in a systemic
               collapse, lending by CoreGuard, mainnet, an audit, revenue or partners. We make evasion expensive and
               visible, and we report any residual to the micro-unit.
             </p>
-          </section>
+                        </Fold>
         </div>
       </main>
     </PageChrome>

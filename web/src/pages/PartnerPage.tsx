@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
+import { Fold } from '../components/Experience';
 import { api, fmtPi, toast } from '../lib/api';
 import { buildSchedule, PLAN_PRESETS } from '../lib/finance';
 
@@ -225,11 +226,7 @@ export default function PartnerPage() {
 
           <div className="split">
             <div className="stack">
-              <section className="card">
-                <div className="card-hd">
-                  <h3>Plans your customers can actually finish</h3>
-                  <span className="tiny dim">fixed service fee · total cost before signing</span>
-                </div>
+              <Fold compact icon="bnpl" title="Plans your customers can actually finish" sub="Plan lengths, fixed fees and how the two funding models work.">
                 <div className="table-wrap">
                   <table className="matrix table-api">
                     <thead>
@@ -258,12 +255,9 @@ export default function PartnerPage() {
                   windows carry 0% inside the window; longer terms carry more security, not hidden charges. No
                   default is ever promised to be zero.
                 </p>
-              </section>
+                            </Fold>
 
-              <section className="card">
-                <div className="card-hd">
-                  <h3>Security stack — how partners are protected</h3>
-                </div>
+              <Fold compact icon="shield" title="Security stack — how partners are protected" sub="Limits, collateral, guarantor and holdback rules.">
                 <ul className="small muted" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.85 }}>
                   <li>Graduated limits from settled receipts only — history raises the ceiling, lateness freezes it.</li>
                   <li>Collateral deposits in Pi above set thresholds; study and vehicle plans always secured.</li>
@@ -271,7 +265,7 @@ export default function PartnerPage() {
                   <li>Merchant holdback (15%) on merchant-funded pilots, released on plan completion.</li>
                   <li>Recorded reminders, then the acknowledgment&rsquo;s arbitration clause. Evidence first, escalation always lawful.</li>
                 </ul>
-              </section>
+                            </Fold>
 
               <section className="card" id="partner-apply">
                 <div className="card-hd">
@@ -377,11 +371,7 @@ export default function PartnerPage() {
                   </div>
                 )}
               </div>
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Eligibility preview</h3>
-                  <span className="tiny dim">indicative · not an approval</span>
-                </div>
+              <Fold compact icon="chart" title="Eligibility preview" sub="Check your indicative limit from settled receipts.">
                 <p className="small muted">
                   Computed from your settled-receipt history alone. No funds are disbursed by CoreGuard — real
                   financing runs through licensed partners only.
@@ -427,7 +417,7 @@ export default function PartnerPage() {
                     ))}
                   </div>
                 )}
-              </div>
+                            </Fold>
 
               {metrics && (
                 <div className="card">
@@ -446,10 +436,7 @@ export default function PartnerPage() {
                 </div>
               )}
 
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Receipt-Backed Security</h3>
-                </div>
+              <Fold compact icon="verify" title="Receipt-Backed Security" sub="How settled receipts back partner underwriting.">
                 <p className="small muted">
                   Limits, tranches, holdbacks and collateral are all derived from one unforgeable source: settled
                   receipts. That is the mechanism partners underwrite against — not promises, not screenshots.
@@ -458,7 +445,7 @@ export default function PartnerPage() {
                   Read the full risk checklist in <code>docs/FINANCING-RISK.md</code> in the repository before
                   piloting financed sales.
                 </p>
-              </div>
+                            </Fold>
             </aside>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { PageChrome } from '../components/Layout';
+import { Fold } from '../components/Experience';
 
 const SIZES = [16, 32, 48, 64, 128, 256];
 
@@ -82,11 +83,7 @@ export default function BrandPage() {
               </div>
             </section>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Lockups &amp; banner</h3>
-                <span className="tiny dim mono">wordmark system</span>
-              </div>
+            <Fold icon="brand" title="Lockups & banner" sub="Wordmark, banners and downloadable PNGs.">
               <img
                 className="brand-asset"
                 src="/assets/brand/banner-dark.png"
@@ -131,13 +128,9 @@ export default function BrandPage() {
                   og-cover.png · 1200×630
                 </a>
               </div>
-            </section>
+                          </Fold>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Every size, one shield</h3>
-                <span className="tiny dim mono">16 → 512</span>
-              </div>
+            <Fold icon="shield" title="Every size, one shield" sub="App icons and shield sizes from 16px to 512px.">
               <div className="size-ramp">
                 {SIZES.map((s) => (
                   <figure key={s}>
@@ -178,7 +171,7 @@ export default function BrandPage() {
                 Generated from the committed shield by <code>scripts/brand-icons.py</code> — every size on this
                 site derives from the one mark above.
               </p>
-            </section>
+                          </Fold>
 
             <section className="card">
               <div className="card-hd">
@@ -208,11 +201,7 @@ export default function BrandPage() {
               </p>
             </section>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Typography</h3>
-                <span className="tiny dim mono">Sora · Inter</span>
-              </div>
+            <Fold icon="docs" title="Typography" sub="Display, UI and monospace evidence fonts.">
               <p
                 style={{
                   fontFamily: 'var(--display)',
@@ -234,13 +223,9 @@ export default function BrandPage() {
                 <strong style={{ color: 'var(--ice)' }}>Inter</strong> carries interface text; mono declares
                 evidence — hashes, ids and verdicts are always set in it, never dressed up.
               </p>
-            </section>
+                          </Fold>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Mark law</h3>
-                <span className="tiny dim mono">short version</span>
-              </div>
+            <Fold icon="verify" title="Mark law" sub="Short rules for using the shield correctly.">
               <ul className="small muted" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.85 }}>
                 <li>Use the shield as-is. Never recolor, stretch, outline, shadow-box or place it on clashing artwork.</li>
                 <li>Give it clear space of at least the shield-point height on every side.</li>
@@ -268,7 +253,7 @@ export default function BrandPage() {
                   shield-32.png
                 </a>
               </div>
-            </section>
+                          </Fold>
           </div>
         </div>
       </main>

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
+import { Fold } from '../components/Experience';
 import { api, fmtPi, toast } from '../lib/api';
 import { t } from '../lib/i18n';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
@@ -544,11 +545,8 @@ export default function SanadPage() {
             </section>
           )}
 
-          <section className="card" style={{ marginBottom: 22 }}>
-            <div className="card-hd">
-              <h3>What is a sanad?</h3>
-              <span className="pill pill-orange">PROOF, NOT ENFORCEMENT</span>
-            </div>
+          <div style={{ marginBottom: 22 }}>
+            <Fold icon="sanad" title="What is a sanad?" sub="How a documented promise works, what it protects, and why not just pay directly.">
             <p className="small muted">
               A sanad is a documented promise between two Pioneers: who owes what, how much, and by when — signed by
               both Pi identities and closed only by real Pi payment receipts. It replaces chat screenshots and
@@ -596,7 +594,8 @@ export default function SanadPage() {
                 </p>
               </div>
             </div>
-          </section>
+            </Fold>
+          </div>
 
           <section className="card" style={{ marginBottom: 22 }}>
             <div className="card-hd">
@@ -715,6 +714,37 @@ export default function SanadPage() {
                 </div>
                 <div className="grid grid-2 mt-14">
                   <div className="field">
+                    <label htmlFor="sanad-installments">Repay in installments</label>
+                    <select
+                      id="sanad-installments"
+                      value={installmentCount}
+                      onChange={(e) => setInstallmentCount(Number(e.target.value))}
+                    >
+                      {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n === 1 ? 'One payment' : `${n} installments`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sanad-interval">Between installments</label>
+                    <select
+                      id="sanad-interval"
+                      value={intervalDays}
+                      disabled={installmentCount === 1}
+                      onChange={(e) => setIntervalDays(Number(e.target.value))}
+                    >
+                      <option value={1}>Daily</option>
+                      <option value={7}>Weekly</option>
+                      <option value={14}>Every two weeks</option>
+                      <option value={30}>Monthly</option>
+                    </select>
+                  </div>
+                </div>
+                <Fold compact icon="shield" title="Optional terms & guarantor" sub="Late charge, purpose, guarantor, country and legal wording.">
+                <div className="grid grid-2 mt-14">
+                  <div className="field">
                     <label htmlFor="sanad-late-percent">Late charge agreed between you (%)</label>
                     <input
                       id="sanad-late-percent"
@@ -744,36 +774,6 @@ export default function SanadPage() {
                   The late charge is a documented term both Pi identities accept — CoreGuard never lends, holds, or
                   collects it. Inside the window there is no late fee at all.
                 </p>
-                <div className="grid grid-2 mt-14">
-                  <div className="field">
-                    <label htmlFor="sanad-installments">Repay in installments</label>
-                    <select
-                      id="sanad-installments"
-                      value={installmentCount}
-                      onChange={(e) => setInstallmentCount(Number(e.target.value))}
-                    >
-                      {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
-                        <option key={n} value={n}>
-                          {n === 1 ? 'One payment' : `${n} installments`}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="sanad-interval">Between installments</label>
-                    <select
-                      id="sanad-interval"
-                      value={intervalDays}
-                      disabled={installmentCount === 1}
-                      onChange={(e) => setIntervalDays(Number(e.target.value))}
-                    >
-                      <option value={1}>Daily</option>
-                      <option value={7}>Weekly</option>
-                      <option value={14}>Every two weeks</option>
-                      <option value={30}>Monthly</option>
-                    </select>
-                  </div>
-                </div>
                 <div className="grid grid-2 mt-14">
                   <div className="field">
                     <label htmlFor="sanad-purpose">Purpose</label>
@@ -860,6 +860,7 @@ export default function SanadPage() {
                     />
                   </div>
                 </div>
+                </Fold>
                 {Number(amount) > 0 && dueDate && installmentCount > 1 && (
                   <div className="card card-tight mt-14">
                     <p className="tiny dim mono">SCHEDULE PREVIEW — server confirms exact terms on creation</p>
@@ -1143,10 +1144,7 @@ export default function SanadPage() {
             </div>
 
             <aside className="sidebar stack">
-              <div className="card">
-                <div className="card-hd">
-                  <h3>Why a sanad?</h3>
-                </div>
+              <Fold compact icon="sanad" title="Why a sanad?" sub="Why a documented promise beats chat screenshots.">
                 <p className="small muted">
                   Most Pioneer-to-Pioneer lending dies in chat screenshots. A sanad pins three facts that nobody
                   can rewrite later: who promised, how much, and by when — acknowledged by both Pi identities,
@@ -1156,7 +1154,7 @@ export default function SanadPage() {
                   Repaid-on-time sanads also build your <a href="/profile">trust profile</a> — the one
                   reputation in Pi nobody can buy or fake, because it is counted from settled receipts alone.
                 </p>
-              </div>
+              </Fold>
               <div className="note">
                 <strong>Honest limits.</strong> A sanad documents a promise; it does not enforce it, hold funds,
                 or contact anyone. Testnet prototype — keep the real conversation, keep the sanad as the record.

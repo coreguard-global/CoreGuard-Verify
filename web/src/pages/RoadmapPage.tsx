@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { PageChrome } from '../components/Layout';
+import { Fold } from '../components/Experience';
 
 const PHASES = [
   {
@@ -123,11 +124,7 @@ export default function RoadmapPage() {
               </div>
             </section>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Cube Energy token — designed for the official rules</h3>
-                <span className="pill">Max supply 200,100,000 CUBE</span>
-              </div>
+            <Fold icon="handcoin" title="Cube Energy token — designed for the official rules" sub="Fixed supply, allocation and Pi Launchpad rules.">
               <p className="card-sub" style={{ marginBottom: 14 }}>
                 Fixed supply, no mint after launch. Allocated to the people who build the network — weighted to the
                 merchants who finance their own customers directly.
@@ -149,13 +146,9 @@ export default function RoadmapPage() {
                 follows: working product first, participant Pi permanently seeds the liquidity pool, and your
                 engagement score plus Pi Power set your allocation tier.
               </p>
-            </section>
+                          </Fold>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Cube Energy for daily life</h3>
-                <span className="pill pill-orange">Exclusively on Pi Network</span>
-              </div>
+            <Fold icon="cycle" title="Cube Energy for daily life" sub="Fee discounts, cashback and locked CUBE utility.">
               <p className="card-sub">
                 One energy unit for everyday Pi life: pay platform fees at a discount, earn cashback and rewards,
                 boost your repayment passport, and unlock partner perks — inside the app you already use every day.
@@ -175,13 +168,9 @@ export default function RoadmapPage() {
                 Pi, CoreGuard settles in Pi only, and there will never be a bridged, wrapped, or second-chain
                 edition of CUBE. One home network, forever.
               </p>
-            </section>
+                          </Fold>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>Why merchants finance directly</h3>
-                <span className="pill pill-orange">Direct Financier</span>
-              </div>
+            <Fold icon="store" title="Why merchants finance directly" sub="Keep the financing spread and earn higher rewards.">
               <p className="card-sub">
                 Keep the financing spread instead of paying the instant-collection discount, earn CG Points at ten
                 times the platform-funded rate, unlock Founder Merchant NFT eligibility, pay a lower tiered engine
@@ -194,13 +183,9 @@ export default function RoadmapPage() {
                 multi-source reference price, a capped Pi schedule, a portable repayment passport, and sealed
                 receipts for every tranche.
               </p>
-            </section>
+                          </Fold>
 
-            <section className="card">
-              <div className="card-hd">
-                <h3>CoreGuard Global — the organization behind CoreGuard</h3>
-                <span className="pill pill-orange">FOLLOW</span>
-              </div>
+            <Fold icon="partners" title="CoreGuard Global — the organization behind CoreGuard" sub="Follow the organization behind CoreGuard Verify.">
               <p className="card-sub">
                 CoreGuard Global builds and operates CoreGuard Verify: the BNPL rail, the verification engine, and
                 the planned Cube Energy (CUBE) ecosystem. Follow the organization for releases, partner
@@ -210,7 +195,7 @@ export default function RoadmapPage() {
                 <a className="btn btn-primary" href="https://www.linkedin.com/company/coreguard-global" target="_blank" rel="noreferrer noopener">CoreGuard Global on LinkedIn</a>
                 <a className="btn" href="https://github.com/coreguard-global" target="_blank" rel="noreferrer noopener">GitHub organization</a>
               </div>
-            </section>
+                          </Fold>
 
             <section className="card">
               <div className="card-hd">

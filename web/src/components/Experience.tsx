@@ -1,6 +1,6 @@
 /* Simple-first building blocks: a "what do you want to do?" grid for the home
- * page and a fold that keeps the long explanations one tap away. They only
- * present and navigate; nothing here reads or changes a payment. */
+ * page and a fold that keeps long explanations one tap away on every page.
+ * They only present and navigate; nothing here reads or changes a payment. */
 
 import React, { useEffect, useRef } from 'react';
 import { NavIcon } from './Layout';
@@ -61,6 +61,8 @@ export function Fold({
   icon,
   title,
   sub,
+  badge,
+  compact,
   open,
   children,
 }: {
@@ -68,6 +70,8 @@ export function Fold({
   icon?: string;
   title: string;
   sub?: string;
+  badge?: string;
+  compact?: boolean;
   open?: boolean;
   children: React.ReactNode;
 }) {
@@ -85,15 +89,18 @@ export function Fold({
     return () => window.removeEventListener('hashchange', sync);
   }, [id]);
   return (
-    <details className="fold" id={id} ref={ref} open={open}>
+    <details className={`fold${compact ? ' fold-compact' : ''}`} id={id} ref={ref} open={open}>
       <summary>
-        <span className="qs-ic" aria-hidden="true">
-          <NavIcon name={icon} />
-        </span>
+        {icon && (
+          <span className="qs-ic" aria-hidden="true">
+            <NavIcon name={icon} />
+          </span>
+        )}
         <span className="fold-copy">
           <h2>{title}</h2>
           {sub && <p>{sub}</p>}
         </span>
+        {badge && <span className="fold-badge">{badge}</span>}
         <span className="fold-caret" aria-hidden="true" />
       </summary>
       <div className="fold-body">{children}</div>

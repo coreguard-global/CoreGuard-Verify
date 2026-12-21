@@ -4,6 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
+import { Fold, FoldGroup } from '../components/Experience';
 import { currentLang, onLangChange } from '../lib/i18n';
 
 interface Step {
@@ -505,12 +506,8 @@ export default function HowItWorksPage() {
           </div>
         </section>
 
-        <section className="section">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>{c.late.title}</h2>
-              <p>{c.late.intro}</p>
-            </div>
+        <FoldGroup kicker="Go deeper" title="Partners, guarantees and how the engine works" sub="Open only what you want to read. Nothing here is needed to start.">
+          <Fold icon="shield" title={c.late.title} sub={c.late.intro}>
             <div className="card">
               <ol className="small muted" style={{ margin: 0, paddingInlineStart: 20, display: 'grid', gap: 8 }}>
                 {c.late.steps.map((s) => (
@@ -527,15 +524,8 @@ export default function HowItWorksPage() {
                 {c.late.box}
               </p>
             </div>
-          </div>
-        </section>
-
-        <section className="section" id="partners">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>{c.partners.title}</h2>
-              <p>{c.partners.intro}</p>
-            </div>
+          </Fold>
+          <Fold id="partners" icon="partners" title={c.partners.title} sub={c.partners.intro}>
             <div className="grid grid-3">
               {c.partners.settlement.map((s) => (
                 <div className="card" key={s.t}>
@@ -574,15 +564,8 @@ export default function HowItWorksPage() {
                 ))}
               </div>
             </div>
-          </div>
-        </section>
-
-        <section className="section" id="guarantees">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>{c.guarantees.title}</h2>
-              <p>{c.guarantees.intro}</p>
-            </div>
+          </Fold>
+          <Fold id="guarantees" icon="verify" title={c.guarantees.title} sub={c.guarantees.intro}>
             <div className="grid grid-2">
               <div className="card">
                 <h3 style={{ fontSize: 16 }}>{c.guarantees.before}</h3>
@@ -602,15 +585,8 @@ export default function HowItWorksPage() {
               </div>
             </div>
             <p className="small muted mt-14">{c.guarantees.close}</p>
-          </div>
-        </section>
-
-        <section className="section" id="technology">
-          <div className="wrap">
-            <div className="section-hd">
-              <h2>{c.tech.title}</h2>
-              <p>{c.tech.intro}</p>
-            </div>
+          </Fold>
+          <Fold id="technology" icon="dev" title={c.tech.title} sub={c.tech.intro}>
             <div className="grid grid-2">
               {c.tech.cards.map((s) => (
                 <div className="card" key={s.t}>
@@ -619,8 +595,8 @@ export default function HowItWorksPage() {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
+          </Fold>
+        </FoldGroup>
 
         <section className="section" id="faq">
           <div className="wrap wrap-narrow">
