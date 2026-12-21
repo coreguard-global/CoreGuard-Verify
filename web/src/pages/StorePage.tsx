@@ -4,6 +4,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
+import { StepHead } from '../components/Experience';
 import { api, copyText, fmtPi, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
 import type { PublicConfig, SessionUser } from '../lib/types';
@@ -188,39 +189,31 @@ export default function StorePage() {
               <span className="dot" />
               Pioneer store · <ModeChip prefix />
             </span>
-            <h1>Your digital store in a minute</h1>
+            <h1>Sell your first product in three steps.</h1>
             <p>
-              Sell a note, a file link, or a secret code to other Pioneers. They pay with Pi, the content unlocks
-              only for the buyer who paid — and both of you keep a sealed receipt as proof.
+              Add your product, share its link, and follow every Pi payment from one place. The buyer unlocks
+              the content only after payment, and both of you keep a receipt.
             </p>
           </div>
 
-          <div className="grid grid-3 mb-14">
-            <div className="card card-tight">
-              <h3 style={{ fontSize: 15 }}>1 · Add your item</h3>
-              <p className="small muted mt-8">A title, a price in Pi, and the content behind the paywall.</p>
-            </div>
-            <div className="card card-tight">
-              <h3 style={{ fontSize: 15 }}>2 · Share your link</h3>
-              <p className="small muted mt-8">Post it anywhere — chat, profile, community. The buyer pays in Pi Browser.</p>
-            </div>
-            <div className="card card-tight">
-              <h3 style={{ fontSize: 15 }}>3 · Get paid with proof</h3>
-              <p className="small muted mt-8">Payment settles first; the content unlocks after. No screenshots, no &ldquo;I sent it&rdquo;.</p>
-            </div>
-          </div>
+          <nav className="step-links" aria-label="Product selling steps">
+            <a className="step-link" href="#store-step-1"><span className="step-link-num">1</span><span><strong>Add your product</strong><small>Name, price and content</small></span></a>
+            <a className="step-link" href="#store-step-2"><span className="step-link-num">2</span><span><strong>Share your link</strong><small>Send it to your customer</small></span></a>
+            <a className="step-link" href="#store-step-3"><span className="step-link-num">3</span><span><strong>Follow payments</strong><small>Receipts and installments</small></span></a>
+          </nav>
 
           <div className="split">
             <div className="stack">
-              <section className="card">
-                <div className="card-hd">
-                  <h3>Sell something</h3>
-                  {!user && (
-                    <button className="btn btn-ghost btn-sm" disabled={signingIn} onClick={() => void signIn()}>
+              <section className="card step-card" id="store-step-1">
+                <StepHead number={1} title="Add your product" icon="store" />
+                <p className="small muted">Start with the name and price, then add what the buyer receives.</p>
+                {!user && (
+                  <div className="flex flex-wrap mt-14">
+                    <button className="btn btn-primary btn-sm" disabled={signingIn} onClick={() => void signIn()}>
                       {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
                 <div className="grid grid-2">
                   <div className="field">
                     <label htmlFor="store-title">Title</label>
@@ -279,17 +272,15 @@ export default function StorePage() {
                   keep real secrets encrypted at rest in production.
                 </p>
                 <button className="btn btn-primary mt-14" disabled={publishing} onClick={() => void publish()}>
-                  {publishing ? 'Publishing…' : 'Publish item'}
+                  {publishing ? 'Publishing…' : 'Publish product'}
                 </button>
               </section>
 
-              {user && mine && (
-                <section className="card">
-                  <div className="card-hd">
-                    <h3>Your items &amp; sales</h3>
-                    <span className="tiny dim mono">signed in as {user.username}</span>
-                  </div>
-                  {mine.length ? (
+              <section className="card step-card" id="store-step-2">
+                <StepHead number={2} title="Share your product link" icon="invoiceUp" />
+                <p className="small muted">Copy the buy link and send it to your customer anywhere.</p>
+                {user && mine ? (
+                  mine.length ? (
                     <div className="stack-sm">
                       {mine.map((i) => (
                         <div key={i.id} className="flex-between flex-wrap" style={{ gap: 10 }}>
@@ -307,16 +298,16 @@ export default function StorePage() {
                     </div>
                   ) : (
                     <p className="small muted">No items yet — publish the first one above.</p>
-                  )}
-                </section>
-              )}
+                  )
+                ) : (
+                  <div className="step-locked">Sign in above and your products will appear here.</div>
+                )}
+              </section>
 
-              {user && plans && plans.length > 0 && (
-                <section className="card">
-                  <div className="card-hd">
-                    <h3>Installment plans</h3>
-                    <span className="tiny dim mono">settled receipts mark each installment</span>
-                  </div>
+              <section className="card step-card" id="store-step-3">
+                <StepHead number={3} title="Follow payments and proof" icon="handcoin" />
+                <p className="small muted">Every sale and installment gets a receipt you can check.</p>
+                {user && plans && plans.length > 0 ? (
                   <div className="stack-sm">
                     {plans.map((p) => {
                       const next = p.installments.find((i) => i.status !== 'paid');
@@ -347,8 +338,10 @@ export default function StorePage() {
                       );
                     })}
                   </div>
-                </section>
-              )}
+                ) : (
+                  <p className="small muted">Installment plans appear here after your first installment sale.</p>
+                )}
+              </section>
             </div>
 
             <aside className="sidebar stack">

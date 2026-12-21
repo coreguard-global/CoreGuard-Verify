@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
+import { StepHead } from '../components/Experience';
 import { CollarBreakdown, Pill, collarPayloadFromEntry } from '../components/bits';
 import { api, copyText, fmtPi, shortId, timeAgo, toast, ApiError } from '../lib/api';
 import { tf } from '../lib/i18n';
@@ -415,12 +416,18 @@ export default function MerchantPage() {
               <span className="dot" />
               Merchant · <ModeChip prefix />
             </span>
-            <h1>Your store, with memory.</h1>
+            <h1>Your store in three simple steps.</h1>
             <p>
-              Every payment attempt is recorded — the settled ones, the refused ones and the ones we could not
-              prove. That is what makes a dispute answerable instead of arguable.
+              Sign in, choose how you receive Pi, then add your first product. Your sales and receipts stay
+              below, clearly recorded.
             </p>
           </div>
+
+          <nav className="step-links" aria-label="Merchant setup steps">
+            <a className="step-link" href="#merchant-step-1"><span className="step-link-num">1</span><span><strong>Sign in</strong><small>Your Pi account</small></span></a>
+            <a className="step-link" href="#store-setup-card"><span className="step-link-num">2</span><span><strong>Set up Pi</strong><small>Wallet and installments</small></span></a>
+            <a className="step-link" href="#pricebook-card"><span className="step-link-num">3</span><span><strong>Add a product</strong><small>Name and price</small></span></a>
+          </nav>
 
           {owner && (
             <div className="grid grid-4 mb-14" id="kpi-grid">
@@ -470,11 +477,87 @@ export default function MerchantPage() {
 
           <div className="split">
             <div className="stack">
-              <section className="card" id="pricebook-card">
-                <div className="card-hd">
-                  <h3>Price book</h3>
-                  <span className="tiny dim mono">server-side truth</span>
+              <section className="card step-card" id="merchant-step-1">
+                <StepHead number={1} title="Sign in with Pi" icon="profile" />
+                <p className="small muted">Your Pi account keeps your store, prices and sales private to you.</p>
+                <div className="flex flex-wrap mt-14">
+                  {!session && (
+                    <button className="btn btn-primary" id="btn-merchant-signin" disabled={signingIn} onClick={() => void signIn()}>
+                      {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
+                    </button>
+                  )}
+                  {session && <span className="pill pill-orange">Signed in</span>}
+                  {session && <button className="btn btn-ghost btn-sm" id="btn-merchant-signout" onClick={() => void signOut()}>Sign out</button>}
+                  {identity?.claimable && <button className="btn btn-ghost btn-sm" id="btn-claim" onClick={() => void claim()}>Claim this store</button>}
                 </div>
+                <p className="tiny dim mt-8" id="merchant-auth-note">{authNote}</p>
+              </section>
+
+              <section className="card step-card" id="store-setup-card">
+                <StepHead number={2} title="Set up how you receive Pi" icon="handcoin" />
+                <p className="small muted">One-time setup. Choose your wallet and how you want installments to arrive.</p>
+                {session ? (
+                  <div className="stack-sm mt-14">
+                    <label className="oc-field" htmlFor="sp-merchant">Store ID (your name in the mall/app)
+                      <input id="sp-merchant" className="oc-input" dir="ltr" value={spMerchantId} onChange={(e) => setSpMerchantId(e.target.value)} placeholder="my-store" />
+                    </label>
+                    <label className="oc-field" htmlFor="sp-mall">Mall/app ID (optional — leave empty for your own store)
+                      <input id="sp-mall" className="oc-input" dir="ltr" value={spMallId} onChange={(e) => setSpMallId(e.target.value)} placeholder="grand-mall" />
+                    </label>
+                    <label className="oc-field" htmlFor="sp-wallet">Your Pi wallet address (G…, where Pi settlements arrive)
+                      <input id="sp-wallet" className="oc-input mono" dir="ltr" value={spWallet} onChange={(e) => setSpWallet(e.target.value)} placeholder="G…" />
+                    </label>
+                    <fieldset>
+                      <legend className="small muted">How you want to be paid</legend>
+                      <label className="tiny" htmlFor="sp-model-platform">
+                        <input id="sp-model-platform" type="radio" name="sp-model" checked={spModel === 'PLATFORM_FUNDED'} onChange={() => setSpModel('PLATFORM_FUNDED')} />{' '}
+                        Most money upfront — about 80% at sale, the rest as installments settle
+                      </label>
+                      <br />
+                      <label className="tiny" htmlFor="sp-model-merchant">
+                        <input id="sp-model-merchant" type="radio" name="sp-model" checked={spModel === 'MERCHANT_FUNDED'} onChange={() => setSpModel('MERCHANT_FUNDED')} />{' '}
+                        Tranche by tranche — you receive each installment as your customer pays it
+                      </label>
+                    </fieldset>
+                    <button type="button" className="btn btn-primary" disabled={spBusy} onClick={() => void saveSettlementSetup()}>
+                      {spBusy ? 'Saving…' : 'Save store setup'}
+                    </button>
+                    {spProfile && (
+                      <p className="tiny dim">
+                        Saved for <span className="mono" dir="ltr">{String(spProfile.merchantId || '')}</span> ·{' '}
+                        {String(spProfile.model || '')} · Pi wallet{' '}
+                        <span className="mono" dir="ltr">{String(((spProfile.payout || {}) as Record<string, unknown>).destination || '')}</span>.{' '}
+                        Add the BNPL card to your website or app —{' '}
+                        <a href="/integrate">integration guide</a> · follow dues in{' '}
+                        <a href="/installments">My installments</a>.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="step-locked">Sign in in step 1 to open your store setup.</div>
+                )}
+              </section>
+
+              <section className="card step-card" id="pricebook-card">
+                <StepHead number={3} title="Add a product or price" icon="tag" />
+                <p className="small muted">Write what you are selling and its price in Pi. That is all you need.</p>
+                <div className="grid grid-2">
+                  <div className="field">
+                    <label htmlFor="new-label">Product or service name</label>
+                    <input id="new-label" type="text" placeholder="Example: Logo design" maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="new-amount">Price in Pi</label>
+                    <input id="new-amount" type="number" min="0.01" step="0.01" placeholder="5" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                  </div>
+                </div>
+                <div className="flex flex-wrap mt-14">
+                  <button className="btn btn-primary" id="btn-create" disabled={!owner} title={owner ? '' : 'Only the store owner can publish a price'} onClick={() => void createInvoice()}>
+                    Publish product
+                  </button>
+                </div>
+                <hr className="hr" />
+                <div className="card-hd"><h3>Your products and prices</h3><span className="tiny dim">Saved by CoreGuard</span></div>
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
@@ -529,113 +612,7 @@ export default function MerchantPage() {
                     </tbody>
                   </table>
                 </div>
-                <hr className="hr" />
-                <div className="grid grid-2">
-                  <div className="field">
-                    <label htmlFor="new-label">New invoice label</label>
-                    <input
-                      id="new-label"
-                      type="text"
-                      placeholder="Verified checkout — 30 days"
-                      maxLength={120}
-                      value={label}
-                      onChange={(e) => setLabel(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="new-amount">Amount (Pi)</label>
-                    <input
-                      id="new-amount"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      placeholder="5"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap mt-14">
-                  <button
-                    className="btn btn-ghost"
-                    id="btn-create"
-                    disabled={!owner}
-                    title={owner ? '' : 'Only the store owner can publish a price'}
-                    onClick={() => void createInvoice()}
-                  >
-                    Publish invoice
-                  </button>
-                  {!session && (
-                    <button className="btn btn-ghost btn-sm" id="btn-merchant-signin" disabled={signingIn} onClick={() => void signIn()}>
-                      {signingIn ? 'Connecting to Pi…' : 'Sign in with Pi'}
-                    </button>
-                  )}
-                  {session && (
-                    <button className="btn btn-ghost btn-sm" id="btn-merchant-signout" onClick={() => void signOut()}>
-                      Sign out
-                    </button>
-                  )}
-                  {identity?.claimable && (
-                    <button className="btn btn-ghost btn-sm" id="btn-claim" onClick={() => void claim()}>
-                      Claim this store
-                    </button>
-                  )}
-                </div>
-                <p className="tiny dim mt-8" id="merchant-auth-note">
-                  {authNote}
-                </p>
               </section>
-
-              {session && (
-                <section className="card" id="store-setup-card">
-                  <div className="card-hd">
-                    <h3>Receive installments in Pi — store setup</h3>
-                    <span className="pill pill-orange">Pi only</span>
-                  </div>
-                  <p className="small muted">
-                    One-time setup. Your customers pay Pi installments through CoreGuard; you follow what they owe
-                    you and what has settled in <strong>My installments → Owed to me</strong>, and every settled
-                    tranche lands as Pi in the wallet below. No Pi Browser is needed after this one sign-in — Pi
-                    sign-in also works from a normal browser.
-                  </p>
-                  <div className="stack-sm mt-14">
-                    <label className="oc-field" htmlFor="sp-merchant">Store ID (your name in the mall/app)
-                      <input id="sp-merchant" className="oc-input" dir="ltr" value={spMerchantId} onChange={(e) => setSpMerchantId(e.target.value)} placeholder="my-store" />
-                    </label>
-                    <label className="oc-field" htmlFor="sp-mall">Mall/app ID (optional — leave empty for your own store)
-                      <input id="sp-mall" className="oc-input" dir="ltr" value={spMallId} onChange={(e) => setSpMallId(e.target.value)} placeholder="grand-mall" />
-                    </label>
-                    <label className="oc-field" htmlFor="sp-wallet">Your Pi wallet address (G…, where Pi settlements arrive)
-                      <input id="sp-wallet" className="oc-input mono" dir="ltr" value={spWallet} onChange={(e) => setSpWallet(e.target.value)} placeholder="G…" />
-                    </label>
-                    <fieldset>
-                      <legend className="small muted">How you want to be paid</legend>
-                      <label className="tiny" htmlFor="sp-model-platform">
-                        <input id="sp-model-platform" type="radio" name="sp-model" checked={spModel === 'PLATFORM_FUNDED'} onChange={() => setSpModel('PLATFORM_FUNDED')} />{' '}
-                        Most money upfront — about 80% at sale, the rest as installments settle
-                      </label>
-                      <br />
-                      <label className="tiny" htmlFor="sp-model-merchant">
-                        <input id="sp-model-merchant" type="radio" name="sp-model" checked={spModel === 'MERCHANT_FUNDED'} onChange={() => setSpModel('MERCHANT_FUNDED')} />{' '}
-                        Tranche by tranche — you receive each installment as your customer pays it
-                      </label>
-                    </fieldset>
-                    <button type="button" className="btn btn-primary" disabled={spBusy} onClick={() => void saveSettlementSetup()}>
-                      {spBusy ? 'Saving…' : 'Save store setup'}
-                    </button>
-                    {spProfile && (
-                      <p className="tiny dim">
-                        Saved for <span className="mono" dir="ltr">{String(spProfile.merchantId || '')}</span> ·{' '}
-                        {String(spProfile.model || '')} · Pi wallet{' '}
-                        <span className="mono" dir="ltr">{String(((spProfile.payout || {}) as Record<string, unknown>).destination || '')}</span>.{' '}
-                        Add the BNPL card to your website or app —{' '}
-                        <a href="/integrate">integration guide</a> · follow dues in{' '}
-                        <a href="/installments">My installments</a>.
-                      </p>
-                    )}
-                  </div>
-                </section>
-              )}
 
               {session && pool && (
                 <section className="card" id="funding-pool-card">

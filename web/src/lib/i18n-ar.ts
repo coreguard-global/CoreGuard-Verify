@@ -249,6 +249,31 @@ export const AR: Record<string, string> = {
   'These attacks run against the sandbox lane with injected faults. They prove the policy and receipt logic, not a live mainnet incident. Every result states which lane it came from.':
     'هذه الهجمات تُشغَّل على مسار sandbox بأعطال مُحقَنة. تُثبت منطق السياسة والإيصال، لا حادثة mainnet حقيقية. كل نتيجة تعلن المسار الذي جاءت منه.',
 
+  /* Merchant numbered steps. */
+  'Your store in three simple steps.': 'متجرك في ٣ خطوات بسيطة.',
+  'Sign in, choose how you receive Pi, then add your first product. Your sales and receipts stay below, clearly recorded.':
+    'سجّل الدخول، اختار طريقة استلام Pi، وبعدها ضيف أول منتج. مبيعاتك وإيصالاتك هتلاقيها تحت، مسجّلة بوضوح.',
+  'Merchant setup steps': 'خطوات إعداد المتجر',
+  'Your Pi account': 'حساب Pi بتاعك',
+  'Set up Pi': 'إعداد Pi',
+  'Wallet and installments': 'المحفظة والأقساط',
+  'Add a product': 'ضيف منتج',
+  'Name and price': 'الاسم والسعر',
+  'Your Pi account keeps your store, prices and sales private to you.': 'حساب Pi بتاعك بيحافظ على خصوصية متجرك وأسعارك ومبيعاتك.',
+  'Signed in': 'تم تسجيل الدخول',
+  'Set up how you receive Pi': 'إعداد استلام Pi',
+  'One-time setup. Choose your wallet and how you want installments to arrive.': 'إعداد مرة واحدة. اختار محفظتك وطريقة وصول الأقساط ليك.',
+  'Sign in in step 1 to open your store setup.': 'سجّل الدخول في الخطوة 1 علشان تفتح إعدادات متجرك.',
+  'Add a product or price': 'ضيف منتجًا أو سعرًا',
+  'Write what you are selling and its price in Pi. That is all you need.': 'اكتب اللي بتبيعه وسعره بالـPi. ده كل اللي محتاجه.',
+  'Product or service name': 'اسم المنتج أو الخدمة',
+  'Example: Logo design': 'مثال: تصميم شعار',
+  'Price in Pi': 'السعر بالـPi',
+  'Publish product': 'انشر المنتج',
+  'Your products and prices': 'منتجاتك وأسعارك',
+  'Saved by CoreGuard': 'محفوظة في CoreGuard',
+  'No products yet. Add your first one above.': 'لسه مفيش منتجات. ضيف أول منتج فوق.',
+
   /* --------------------------------------------------------------- merchant */
   'Merchant ·': 'التاجر ·',
   'Your store, with memory.': 'متجرك، بذاكرة.',
@@ -492,6 +517,29 @@ export const AR: Record<string, string> = {
   'pinet url': 'رابط pinet',
   'Before paying: unlock your Pi wallet with biometrics if you can, then pay right away — the signing screen that follows belongs to Pi itself, its approval window expires within minutes, and a 24-word passphrase asked for there never reaches this app.':
     'قبل الدفع: افتح محفظة Pi بالبصمة إن أمكن ثم ادفع فورًا — شاشة التوقيع التالية تخص Pi نفسه، ونافذة موافقته تنتهي بعد دقائق، وعبارة الـ24 كلمة التي يطلبها هناك لا تصل إلينا أبدًا.',
+
+  /* Store numbered steps. */
+  'Sell your first product in three steps.': 'بِع أول منتج ليك في ٣ خطوات.',
+  'Add your product, share its link, and follow every Pi payment from one place. The buyer unlocks the content only after payment, and both of you keep a receipt.':
+    'ضيف منتجك، شارك رابطه، وتابع كل دفعات Pi من مكان واحد. المشتري يفتح المحتوى بعد الدفع بس، وكلكم تحتفظوا بإيصال.',
+  'Product selling steps': 'خطوات بيع المنتج',
+  'Add your product': 'ضيف منتجك',
+  'Name, price and content': 'الاسم والسعر والمحتوى',
+  'Share your link': 'شارك رابطك',
+  'Send it to your customer': 'ابعته لعميلك',
+  'Follow payments': 'تابع المدفوعات',
+  'Receipts and installments': 'الإيصالات والأقساط',
+  'Start with the name and price, then add what the buyer receives.': 'ابدأ بالاسم والسعر، وبعدها ضيف اللي المشتري هيستلمه.',
+  'Share your product link': 'شارك رابط منتجك',
+  'Copy the buy link and send it to your customer anywhere.': 'انسخ رابط الشراء وابعته لعميلك في أي مكان.',
+  'Sign in above and your products will appear here.': 'سجّل الدخول فوق ومنتجاتك هتظهر هنا.',
+  'Follow payments and proof': 'تابع المدفوعات والإثباتات',
+  'Every sale and installment gets a receipt you can check.': 'كل عملية بيع وكل قسط ليهم إيصال تقدر تتحقق منه.',
+  'Installment plans appear here after your first installment sale.': 'خطط التقسيط هتظهر هنا بعد أول عملية بيع بالتقسيط.',
+  'Everything explained, one tap at a time': 'كل شيء مشروح، بلمسة واحدة لكل موضوع',
+  'The details, when you want them': 'التفاصيل، وقتما تريدها',
+  'The seal on every plan': 'الختم على كل خطة',
+  'Check a payment receipt. No sign-in needed.': 'تحقّق من إيصال الدفع، من غير ما تحتاج تسجّل دخول.',
 
   /* Storefront leaves. */
   'Store': 'المتجر',

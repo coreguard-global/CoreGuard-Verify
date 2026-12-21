@@ -2,7 +2,7 @@
  * page and a fold that keeps long explanations one tap away on every page.
  * They only present and navigate; nothing here reads or changes a payment. */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, type ReactNode } from 'react';
 import { NavIcon } from './Layout';
 
 interface Action {
@@ -56,6 +56,18 @@ export function QuickStart() {
  * <details>, so it works without script, is keyboard friendly and the text
  * stays in the page for search and translation. A link to #id opens it.
  */
+/** A numbered heading shared by the merchant and product step cards. */
+export function StepHead({ number, title, icon = 'tag', action, children }: { number: number; title: string; icon?: string; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="step-head">
+      <span className="step-num" aria-hidden="true">{number}</span>
+      <span className="step-ic" aria-hidden="true"><NavIcon name={icon} /></span>
+      <div className="step-head-copy"><h3>{title}</h3>{children}</div>
+      {action}
+    </div>
+  );
+}
+
 export function Fold({
   id,
   icon,
