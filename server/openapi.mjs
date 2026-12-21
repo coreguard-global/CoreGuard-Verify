@@ -722,6 +722,36 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 502: err('Price unavailable') },
       },
     },
+    '/api/bnpl/funding-pool': {
+      get: {
+        summary: 'Platform funding pool (PLATFORM_FUNDED seller guarantee): Pi-value balance, exposure cap, open funded exposure and recent movements. Rail is Pi only',
+        responses: { 200: json(free) },
+      },
+    },
+    '/api/bnpl/funding-pool/contribute': {
+      post: {
+        summary: 'Store owner credits the funding pool (mall financing contribution). Owner-only',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['amountUsd'], additionalProperties: true, description: '{amountUsd}' }),
+        responses: { 200: json(free), 403: err('Owner required'), 422: err('Invalid amount') },
+      },
+    },
+    '/api/bnpl/funding-pool/cap': {
+      post: {
+        summary: 'Store owner sets the pool exposure cap (USD value). Owner-only',
+        security: [{ cookieAuth: [] }],
+        requestBody: body({ type: 'object', required: ['capUsd'], additionalProperties: true, description: '{capUsd}' }),
+        responses: { 200: json(free), 403: err('Owner required'), 422: err('Invalid cap') },
+      },
+    },
+    '/api/bnpl/guarantee/{facilityId}': {
+      get: {
+        summary: 'Seller-guarantee state for one facility: instant payout + holdback releases, and the default waterfall cover (guarantor stake → member lock → reported residual)',
+        security: [{ cookieAuth: [] }],
+        parameters: [{ name: 'facilityId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: json(free), 403: err('Not a party'), 404: err('Facility not found') },
+      },
+    },
     '/api/partners/widget/register': {
       post: {
         summary: 'Widget auto-registration beacon: records a partner identity (name/URL/logo/color) the moment the BNPL widget mounts; self-declared, verified:false until an application is approved',

@@ -1520,6 +1520,18 @@ export const AR: Record<string, string> = {
   "My installments → Owed to me": "أقساطي ← اللي ليّا",
   "How you want to be paid": "تحب تستلم إزاي",
   "integration guide": "دليل التكامل",
+  "Seller guarantee pool — 80% upfront": "صندوق ضمان البائع — 80% مقدمًا",
+  "With": "مع",
+  "Most money upfront": "معظم الفلوس مقدمًا",
+  "Credit the pool (USD value)": "زوّد الصندوق (قيمة بالدولار)",
+  "Credit pool": "زوّد الصندوق",
+  "Pool credited — balance": "اتزوّد الصندوق — الرصيد",
+  "USD value": "قيمة بالدولار",
+  "Enter a positive USD-value amount to credit the pool": "اكتب مبلغًا موجبًا بالقيمة الدولارية لتزويد الصندوق",
+  "With {m}, the pool pays you about 80% of each sale when the customer confirms, and the rest releases as installments settle — you never chase the customer. If a customer defaults, the published waterfall pays in order: guarantor stake → member lock → any remainder is reported openly, never hidden.": "مع نموذج «معظم الفلوس مقدمًا»، الصندوق بيدفع لك حوالي 80% من كل عملية لما العميل يأكد، والباقي بيتحرر مع تسوية الأقساط — وإنت عمرك ما بتطارد العميل. ولو عميل تعثّر، الشلال المعلن بيدفع بالترتيب: حصة الضامن ← قفل العضو ← وأي متبقي بيُعلن مفتوحًا، عمره ما بيُخفى.",
+  "Pool balance": "رصيد الصندوق",
+  "open funded exposure": "تعرض مموّل مفتوح",
+  "cap": "الحد الأقصى",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

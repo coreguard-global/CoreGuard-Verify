@@ -451,8 +451,10 @@ const main = async () => {
         sanad.paidCount === 0,
       JSON.stringify(sanad?.installments),
     );
-    await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: payer.cookie });
-    const first = sanad.installments[0];
+    if (!sanad?.id) {
+      ok('sanad installment scenario aborted cleanly (creation refused upstream)', false, `created=${created.status}`);
+    } else await req(`/api/sanads/${sanad.id}/accept`, { method: 'POST', cookie: payer.cookie });
+    const first = sanad?.installments?.[0] || {};
     const { intent } = (await req('/api/intents', { method: 'POST', cookie: payer.cookie, body: { invoiceId: first.invoiceId } })).json;
     const pid = 'sbx_inst_' + Date.now();
     await req('/api/payments/authorize', { method: 'POST', cookie: payer.cookie, body: { intentId: intent.id, paymentId: pid } });
@@ -472,12 +474,15 @@ const main = async () => {
 
     // Limits: a brand-new borrower (level new) may hold at most 3 accepted
     // sanads and 50 Pi of open exposure; both caps must refuse, with codes.
+    // Fresh lender for this scenario: the shared suite lender above may
+    // legitimately sit at its own new-level cap (3 active) by now.
+    const limitsLender = await signIn('limits_lender');
     const newbie = await signIn('limit_newbie');
     const many = [];
     for (let i = 0; i < 3; i += 1) {
       const c = await req('/api/sanads', {
         method: 'POST',
-        cookie: lender.cookie,
+        cookie: limitsLender.cookie,
         body: { borrowerUsername: newbie.user.username, amountPi: 10, dueDate: new Date(Date.now() + 30 * 86400000).toISOString() },
       });
       many.push(c.json.sanad);
@@ -496,7 +501,7 @@ const main = async () => {
       `status ${fourthAccept.status} ${fourthAccept.json?.code || ''}`,
     );
     const profile = await req(`/api/profile/${encodeURIComponent(newbie.user.username)}`);
-    ok('profile publishes the borrower limits and usage', profile.json?.limits?.active === 3 && profile.json?.usage?.exposurePi === 30 && profile.json?.usage?.activeAsBorrower === 3);
+    ok('profile publishes the borrower limits and usage', profile.json?.limits?.active === 3 && profile.json?.usage?.exposurePi === 30 && profile.json?.usage?.activeAsBorrower === 3, JSON.stringify(profile.json?.limits) + ' usage=' + JSON.stringify(profile.json?.usage));
 
     // Store installment plan: first settled installment unlocks, seller sees it.
     const planItem = await req('/api/store/items', {
@@ -3956,6 +3961,52 @@ const main = async () => {
   }
 
   section('BNPL checkout deep-link, grouped installments, owner admin');
+  // Seller guarantee (PLATFORM_FUNDED): pool-seeded instant payout +
+  // per-tranche holdback release, bounded by the published waterfall.
+  {
+    const guaranteeOwner = await signIn('merchant');
+    const guaranteeFund = await req('/api/bnpl/funding-pool/contribute', { method: 'POST', cookie: guaranteeOwner.cookie, body: { amountUsd: '500' } });
+    ok('the store owner can credit the funding pool', guaranteeFund.status === 200 && Number(guaranteeFund.json?.balanceUsd) >= 500, `status=${guaranteeFund.status}`);
+    const nonOwnerFund = await req('/api/bnpl/funding-pool/contribute', { method: 'POST', cookie: bob.cookie, body: { amountUsd: '10' } });
+    ok('a non-owner cannot credit the pool (403)', nonOwnerFund.status === 403, `got ${nonOwnerFund.status}`);
+    const gSeller = await signIn('guarantee_seller');
+    await req('/api/partners/settlement-profile', {
+      method: 'POST', cookie: gSeller.cookie,
+      body: { merchantId: 'guarantee-store', model: 'PLATFORM_FUNDED', hybridInstantPct: 80, payoutAsset: 'PI', payoutDestination: 'G' + 'G'.repeat(55) },
+    });
+    const gBuyer = await signIn('guarantee_buyer');
+    const gQuote = await req('/api/bnpl/quote', { method: 'POST', cookie: gBuyer.cookie, body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1', merchantId: 'guarantee-store' } });
+    const gFacRes = await req('/api/finance/facilities', {
+      method: 'POST', cookie: gBuyer.cookie,
+      body: { purpose: 'purchase', amountPi: 40, tranches: 4, bnplValueUsd: '40', referencePriceUsd: '1', quote: gQuote.json?.plan, pq: gQuote.json?.pq, merchantId: 'guarantee-store' },
+    });
+    const gFacility = gFacRes.json?.facility;
+    const gGuarantee = gFacility?.sellerGuarantee || {};
+    ok(
+      'PLATFORM_FUNDED origination pays the merchant ~80% instantly from the pool',
+      gFacRes.status === 201 && gGuarantee.guaranteed === true && Number(gGuarantee.paidInstantUsd) === 32 && Number(gGuarantee.holdbackUsd) === 8,
+      JSON.stringify(gGuarantee).slice(0, 240)
+    );
+    const gIntent = await req('/api/intents', { method: 'POST', cookie: gBuyer.cookie, body: { invoiceId: gFacility?.tranches?.[0]?.invoiceId } });
+    const gPid = 'sbx_guar_' + Date.now();
+    await req('/api/payments/authorize', { method: 'POST', cookie: gBuyer.cookie, body: { intentId: gIntent.json?.intent?.id, paymentId: gPid } });
+    await req('/api/payments/complete', { method: 'POST', cookie: gBuyer.cookie, body: { intentId: gIntent.json?.intent?.id, paymentId: gPid } });
+    const gMine = await req('/api/finance/mine', { cookie: gBuyer.cookie });
+    const gAfter = ((gMine.json?.facilities || []).find((f) => f.id === gFacility?.id)?.sellerGuarantee) || {};
+    ok(
+      'settling one tranche releases its holdback share to the merchant',
+      Number(gAfter.holdbackReleasedUsd) === 2,
+      JSON.stringify(gAfter).slice(0, 240)
+    );
+    const gCover = await req(`/api/bnpl/guarantee/${gFacility?.id}`, { cookie: gSeller.cookie });
+    ok(
+      'the guarantee endpoint reports the default waterfall cover openly',
+      gCover.status === 200 && gCover.json?.cover?.guaranteed === true && Array.isArray(gCover.json?.cover?.layers),
+      `status=${gCover.status}`
+    );
+    const gStranger = await req(`/api/bnpl/guarantee/${gFacility?.id}`, { cookie: bob.cookie });
+    ok('a stranger cannot read the guarantee state (403)', gStranger.status === 403, `got ${gStranger.status}`);
+  }
   {
     const widgetSource = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
     ok(

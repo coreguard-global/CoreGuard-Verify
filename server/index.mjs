@@ -47,7 +47,7 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
-import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, openBnplValueUsd, planBnpl, planMicroHedgeSlices, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, guaranteeCoverForDefault, openBnplValueUsd, openFundedExposureUsd, planBnpl, planMicroHedgeSlices, planSellerGuarantee, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
 import { getPiPriceUsd, getPriceHistorySnapshot } from './pi-price.mjs';
@@ -701,6 +701,40 @@ async function approveOnPlatform(paymentId) {
   }
 }
 
+/* --------------------------------------------------- seller guarantee */
+/* Platform funding pool + seller guarantee (PLATFORM_FUNDED rail).
+   The pool is Pi-denominated value accounting (micro-USD): seeded from
+   origination discount-fee reserve contributions and mall financing
+   contributions. At origination the merchant is paid hybridInstantPct
+   (default 80%) immediately; the holdback releases per settled tranche.
+   The guarantee is bounded by the published waterfall — residual beyond
+   it is reported, never promised. */
+function fundingPool() {
+  const s = db();
+  if (!s.fundingPool || typeof s.fundingPool !== 'object') s.fundingPool = { balanceUsd: '0', capUsd: '0', entries: [] };
+  if (!Array.isArray(s.fundingPool.entries)) s.fundingPool.entries = [];
+  return s.fundingPool;
+}
+function poolMicro(v) {
+  const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(v ?? '').trim());
+  if (!m) throw new TypeError('pool amount must be a non-negative decimal with at most 6 fractional digits');
+  return BigInt(m[1]) * 1000000n + BigInt((m[2] || '').padEnd(6, '0'));
+}
+function poolFromMicro(v) {
+  const whole = v / 1000000n;
+  const frac = (v % 1000000n).toString().padStart(6, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
+function recordPoolMovement(kind, amountUsd, ref) {
+  const pool = fundingPool();
+  const delta = poolMicro(amountUsd);
+  const next = kind === 'CREDIT' ? poolMicro(pool.balanceUsd || '0') + delta : poolMicro(pool.balanceUsd || '0') - delta;
+  pool.balanceUsd = poolFromMicro(next < 0n ? 0n : next);
+  pool.entries.unshift({ id: newId('pool'), kind, amountUsd: String(amountUsd), balanceAfterUsd: pool.balanceUsd, ref: ref || null, at: new Date().toISOString() });
+  if (pool.entries.length > 200) pool.entries.length = 200;
+  return pool.balanceUsd;
+}
+
 async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
   // Pi's SDK can fire onReadyForServerApproval twice, and a mobile network can
   // duplicate the POST. The first answer is the answer: replaying it costs one
@@ -1314,6 +1348,26 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
             creditUsd: invoice.collar.reserveCreditUsd,
             actor: intent.username,
           });
+        }
+        // Seller-guarantee holdback release: each settled tranche frees
+        // HOLD BACK share of that tranche (holdbackUsd × tranche/total)
+        // to the merchant (pool CREDIT from the customer's Pi payment).
+        // Merchant-funded plans skip this — tranches already pay the
+        // merchant directly. Capped at the total holdback.
+        if (facility.sellerGuarantee?.guaranteed && facility.sellerGuarantee.holdbackUsd !== '0') {
+          const planTrancheNow = (facility.bnplPlan?.tranches || []).find((t) => t.seq === tranche.seq);
+          const totalValue = facility.bnplValueUsd || planTrancheNow?.valueUsd;
+          if (planTrancheNow && totalValue && Number(totalValue) > 0) {
+            const shareRaw = (Number(facility.sellerGuarantee.holdbackUsd) * Number(planTrancheNow.valueUsd)) / Number(totalValue);
+            const already = Number(facility.sellerGuarantee.holdbackReleasedUsd || 0);
+            const capLeft = Math.max(0, Number(facility.sellerGuarantee.holdbackUsd) - already);
+            const share = String(Math.min(capLeft, Math.round(shareRaw * 1e6) / 1e6));
+            if (Number(share) > 0) {
+              recordPoolMovement('CREDIT', share, { facilityId: facility.id, seq: tranche.seq, kind: 'holdback-release' });
+              facility.sellerGuarantee.holdbackReleasedUsd = addUsd(String(already), share);
+              event('bnpl.holdback_released', { facilityId: facility.id, seq: tranche.seq, releasedUsd: share, totalReleasedUsd: facility.sellerGuarantee.holdbackReleasedUsd });
+            }
+          }
         }
         // Early settlement is rewarded, never penalized (same terms,
         // plus the standard early-repay fee credit).
@@ -3248,6 +3302,29 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
       if (preview.fees.reserveContributionUsd !== '0') {
         db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), preview.fees.reserveContributionUsd);
       }
+      // Seller guarantee (PLATFORM_FUNDED only): the merchant is paid
+      // the instant share NOW from the funding pool; the holdback
+      // releases per settled tranche. The customer then owes the pool,
+      // never the merchant. Guaranteed only while pool + cap allow;
+      // otherwise the plan is recorded with guarantee:false and the
+      // merchant falls back to tranche-by-tranche visibility.
+      if (settlementProfile.model === 'PLATFORM_FUNDED') {
+        const pool = fundingPool();
+        const guarantee = planSellerGuarantee({
+          valueUsd: preview.totalValueUsd,
+          instantPct: settlementProfile.hybridInstantPct ?? 80,
+          poolBalanceUsd: pool.balanceUsd || '0',
+          openExposureUsd: openFundedExposureUsd(db().facilities || []),
+          poolCapUsd: pool.capUsd || '0',
+        });
+        facility.sellerGuarantee = { ...guarantee, paidInstantUsd: '0', holdbackReleasedUsd: '0', fundedAt: null };
+        if (guarantee.guaranteed && guarantee.instantUsd !== '0') {
+          recordPoolMovement('DEBIT', guarantee.instantUsd, { facilityId, kind: 'instant-payout' });
+          facility.sellerGuarantee.paidInstantUsd = guarantee.instantUsd;
+          facility.sellerGuarantee.fundedAt = new Date().toISOString();
+          event('bnpl.instant_payout', { facilityId, instantUsd: guarantee.instantUsd, holdbackUsd: guarantee.holdbackUsd, poolBalanceUsd: fundingPool().balanceUsd });
+        }
+      }
     } else {
       db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), bnplContribution);
     }
@@ -3396,6 +3473,53 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
 // embeddable widgets and partner apps can quote against the same number
 // the server uses. Fail-closed: 502 PRICE_UNAVAILABLE when no fresh or
 // cached value exists — never an invented price.
+/* Funding pool + seller guarantee (PLATFORM_FUNDED rail). The pool is
+   Pi-value accounting (micro-USD): credited from origination reserve
+   contributions and mall financing contributions; debited for instant
+   merchant payouts. Capped exposure via pool.capUsd. */
+route('GET', '/api/bnpl/funding-pool', async (req, res, ctx) => {
+  const pool = fundingPool();
+  json(res, 200, {
+    balanceUsd: pool.balanceUsd,
+    capUsd: pool.capUsd || '0',
+    openExposureUsd: openFundedExposureUsd(db().facilities || []),
+    entries: (pool.entries || []).slice(0, 30),
+    rail: 'PI_ONLY',
+    note: 'Pool accounting in USD-value terms; settlement always in Pi.',
+  });
+});
+route('POST', '/api/bnpl/funding-pool/contribute', async (req, res, ctx) => {
+  if (!ctx.session || !isStoreOwner(ctx.session)) return json(res, 403, { error: 'only the store owner can fund the pool', code: 'OWNER_REQUIRED' });
+  const body = ctx.body || {};
+  const amount = String(body.amountUsd || '0');
+  if (!/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) return json(res, 422, { error: 'a positive amountUsd is required', code: 'INVALID_AMOUNT' });
+  recordPoolMovement('CREDIT', amount, { kind: 'pool-contribution', by: ctx.session.username });
+  save();
+  event('bnpl.pool_contributed', { amountUsd: amount, balanceUsd: fundingPool().balanceUsd, actor: ctx.session.username });
+  json(res, 200, { balanceUsd: fundingPool().balanceUsd });
+});
+route('POST', '/api/bnpl/funding-pool/cap', async (req, res, ctx) => {
+  if (!ctx.session || !isStoreOwner(ctx.session)) return json(res, 403, { error: 'only the store owner can set the pool cap', code: 'OWNER_REQUIRED' });
+  const body = ctx.body || {};
+  const cap = String(body.capUsd ?? '0');
+  if (!/^\d+(\.\d{1,6})?$/.test(cap)) return json(res, 422, { error: 'capUsd must be a non-negative decimal', code: 'INVALID_CAP' });
+  fundingPool().capUsd = cap;
+  save();
+  json(res, 200, { capUsd: cap });
+});
+route('GET', '/api/bnpl/guarantee/:facilityId', async (req, res, ctx) => {
+  await ensureFreshState();
+  const facility = (db().facilities || []).find((f) => f.id === ctx.params.facilityId);
+  if (!facility) return json(res, 404, { error: 'facility not found' });
+  const meKey = normPiUsername(ctx.session.username);
+  const isParty = facility.borrowerUid === ctx.session.uid
+    || (facility.merchantId && (db().settlementProfiles || []).some((p) => p.merchantId === facility.merchantId && normPiUsername(p.ownerUsername) === meKey))
+    || isStoreOwner(ctx.session);
+  if (!isParty) return json(res, 403, { error: 'not a party to this facility', code: 'NOT_A_PARTY' });
+  const cover = guaranteeCoverForDefault({ facility });
+  json(res, 200, { facilityId: facility.id, guarantee: facility.sellerGuarantee || null, cover });
+});
+
 route('GET', '/api/bnpl/price', async (req, res) => {
   const cors = { 'Access-Control-Allow-Origin': '*' };
   try {
