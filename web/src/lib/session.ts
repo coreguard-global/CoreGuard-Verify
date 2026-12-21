@@ -1,12 +1,12 @@
 /* Session + config boot — the one sign-in path every page shares.
  *
  * Live server: ONLY a real Pi access token from Pi.authenticate() is sent to
- * POST /api/session, where the server verifies it against GET /v2/me. If the
+ * POST /api/session, where the system verifies it against GET /v2/me. If the
  * SDK is missing or refuses (outside Pi Browser the SDK throws for the
  * payments scope), this throws a clear error and sends NOTHING.
  *
  * Sandbox server: the same real attempt runs first; only when no Pi bridge
- * answered do we fall back to the local sandbox identity, which the server
+ * answered do we fall back to the local sandbox identity, which the system
  * labels as unverified.
  */
 
@@ -73,7 +73,7 @@ export async function signInWithPi({
       const err = new Error(
         detail
           ? `Pi sign-in failed: ${detail}`
-          : 'Pi sign-in is unavailable here — open this app inside Pi Browser (or the Pi Sandbox) to sign in with Pi. No token was sent to the server.',
+          : 'Pi sign-in is unavailable here — open this app inside Pi Browser (or the Pi Sandbox) to sign in with Pi. No token was sent to the system.',
       ) as Error & { code?: string };
       err.code = 'PI_BROWSER_REQUIRED';
       throw err;
@@ -147,7 +147,7 @@ export function startOAuthSignIn(clientId: string): void {
 
 /**
  * Handle the OAuth redirect back: verify the CSRF state, exchange the
- * fragment token for a server-verified session, then scrub the fragment
+ * fragment token for a system-verified session, then scrub the fragment
  * so the token never lingers in history. Returns the user or null.
  */
 export async function handleOAuthRedirect(): Promise<SessionUser | null> {

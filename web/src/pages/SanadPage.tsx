@@ -132,7 +132,7 @@ export default function SanadPage() {
   const [mineTotals, setMineTotals] = useState<any>(null);
 
   // BNPL deep link from a partner widget: ?bnpl=1&amountUsd=..&tranches=..&referencePriceUsd=..
-  // The plan itself is always re-issued by the server after Pi sign-in;
+  // The plan itself is always re-issued by the system after Pi sign-in;
   // the widget only carried the customer's chosen parameters.
   useEffect(() => {
     const q = new URLSearchParams(location.search);
@@ -385,7 +385,7 @@ export default function SanadPage() {
           {bnplQuery && (
             <section className="card showcase-card" style={{ marginBottom: 22 }}>
               <div className="showcase-band" style={{ background: 'linear-gradient(135deg,#FFB03A,#FF8A00 55%,#E85D04)' }}>
-                <img className="showcase-mark" src="/assets/brand/shield.png" alt="" aria-hidden="true" />
+                <img className="showcase-mark" src="/assets/brand/cg-logo.svg" alt="" aria-hidden="true" />
                 <div className="showcase-top">
                   <span className="pill pill-orange">BNPL</span>
                 </div>
@@ -558,7 +558,7 @@ export default function SanadPage() {
                 <p className="small muted mt-8">
                   1) The lender writes the sanad: borrower username, amount in Pi, due date, and the agreed terms —
                   installments, an optional documented late charge, a guarantor, or a collateral deposit for larger
-                  or purpose-bound promises. 2) The borrower accepts with their verified Pi sign-in; the server
+                  or purpose-bound promises. 2) The borrower accepts with their verified Pi sign-in; the system
                   seals the acknowledgment with both identities and the exact terms. 3) The borrower repays in Pi,
                   tranche by tranche if agreed; every payment settles against its invoice and the sealed receipt
                   marks that installment paid. 4) When the last installment settles, the sanad closes for good.
@@ -863,7 +863,7 @@ export default function SanadPage() {
                 </Fold>
                 {Number(amount) > 0 && dueDate && installmentCount > 1 && (
                   <div className="card card-tight mt-14">
-                    <p className="tiny dim mono">SCHEDULE PREVIEW — server confirms exact terms on creation</p>
+                    <p className="tiny dim mono">SCHEDULE PREVIEW — system confirms exact terms on creation</p>
                     {buildSchedule(Number(amount), installmentCount, intervalDays, new Date(dueDate).toISOString()).map((i) => (
                       <p className="tiny dim mt-8" key={i.seq}>
                         #{i.seq} · {fmtPi(i.amountPi)} · {new Date(i.dueDate).toLocaleDateString()}

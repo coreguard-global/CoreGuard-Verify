@@ -252,9 +252,22 @@ const main = async () => {
     const readPage = (p) => readFileSync(join(ROOT, 'public', p), 'utf8');
     const readSrc = (p) => readFileSync(join(ROOT, p), 'utf8');
     ok('every page carries the icon set and social cards', pages.every((p) => { const h = readPage(p); return h.includes('apple-touch-icon') && h.includes('og:image') && h.includes('twitter:card'); }));
-    ok('every page header wears the real shield mark', readSrc('web/src/components/Layout.tsx').includes('/assets/brand/shield.png'));
+    ok('every page header wears the real shield mark', readSrc('web/src/components/Layout.tsx').includes('/assets/brand/cg-shield-mark.png'));
     ok('no page still references the retired generic mark', pages.every((p) => !readPage(p).includes('/assets/mark.svg')));
-    ok('home hero carries the official shield and the BNPL promise', readSrc('web/src/pages/HomePage.tsx').includes('/assets/brand/shield.png') && readSrc('web/src/pages/HomePage.tsx').includes('Buy now.'));
+    ok('flat design layer ships (borderless, motion-killed, header-hide, no lang percentages)',
+      readSrc('web/src/lib/mount.tsx').includes("flat.css") &&
+      readSrc('web/src/flat.css').includes('.card') &&
+      readSrc('web/src/flat.css').includes('transition: none !important') &&
+      readSrc('web/src/flat.css').includes('body.cg-menu-open .nav-in') &&
+      readSrc('web/src/flat.css').includes('.lang-btn-meter') &&
+      !readSrc('web/src/components/Layout.tsx').includes('COVERAGE[current.code]'),
+      'flat.css contract');
+    ok('no visible "server" wording remains in UI source (system everywhere)',
+      !/the server|The server|server-side/.test(readSrc('web/src/pages/PayPage.tsx')) &&
+      !/the server|The server|server-side/.test(readSrc('web/src/pages/VerifyPage.tsx')) &&
+      !readSrc('web/src/lib/i18n-ar.ts').includes('الخادم'),
+      'wording contract');
+    ok('home hero carries the official shield and the BNPL promise', readSrc('web/src/pages/HomePage.tsx').includes('cg-shield-mark') && readSrc('web/src/pages/HomePage.tsx').includes('Buy now.'));
     ok('brand page publishes sizes, colors and downloads', readSrc('web/src/pages/BrandPage.tsx').includes('#FF8A00') && readSrc('web/src/pages/BrandPage.tsx').includes('shield-${s}.png') && readSrc('web/src/pages/BrandPage.tsx').includes('Every size, one shield'));
     ok('built shells mount the React roots', pages.every((p) => readPage(p).includes('id="root"')));
     const layoutSrc = readSrc('web/src/components/Layout.tsx');

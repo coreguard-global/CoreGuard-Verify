@@ -7,7 +7,8 @@ import { currentLang, onLangChange, setLang, t, type Lang } from '../lib/i18n';
 import { loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import { ConfigProvider, useConfig } from '../lib/config';
 import { formatUptime, useLaneHealth } from '../lib/lane';
-import { COVERAGE } from '../lib/i18n-coverage';
+// Percentages removed from the language menu by design (2026-12-21):
+// every supported language ships as a full language, no meters shown.
 import { CommandDesk, LaneRail, MobileDock, ProductMega, PRODUCT_GROUPS } from './AppChrome';
 import type { ToastDetail } from '../lib/api';
 import './experience.css';
@@ -21,7 +22,7 @@ export function ModeChip({ prefix }: { prefix?: boolean }) {
   const cls = cfg?.mode === 'live' ? 'live' : 'sandbox';
   const title = cfg
     ? cfg.mode === 'live'
-      ? 'Live Pi Platform API credentials detected — Server API Key stays on the server.'
+      ? 'Live Pi Platform API credentials detected — System API Key stays on the system.'
       : 'Sandbox: deterministic local Pi ledger. No real Pi moves, no credentials in the repo.'
     : undefined;
   return (
@@ -175,6 +176,11 @@ function NavMenu({ label, links }: { label: string; links: NavLink[] }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    document.body.classList.toggle('cg-menu-open', open);
+    return () => document.body.classList.remove('cg-menu-open');
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
@@ -251,6 +257,11 @@ export function LangSwitch() {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    document.body.classList.toggle('cg-menu-open', open);
+    return () => document.body.classList.remove('cg-menu-open');
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
@@ -313,9 +324,6 @@ export function LangSwitch() {
         </svg>
         <span className="lang-native" lang={lang}>{current.native}</span>
         <span className="lang-short" aria-hidden="true">{current.short}</span>
-        <span className={`lang-btn-meter${COVERAGE[current.code] < 100 ? ' beta' : ''}`} aria-hidden="true">
-          {COVERAGE[current.code]}%
-        </span>
         <span className="lang-caret" aria-hidden="true">
           ▾
         </span>
@@ -340,12 +348,7 @@ export function LangSwitch() {
               onClick={() => pick(l.code)}
             >
               <span className="lang-option-name">{l.native}</span>
-              <span className={`lang-option-code${COVERAGE[l.code] < 100 ? ' beta' : ''}`}>
-                {l.short} · {COVERAGE[l.code]}%{COVERAGE[l.code] < 100 ? ' · BETA' : ''}
-              </span>
-              <span className="lang-meter" aria-hidden="true">
-                <i style={{ width: `${COVERAGE[l.code]}%` }} />
-              </span>
+              <span className="lang-option-code">{l.short}</span>
               {l.code === lang && (
                 <span className="lang-option-check" aria-hidden="true">
                   ✓
@@ -354,7 +357,7 @@ export function LangSwitch() {
             </button>
           ))}
           <p className="lang-note">
-            Coverage is measured against the core interface strings. A Beta language falls back to English for the rest.
+            {t('Every language here is fully supported.')}
           </p>
         </div>
       )}
@@ -607,7 +610,7 @@ export function BrandMark() {
     <a className="brand" href="/">
       <img
         className="brand-mark"
-        src="/assets/brand/shield.png"
+        src="/assets/brand/cg-shield-mark.png"
         srcSet="/assets/brand/shield-64.png 1x, /assets/brand/shield-128.png 2x"
         alt="CoreGuard shield"
         width={34}
@@ -674,8 +677,10 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
     if (!mobile) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('cg-menu-open');
     return () => {
       document.body.style.overflow = prev;
+      document.body.classList.remove('cg-menu-open');
     };
   }, [mobile]);
   const cfg = useConfig();
@@ -1030,7 +1035,7 @@ function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
   return (
     <div className={`splash${leaving ? ' splash-leaving' : ''}`} aria-hidden="true">
       <div className="splash-in">
-        <img className="splash-logo" src="/assets/brand/shield-fire.png" srcSet="/assets/brand/shield-fire-208.webp" alt="" width={104} height={104} />
+        <img className="splash-logo" src="/assets/brand/cg-shield-mark.png" alt="" width={104} height={104} />
         <div className="splash-word">
           Core<span>Guard</span>
         </div>
@@ -1082,11 +1087,11 @@ class PageErrorBoundary extends React.Component<
       <main id="main" className="page">
         <div className="wrap">
           <section className="card page-recovery">
-            <img className="page-recovery-mark" src="/assets/brand/shield.png" alt="" width={54} height={54} />
+            <img className="page-recovery-mark" src="/assets/brand/cg-shield-mark.png" alt="" width={54} height={54} />
             <h2>This page hit a snag</h2>
             <p>
               Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and
-              installments are safe on the server.
+              installments are safe on the system.
             </p>
             {this.state.message && (
               <p className="tiny dim mono" dir="ltr" style={{ overflowWrap: 'anywhere', marginTop: 12 }}>

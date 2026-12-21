@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="CoreGuard">
+  <defs>
+    <linearGradient id="cg-shield" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFB03A"/>
+      <stop offset=".45" stop-color="#FF8A00"/>
+      <stop offset="1" stop-color="#FF4D1F"/>
+    </linearGradient>
+    <linearGradient id="cg-gdark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3A4656"/>
+      <stop offset="1" stop-color="#11161D"/>
+    </linearGradient>
+  </defs>
+  <!-- Hexagonal shield outline (owner mark) -->
+  <path d="M256 36 L438 141 V316 L256 476 L74 316 V141 Z" fill="none" stroke="url(#cg-shield)" stroke-width="34" stroke-linejoin="round"/>
+  <!-- Bold G -->
+  <path d="M256 140 L368 204 V252 L256 188 L144 252 V316 L256 380 L368 316 V288 H272 L368 252 V316 L256 380 L144 316 V252 Z" fill="url(#cg-gdark)" stroke="#5A6B80" stroke-width="3" stroke-linejoin="round"/>
+</svg>

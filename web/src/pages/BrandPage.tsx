@@ -21,7 +21,7 @@ export default function BrandPage() {
           <div className="page-hd" style={{ textAlign: 'center' }}>
             <img
               className="brand-hero-img"
-              src="/assets/brand/shield-fire.png"
+              src="/assets/brand/cg-logo.svg"
               alt="The CoreGuard shield — orange guard outline around a graphite G"
               width={400}
               height={470}
@@ -50,7 +50,7 @@ export default function BrandPage() {
               <div className="split" style={{ alignItems: 'center' }}>
                 <img
                   className="brand-asset"
-                  src="/assets/brand/shield.png"
+                  src="/assets/brand/cg-logo.svg"
                   alt="CoreGuard shield mark on transparent background"
                   width={512}
                   height={512}
@@ -71,11 +71,8 @@ export default function BrandPage() {
                 own ember glow; never recolor, outline, or redraw it.
               </p>
               <div className="download-row">
-                <a href="/assets/brand/shield.png" download>
-                  shield.png · 512
-                </a>
-                <a href="/assets/brand/shield-fire.png" download>
-                  shield-fire.png
+                <a href="/assets/brand/cg-logo.svg" download>
+                  cg-logo.svg · primary mark
                 </a>
                 <a href="/assets/brand/trust-3d.png" download>
                   trust-3d.png

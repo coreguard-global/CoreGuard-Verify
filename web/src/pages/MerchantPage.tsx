@@ -69,7 +69,7 @@ function badgeWording(state: BadgeState, payments: number | null): string {
     );
   }
   if (state === 'unavailable') {
-    return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this server.';
+    return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this system.';
   }
   return 'Loading the badge preview…';
 }
@@ -228,7 +228,7 @@ export default function MerchantPage() {
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
     setSigningIn(true);
     try {
-      // Live mode sends only a real Pi access token (verified server-side
+      // Live mode sends only a real Pi access token (verified system-side
       // against GET /v2/me); no bridge means a clear error, never a fake token.
       const u = await signInWithPi({ cfg: cfgRef.current, scopes: ['username', 'payments', 'in_app_notifications'], sandboxToken: 'sandbox.merchant' });
       sessionRef.current = u;

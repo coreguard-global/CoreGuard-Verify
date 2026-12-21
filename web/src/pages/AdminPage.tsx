@@ -1,7 +1,7 @@
-/* Owner administration — rendered only with data when the server-verified
+/* Owner administration — rendered only with data when the system-verified
  * Pi session belongs to the configured owner username. The tab itself is
  * hidden for everyone else (Layout), and this page shows a restricted
- * notice instead of any metric when the server says 403. */
+ * notice instead of any metric when the system says 403. */
 
 import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';

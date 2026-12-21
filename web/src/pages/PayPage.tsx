@@ -167,7 +167,7 @@ export default function PayPage() {
       cfgRef.current = activeCfg;
       if (activeCfg) setCfg(activeCfg);
       // Live mode: only a real Pi access token ever reaches /api/session, and
-      // it is verified server-side against GET /v2/me before a session exists.
+      // it is verified system-side against GET /v2/me before a session exists.
       const u = await signInWithPi({
         cfg: activeCfg,
         scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'],
@@ -198,7 +198,7 @@ export default function PayPage() {
         body: { intentId: intent.id, paymentId },
       });
       if (res.verdict === 'ALLOW') {
-        markStep('approval', 'done', `approved server-side · ${shortId(paymentId, 12, 6)}`);
+        markStep('approval', 'done', `approved system-side · ${shortId(paymentId, 12, 6)}`);
       } else {
         markStep('approval', res.verdict === 'BLOCK' ? 'fail' : 'warn', `${res.verdict} · ${res.reason ?? ''}`);
       }
@@ -213,7 +213,7 @@ export default function PayPage() {
     try {
       await api('/api/payments/cancel', { method: 'POST', body: { paymentId } });
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The server did not confirm the cancellation', 'error');
+      toast(err instanceof Error ? err.message : 'The system did not confirm the cancellation', 'error');
     }
   }, []);
 
@@ -270,7 +270,7 @@ export default function PayPage() {
         intent = await createIntent(selected.id);
       } catch (err) {
         if (!(err instanceof ApiError) || err.status !== 401) throw err;
-        // The UI believed we were signed in but the server holds no session
+        // The UI believed we were signed in but the system holds no session
         // (cookie dropped by the embedded browser, or expired): reset to the
         // honest signed-out state, re-authenticate with Pi once, retry once.
         applyUser(null);
@@ -332,7 +332,7 @@ export default function PayPage() {
           },
         );
       } else {
-        // Sandbox lane: the server simulated the wallet, so we drive the same two calls.
+        // Sandbox lane: the system simulated the wallet, so we drive the same two calls.
         const paymentId =
           'sbx_' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(16).slice(2));
         paymentIdRef.current = paymentId;
@@ -408,7 +408,7 @@ export default function PayPage() {
       initPiForMode(loaded);
       try {
         // OAuth redirect back lands here with the token in the fragment:
-        // verify state, exchange it for a server-verified session, scrub it.
+        // verify state, exchange it for a system-verified session, scrub it.
         const oauthUser = await handleOAuthRedirect().catch((err: unknown) => {
           toast(err instanceof Error ? err.message : 'Pi sign-in failed', 'error');
           return null;
@@ -455,13 +455,13 @@ export default function PayPage() {
   const authCopy =
     cfg?.mode === 'live' ? (
       <>
-        A Pi access token is verified server-side against <code>GET /v2/me</code>. Only your app-scoped{' '}
+        A Pi access token is verified system-side against <code>GET /v2/me</code>. Only your app-scoped{' '}
         <code>uid</code> and username enter the session — never a wallet key or recovery phrase.
       </>
     ) : (
       <>
         Sandbox server lane: opened inside Pi Sandbox, real Pi authentication runs and the token is verified
-        server-side against <code>GET /v2/me</code>; opened in a plain browser with no Pi bridge, a local
+        system-side against <code>GET /v2/me</code>; opened in a plain browser with no Pi bridge, a local
         identity stands in instead and says so. Only an app-scoped <code>uid</code> and username enter the
         session — never a wallet key or recovery phrase.
       </>
@@ -496,7 +496,7 @@ export default function PayPage() {
             </span>
             <h1>Pay once. Leave with proof.</h1>
             <p>
-              Choose a published invoice and pay with Pi. The server decides whether the payment is authorised;
+              Choose a published invoice and pay with Pi. The system decides whether the payment is authorised;
               your browser only starts the flow. When it finishes you get a receipt you can hand to anyone.
             </p>
           </div>
@@ -559,7 +559,7 @@ export default function PayPage() {
                 <section className="card" id="pay-card">
                   <div className="card-hd">
                     <h3>2 · Invoice</h3>
-                    <span className="tiny dim mono">prices come from the server</span>
+                    <span className="tiny dim mono">prices come from the system</span>
                   </div>
                   <div className="stack-sm" id="invoice-list">
                     {invoices.length ? (
@@ -601,7 +601,7 @@ export default function PayPage() {
                       {paying ? 'Working…' : 'Pay with Pi'}
                     </button>
                   </div>
-                  <p className="tiny dim mt-8">The amount is never sent from this page. It is read from the invoice id on the server.</p>
+                  <p className="tiny dim mt-8">The amount is never sent from this page. It is read from the invoice id on the system.</p>
                   {cfg?.mode === 'live' && (
                     <p className="tiny dim mt-8">
                       Before paying: unlock your Pi wallet with biometrics if you can, then pay right away — the
@@ -682,7 +682,7 @@ export default function PayPage() {
                             Retry verification
                           </button>
                           <p className="tiny dim mt-8">
-                            Safe to press: the server re-reads the payment and returns the same receipt. It never charges twice.
+                            Safe to press: the system re-reads the payment and returns the same receipt. It never charges twice.
                           </p>
                         </div>
                       )}

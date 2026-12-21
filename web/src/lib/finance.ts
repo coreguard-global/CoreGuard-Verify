@@ -1,5 +1,5 @@
 /* Pure installment math — shared by the Sanad calculator UI and tests.
-   The server remains the authority when a sanad is actually created; this
+   The system remains the authority when a sanad is actually created; this
    module only previews the same arithmetic so the Pioneer sees the total
    cost before signing anything. No interest is charged by CoreGuard:
    latePercent here is a documented term between the two parties. */
