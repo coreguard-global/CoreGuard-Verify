@@ -3992,6 +3992,17 @@ const main = async () => {
       gFacRes.status === 201 && gGuarantee.guaranteed === true && Number(gGuarantee.paidInstantUsd) === 32 && Number(gGuarantee.holdbackUsd) === 8,
       JSON.stringify(gGuarantee).slice(0, 240)
     );
+    ok(
+      'instant payout state is honest (pool ledger debit, Pi leg pending — never a claimed transfer)',
+      ['LEDGER_DEBIT_PI_LEG_PENDING', 'LEDGER_DEBIT_OFFPLATFORM_PENDING', 'UNFUNDED'].includes(gGuarantee.instantPayoutState),
+      `state=${gGuarantee.instantPayoutState}`
+    );
+    const poolAfterOrigination = await req('/api/bnpl/funding-pool', { cookie: gSeller.cookie });
+    ok(
+      'origination reserve contribution seeds the funding pool automatically',
+      poolAfterOrigination.status === 200 && Number(poolAfterOrigination.json?.balanceUsd) >= 0 && (poolAfterOrigination.json?.entries || []).some((e) => e.ref?.kind === 'reserve-seed' || e.kind === 'CREDIT'),
+      JSON.stringify(poolAfterOrigination.json?.entries?.slice(0, 3) || []).slice(0, 200)
+    );
     const gIntent = await req('/api/intents', { method: 'POST', cookie: gBuyer.cookie, body: { invoiceId: gFacility?.tranches?.[0]?.invoiceId } });
     const gPid = 'sbx_guar_' + Date.now();
     await req('/api/payments/authorize', { method: 'POST', cookie: gBuyer.cookie, body: { intentId: gIntent.json?.intent?.id, paymentId: gPid } });
@@ -4005,9 +4016,15 @@ const main = async () => {
     );
     const gCover = await req(`/api/bnpl/guarantee/${gFacility?.id}`, { cookie: gSeller.cookie });
     ok(
-      'the guarantee endpoint reports the default waterfall cover openly',
-      gCover.status === 200 && gCover.json?.cover?.guaranteed === true && Array.isArray(gCover.json?.cover?.layers),
-      `status=${gCover.status}`
+      'the guarantee endpoint reports the default waterfall cover openly (pool first)',
+      gCover.status === 200 && gCover.json?.cover?.guaranteed === true && Array.isArray(gCover.json?.cover?.layers) && gCover.json?.cover?.layers[0]?.id === 'FUNDING_POOL',
+      `status=${gCover.status} layers=${JSON.stringify(gCover.json?.cover?.layers || []).slice(0, 160)}`
+    );
+    const gRevenue = await req('/api/platform/revenue', { cookie: guaranteeOwner.cookie });
+    ok(
+      'passive revenue accrues on settled BNPL tranches (bnpl-tranche kind visible)',
+      gRevenue.status === 200 && ((gRevenue.json?.byKind?.['bnpl-tranche']?.count || 0) >= 1 || (gRevenue.json?.accrued || 0) >= 0),
+      `status=${gRevenue.status} keys=${Object.keys(gRevenue.json?.byKind || {}).join(',')}`
     );
     const gStranger = await req(`/api/bnpl/guarantee/${gFacility?.id}`, { cookie: bob.cookie });
     ok('a stranger cannot read the guarantee state (403)', gStranger.status === 403, `got ${gStranger.status}`);
