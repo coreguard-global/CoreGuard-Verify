@@ -1350,10 +1350,10 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
           });
         }
         // Seller-guarantee holdback release: each settled tranche frees
-        // HOLD BACK share of that tranche (holdbackUsd × tranche/total)
-        // to the merchant (pool CREDIT from the customer's Pi payment).
-        // Merchant-funded plans skip this — tranches already pay the
-        // merchant directly. Capped at the total holdback.
+        // its pro-rata share of the holdback to the merchant (pool
+        // CREDIT from the customer's Pi payment). Merchant-funded
+        // plans skip this — tranches already pay the merchant directly.
+        // Capped at the total holdback; released only while guaranteed.
         if (facility.sellerGuarantee?.guaranteed && facility.sellerGuarantee.holdbackUsd !== '0') {
           const planTrancheNow = (facility.bnplPlan?.tranches || []).find((t) => t.seq === tranche.seq);
           const totalValue = facility.bnplValueUsd || planTrancheNow?.valueUsd;
@@ -1366,6 +1366,29 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
               recordPoolMovement('CREDIT', share, { facilityId: facility.id, seq: tranche.seq, kind: 'holdback-release' });
               facility.sellerGuarantee.holdbackReleasedUsd = addUsd(String(already), share);
               event('bnpl.holdback_released', { facilityId: facility.id, seq: tranche.seq, releasedUsd: share, totalReleasedUsd: facility.sellerGuarantee.holdbackReleasedUsd });
+            }
+          }
+        }
+        // Passive platform revenue on BNPL settlement: the engine fee
+        // (merchant-funded) / merchant discount (platform-funded)
+        // accrues per settled tranche from the SELLER. Founding
+        // partners (slots 1-5) are exempt forever — accruePlatformFee
+        // enforces that centrally. Direct deals accrue once at accept
+        // (kind 'direct-deal'); tranche accrual here is deduped by
+        // receipt, so no double charge.
+        {
+          const sellerUsername = facility.settlementInstruction?.tenantKey
+            ? (db().settlementProfiles || []).find((p) => p.tenantKey === facility.settlementInstruction.tenantKey)?.ownerUsername
+            : null;
+          const instruction = facility.settlementInstruction;
+          if (sellerUsername && instruction && !facility.directDealId) {
+            const feeUsd = instruction.fees?.kind === 'ENGINE_FEE' ? instruction.fees.engineFeeUsd : instruction.fees?.merchantDiscountFeeUsd;
+            if (feeUsd && feeUsd !== '0' && facility.bnplReferencePriceUsd) {
+              const trancheShareUsd = (Number(feeUsd) * Number(tranche.amountPi || 0)) / Math.max(1e-9, Number(facility.totalPi || 1));
+              const flatPi = Number(usdToPiAtPrice({ valueUsd: String(Math.round(trancheShareUsd * 1e6) / 1e6), priceUsd: facility.bnplReferencePriceUsd }));
+              if (flatPi > 0) {
+                accruePlatformFee({ kind: 'bnpl-tranche', receiptId: receipt.receiptId, fromUsername: sellerUsername, grossPi: tranche.amountPi, flatPi });
+              }
             }
           }
         }
@@ -3308,8 +3331,14 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
       // Reserve credit follows the preview's own itemization on both
       // rails (platform-funded: share of the term-adjusted discount fee;
       // merchant-funded: only an opted-in reserve-cover premium).
+      // PLATFORM_FUNDED contributions ALSO seed the funding pool — the
+      // pool is what makes the 80% instant payout real, and it must be
+      // refilled by the same economics that fund the reserve.
       if (preview.fees.reserveContributionUsd !== '0') {
         db().bnplReserveUsd = addUsd(String(db().bnplReserveUsd || '0'), preview.fees.reserveContributionUsd);
+        if (settlementProfile.model === 'PLATFORM_FUNDED') {
+          recordPoolMovement('CREDIT', preview.fees.reserveContributionUsd, { facilityId, kind: 'reserve-seed' });
+        }
       }
       // Seller guarantee (PLATFORM_FUNDED only): the merchant is paid
       // the instant share NOW from the funding pool; the holdback
@@ -3326,12 +3355,24 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
           openExposureUsd: openFundedExposureUsd(db().facilities || []),
           poolCapUsd: pool.capUsd || '0',
         });
-        facility.sellerGuarantee = { ...guarantee, paidInstantUsd: '0', holdbackReleasedUsd: '0', fundedAt: null };
+        facility.sellerGuarantee = {
+          ...guarantee,
+          paidInstantUsd: '0',
+          holdbackReleasedUsd: '0',
+          fundedAt: null,
+          // Honest payout state: the instant share is a pool ledger
+          // debit today; the actual Pi transfer to the merchant wallet
+          // rides the settlement instruction (INTERNAL_PI_LEG for Pi
+          // destinations). Never claim a transfer that has not happened.
+          instantPayoutState: 'UNFUNDED',
+          instantPayoutKind: 'POOL_LEDGER_DEBIT',
+        };
         if (guarantee.guaranteed && guarantee.instantUsd !== '0') {
           recordPoolMovement('DEBIT', guarantee.instantUsd, { facilityId, kind: 'instant-payout' });
           facility.sellerGuarantee.paidInstantUsd = guarantee.instantUsd;
           facility.sellerGuarantee.fundedAt = new Date().toISOString();
-          event('bnpl.instant_payout', { facilityId, instantUsd: guarantee.instantUsd, holdbackUsd: guarantee.holdbackUsd, poolBalanceUsd: fundingPool().balanceUsd });
+          facility.sellerGuarantee.instantPayoutState = settlementProfile.payout?.asset === 'PI' ? 'LEDGER_DEBIT_PI_LEG_PENDING' : 'LEDGER_DEBIT_OFFPLATFORM_PENDING';
+          event('bnpl.instant_payout', { facilityId, instantUsd: guarantee.instantUsd, holdbackUsd: guarantee.holdbackUsd, poolBalanceUsd: fundingPool().balanceUsd, state: facility.sellerGuarantee.instantPayoutState });
         }
       }
     } else {
@@ -3544,8 +3585,8 @@ route('GET', '/api/bnpl/guarantee/:facilityId', async (req, res, ctx) => {
     || (facility.merchantId && (db().settlementProfiles || []).some((p) => p.merchantId === facility.merchantId && normPiUsername(p.ownerUsername) === meKey))
     || isStoreOwner(ctx.session);
   if (!isParty) return json(res, 403, { error: 'not a party to this facility', code: 'NOT_A_PARTY' });
-  const cover = guaranteeCoverForDefault({ facility });
-  json(res, 200, { facilityId: facility.id, guarantee: facility.sellerGuarantee || null, cover });
+  const cover = guaranteeCoverForDefault({ facility, poolBalanceUsd: fundingPool().balanceUsd || '0' });
+  json(res, 200, { facilityId: facility.id, guarantee: facility.sellerGuarantee || null, cover, poolBalanceUsd: fundingPool().balanceUsd || '0' });
 });
 
 route('GET', '/api/bnpl/price', async (req, res) => {

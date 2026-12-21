@@ -527,13 +527,18 @@ export function openFundedExposureUsd(facilities = []) {
  * tells the merchant exactly which layer pays, and what remains openly
  * reported. Never promises beyond the layers that exist.
  */
-export function guaranteeCoverForDefault({ facility, guarantorStakeUsd = '0', memberLockUsd = '0' } = {}) {
+export function guaranteeCoverForDefault({ facility, guarantorStakeUsd = '0', memberLockUsd = '0', poolBalanceUsd = '0' } = {}) {
   const g = facility?.sellerGuarantee;
   if (!g) return { guaranteed: false, coveredUsd: '0', residualUsd: '0', layers: [] };
-  const exposure = toMicro(g.instantUsd || '0', 'instantUsd') + toMicro(g.holdbackUsd || '0', 'holdbackUsd') - toMicro(g.holdbackReleasedUsd || '0', 'holdbackReleasedUsd');
+  // Outstanding merchant entitlement: instant share already debited
+  // from the pool + holdback not yet released. The pool is the FIRST
+  // loss layer (it funded the instant payout); guarantor stake and
+  // member lock stand behind it; anything left is reported residual.
+  const exposure = toMicro(g.paidInstantUsd || g.instantUsd || '0', 'instantUsd') + toMicro(g.holdbackUsd || '0', 'holdbackUsd') - toMicro(g.holdbackReleasedUsd || '0', 'holdbackReleasedUsd');
   const layers = [];
   let remaining = exposure;
   const layersIn = [
+    { id: 'FUNDING_POOL', amount: toMicroUsdSafe(poolBalanceUsd) },
     { id: 'GUARANTOR_STAKE', amount: toMicroUsdSafe(guarantorStakeUsd) },
     { id: 'MEMBER_LOCK', amount: toMicroUsdSafe(memberLockUsd) },
   ];
