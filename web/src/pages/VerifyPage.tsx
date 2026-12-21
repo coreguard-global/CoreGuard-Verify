@@ -265,7 +265,7 @@ export default function VerifyPage() {
             <h1>Don&rsquo;t trust the receipt. Check it.</h1>
             <p>
               Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer
-              seal locally on the server — nothing about the merchant&rsquo;s word is taken into account.
+              seal locally on the system — nothing about the merchant&rsquo;s word is taken into account.
             </p>
           </div>
 

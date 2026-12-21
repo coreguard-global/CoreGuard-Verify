@@ -87,7 +87,7 @@ export default function RoadmapPage() {
             />
             <img
               className="brand-hero-img"
-              src="/assets/brand/shield-fire.png"
+              src="/assets/brand/cg-logo.svg"
               alt="The CoreGuard shield — orange guard outline around a graphite G"
               width={64}
               height={76}

@@ -3,11 +3,11 @@
  * The plan is priced in value, not a fixed Pi number. This component shows
  * what that means per tranche at any Pi price: the Pi the buyer pays, the cap
  * fixed at signing, the seller floor, and the reserve top-up. The signing
- * reference is $1.00; the binding plan uses the server's live median.
+ * reference is $1.00; the binding plan uses the system's live median.
  *
  * The maths mirror `pi-bnpl.mjs` for the 20% band used on the public page.
  * Nothing here is a quote and nothing is submitted: the binding plan is
- * issued server-side after Pi sign-in.
+ * issued system-side after Pi sign-in.
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
@@ -111,7 +111,7 @@ export function LivingPlan() {
       }
 
       try {
-        const logo = await loadImage('/assets/brand/shield.png');
+        const logo = await loadImage('/assets/brand/cg-logo.svg');
         ctx.drawImage(logo, 72, 58, 105, 105);
       } catch {
         /* the card is still readable without the mark */

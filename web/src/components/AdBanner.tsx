@@ -4,7 +4,7 @@
  * in this app — no other provider is loaded anywhere.
  *  - Interstitial: shown between flows (never mid-transaction).
  *  - Rewarded: user watches by choice; the reward is granted ONLY
- *    after the server confirms mediator_ack_status === 'granted'
+ *    after the system confirms mediator_ack_status === 'granted'
  *    via the Platform API (client result alone is never trusted).
  *  - Availability is probed via nativeFeaturesList ('ad_network')
  *    and isAdReady/requestAd per the official advanced-usage flow.
@@ -75,7 +75,7 @@ export function AdRewardButton({ className = 'btn btn-ghost btn-sm' }: { classNa
           ? `Reward verified with Pi — thank you for watching.`
           : 'Pi mediator has not granted this ad yet.',
       );
-      if (verified.granted) toast('Rewarded ad verified server-side', 'ok');
+      if (verified.granted) toast('Rewarded ad verified system-side', 'ok');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Ad flow failed';
       setNote(message);
@@ -117,7 +117,7 @@ export function AdRewardHint() {
   if (!enabled) return null;
   return (
     <p className="tiny dim" data-no-i18n={currentLang() === 'ar' ? undefined : undefined}>
-      Ads are served exclusively by Pi Ad Network. Rewards are verified by our server with Pi before anything is granted.
+      Ads are served exclusively by Pi Ad Network. Rewards are verified by our system with Pi before anything is granted.
     </p>
   );
 }
