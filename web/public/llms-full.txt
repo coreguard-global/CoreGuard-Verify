@@ -241,6 +241,10 @@ without a spec entry, so this list matches what runs.
 - `GET /api/bnpl/mine` — The caller’s unified installment schedule grouped by source plan (each facility/sanad on its own), with outstanding total and next due date
 - `GET /api/admin/overview` — Owner-only administration overview (configured owner Pi username): known Pioneers, installment plans, total/outstanding Pi, and who currently owes what
 - `GET /api/bnpl/price` — Live Pi reference price (median of OKX/MEXC/Gate PI/USDT + Kraken official PI/USD, sourcesUsed listed) with cache/stale honesty; 502 PRICE_UNAVAILABLE when no fresh or cached value exists
+- `GET /api/bnpl/funding-pool` — Platform funding pool (PLATFORM_FUNDED seller guarantee): Pi-value balance, exposure cap, open funded exposure and recent movements. Rail is Pi only
+- `POST /api/bnpl/funding-pool/contribute` — Store owner credits the funding pool (mall financing contribution). Owner-only
+- `POST /api/bnpl/funding-pool/cap` — Store owner sets the pool exposure cap (USD value). Owner-only
+- `GET /api/bnpl/guarantee/{facilityId}` — Seller-guarantee state for one facility: instant payout + holdback releases, and the default waterfall cover (guarantor stake → member lock → reported residual)
 - `POST /api/partners/widget/register` — Widget auto-registration beacon: records a partner identity (name/URL/logo/color) the moment the BNPL widget mounts; self-declared, verified:false until an application is approved
 - `GET /api/partners/wall` — Public partners wall data: widget-registered partners (self-declared, verified:false) for the marketing wall
 - `POST /api/partners/settlement-profile` — Register/update a tenant (merchant inside a mall/app) dual-rail settlement profile: funding model (PLATFORM_FUNDED instant/hybrid vs MERCHANT_FUNDED tranche-to-merchant), hybridInstantPct, reserve cover, and payout asset/network/destination preference. Pi-only inside CoreGuard; non-Pi payout is an off-platform instruction label. Wallet rotation needs confirmWalletRotation and applies to future plans only.

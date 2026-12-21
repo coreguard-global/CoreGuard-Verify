@@ -87,6 +87,8 @@ export default function MerchantPage() {
   const [spWallet, setSpWallet] = useState('');
   const [spModel, setSpModel] = useState<'PLATFORM_FUNDED' | 'MERCHANT_FUNDED'>('PLATFORM_FUNDED');
   const [spBusy, setSpBusy] = useState(false);
+  const [pool, setPool] = useState<Record<string, unknown> | null>(null);
+  const [poolAmount, setPoolAmount] = useState('');
   const [revenue, setRevenue] = useState<PlatformRevenue | null>(null);
   const [settleUsername, setSettleUsername] = useState('');
   const [notifTitle, setNotifTitle] = useState('');
@@ -140,11 +142,36 @@ export default function MerchantPage() {
     }
   }, [owner, refreshIdentity]);
 
+  const loadPool = useCallback(async () => {
+    try {
+      setPool(await api<Record<string, unknown>>('/api/bnpl/funding-pool'));
+    } catch {
+      setPool(null);
+    }
+  }, []);
+
+  const contributePool = useCallback(async () => {
+    const amount = poolAmount.trim();
+    if (!amount || Number(amount) <= 0) {
+      toast('Enter a positive USD-value amount to credit the pool', 'error');
+      return;
+    }
+    try {
+      const res = await api<{ balanceUsd?: string }>('/api/bnpl/funding-pool/contribute', { method: 'POST', body: { amountUsd: amount } });
+      setPoolAmount('');
+      toast(`Pool credited — balance ${res.balanceUsd || ''} USD value`, 'ok');
+      await loadPool();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not credit the pool', 'error');
+    }
+  }, [poolAmount, loadPool]);
+
   const loadSettlements = useCallback(async () => {
     if (!sessionRef.current) {
       setSettlements([]);
       return;
     }
+    void loadPool();
     try {
       const res = await api<{ instructions?: SettlementInstruction[]; profiles?: Array<Record<string, unknown>> }>('/api/partners/settlement-profile/mine');
       setSettlements(Array.isArray(res.instructions) ? res.instructions : []);
@@ -607,6 +634,34 @@ export default function MerchantPage() {
                       </p>
                     )}
                   </div>
+                </section>
+              )}
+
+              {session && pool && (
+                <section className="card" id="funding-pool-card">
+                  <div className="card-hd">
+                    <h3>Seller guarantee pool — 80% upfront</h3>
+                    <span className="pill pill-orange">Pi only</span>
+                  </div>
+                  <p className="small muted">
+                    {tf('With {m}, the pool pays you about 80% of each sale when the customer confirms, and the rest releases as installments settle — you never chase the customer. If a customer defaults, the published waterfall pays in order: guarantor stake → member lock → any remainder is reported openly, never hidden.', { m: tf('Most money upfront') })}
+                  </p>
+                  <p className="tiny dim mt-8">
+                    {tf('Pool balance')} <span className="mono">{String(pool.balanceUsd || '0')}</span> {tf('USD value')} ·{' '}
+                    {tf('open funded exposure')} <span className="mono">{String(pool.openExposureUsd || '0')}</span> · {tf('cap')}{' '}
+                    <span className="mono">{String(pool.capUsd || '0')}</span>
+                  </p>
+                  <div className="flex mt-8" style={{ gap: 8, alignItems: 'end' }}>
+                    <label className="oc-field" htmlFor="pool-amount">Credit the pool (USD value)
+                      <input id="pool-amount" className="oc-input" dir="ltr" inputMode="decimal" value={poolAmount} onChange={(e) => setPoolAmount(e.target.value)} placeholder="1000" />
+                    </label>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void contributePool()}>Credit pool</button>
+                  </div>
+                  {(pool.entries as Array<Record<string, unknown>> | undefined)?.slice(0, 5).map((e) => (
+                    <p className="tiny dim mono" key={String(e.id)} dir="ltr">
+                      {String(e.at || '').slice(0, 16)} {String(e.kind)} {String(e.amountUsd)} → {String(e.balanceAfterUsd)}
+                    </p>
+                  ))}
                 </section>
               )}
 

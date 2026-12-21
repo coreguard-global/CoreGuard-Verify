@@ -455,6 +455,107 @@ export function applyReserveMovement({ reserveUsd = '0', drawUsd = '0', creditUs
 }
 
 /**
+ * Seller guarantee ("the merchant never waits for the customer").
+ *
+ * PLATFORM_FUNDED economics made executable: at origination the funding
+ * pool pays the merchant `hybridInstantPct` (default 80%) of plan value
+ * immediately (a funding-pool balance debit + memo, settled in Pi), and
+ * the remaining holdback releases per settled tranche. If the customer
+ * defaults, the waterfall is explicit and bounded — retained drip →
+ * guarantor stake → member lock → reported residual. The guarantee
+ * covers what the waterfall covers; anything beyond is reported, never
+ * promised. This is an accounting guarantee inside CoreGuard's Pi
+ * ledger; the pool is funded by the origination discount fee (250 bps,
+ * 30% reserve share) and by the mall's own financing contributions.
+ *
+ * Pure math (micro-USD integers): given plan value + pool balance +
+ * open exposure, decide the instant payout, draw, and headroom.
+ */
+export function planSellerGuarantee({ valueUsd, instantPct = 80, poolBalanceUsd = '0', openExposureUsd = '0', poolCapUsd = '0' } = {}) {
+  const value = toMicro(valueUsd, 'valueUsd');
+  if (value <= 0n) throw new TypeError('valueUsd must be greater than zero');
+  const pct = validatePct('instantPct', instantPct, 0, 100);
+  const pool = toMicro(poolBalanceUsd || '0', 'poolBalanceUsd');
+  const open = toMicro(openExposureUsd || '0', 'openExposureUsd');
+  const cap = poolCapUsd && String(poolCapUsd) !== '0' ? toMicro(poolCapUsd, 'poolCapUsd') : null;
+  const instant = (value * BigInt(pct)) / 100n;
+  const exposedAfter = open + value;
+  const withinCap = cap === null ? true : exposedAfter <= cap;
+  const hasPool = pool >= instant;
+  return {
+    v: BNPL_VERSION,
+    instantPct: pct,
+    instantUsd: fromMicro(instant),
+    holdbackUsd: fromMicro(value - instant),
+    poolBalanceUsd: fromMicro(pool),
+    openExposureUsd: fromMicro(open),
+    exposedAfterUsd: fromMicro(exposedAfter),
+    poolCapUsd: cap ? fromMicro(cap) : null,
+    withinCap,
+    hasPool,
+    guaranteed: withinCap && hasPool,
+    holdbackRelease: 'PER_SETTLED_TRANCHE',
+    waterfall: ['RETAINED_DRIP', 'GUARANTOR_STAKE', 'MEMBER_LOCK', 'REPORTED_RESIDUAL'],
+    note: 'Guarantee covers the instant payout + holdback to the extent the waterfall absorbs a default; residual beyond it is reported, never promised.',
+  };
+}
+
+/**
+ * Open funded exposure with the platform pool (PLATFORM_FUNDED plans
+ * only): sum of plan values of facilities still active under that model.
+ */
+export function openFundedExposureUsd(facilities = []) {
+  let total = 0n;
+  for (const f of facilities || []) {
+    if (!f || f.settlementModel !== 'PLATFORM_FUNDED' || !f.bnplValueUsd) continue;
+    if (f.status === 'complete' || f.status === 'settled') continue;
+    const value = toMicro(f.bnplValueUsd, 'bnplValueUsd');
+    const tranches = Array.isArray(f.tranches) ? f.tranches : [];
+    const pending = tranches.filter((t) => t && t.status !== 'paid').length;
+    if (!pending) continue;
+    const count = BigInt(Math.max(1, tranches.length));
+    total += (value * BigInt(pending)) / count;
+  }
+  return fromMicro(total);
+}
+
+/**
+ * Default waterfall for a guaranteed facility: retained drip (smallest
+ * tranches still held... here the settled share already released is
+ * final) → guarantor stake on the facility → member lock (the borrower's
+ * locked collateral on the plan) → reported residual. Pure accounting:
+ * tells the merchant exactly which layer pays, and what remains openly
+ * reported. Never promises beyond the layers that exist.
+ */
+export function guaranteeCoverForDefault({ facility, guarantorStakeUsd = '0', memberLockUsd = '0' } = {}) {
+  const g = facility?.sellerGuarantee;
+  if (!g) return { guaranteed: false, coveredUsd: '0', residualUsd: '0', layers: [] };
+  const exposure = toMicro(g.instantUsd || '0', 'instantUsd') + toMicro(g.holdbackUsd || '0', 'holdbackUsd') - toMicro(g.holdbackReleasedUsd || '0', 'holdbackReleasedUsd');
+  const layers = [];
+  let remaining = exposure;
+  const layersIn = [
+    { id: 'GUARANTOR_STAKE', amount: toMicroUsdSafe(guarantorStakeUsd) },
+    { id: 'MEMBER_LOCK', amount: toMicroUsdSafe(memberLockUsd) },
+  ];
+  for (const layer of layersIn) {
+    const applied = layer.amount < remaining ? layer.amount : remaining;
+    if (applied > 0n || remaining > 0n) layers.push({ id: layer.id, appliedUsd: fromMicro(applied), remainingUsd: fromMicro(remaining - applied) });
+    remaining -= applied;
+  }
+  return {
+    guaranteed: true,
+    exposureUsd: fromMicro(exposure),
+    coveredUsd: fromMicro(exposure - remaining),
+    residualUsd: fromMicro(remaining),
+    layers,
+    note: remaining > 0n ? 'Residual beyond the waterfall is reported on the facility — CoreGuard does not promise it away.' : 'Exposure fully covered by the waterfall layers.',
+  };
+}
+function toMicroUsdSafe(v) {
+  try { return toMicro(String(v ?? '0'), 'amount'); } catch { return 0n; }
+}
+
+/**
  * Reserve contribution for an origination: the reserve share of the
  * merchant-discount fee, in USD. Defaults mirror planBnpl
  * (250 bps fee, 30% of fee to reserve).

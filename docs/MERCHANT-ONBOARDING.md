@@ -17,6 +17,20 @@ appear automatically for the customer and for the bound seller.
    - *Tranche by tranche* (`MERCHANT_FUNDED`): you receive each
      installment as the customer pays it.
 
+## Seller guarantee (PLATFORM_FUNDED)
+
+With *Most money upfront*, a funding pool (visible in the Merchant
+hub, owner-credited, capped) pays ~80% of every sale the moment the
+customer confirms — the merchant never chases the customer. The
+remaining holdback releases per settled tranche. If a customer
+defaults, the published waterfall applies in order: guarantor stake →
+member lock → remainder reported openly on the facility
+(`GET /api/bnpl/guarantee/:facilityId`). The guarantee is bounded by
+the pool and the waterfall; nothing beyond them is promised. For a
+mall, the owner sets the pool cap once; each tenant still chooses its
+own model, and tenants without a profile inherit the mall default
+(`merchantId: __default__`).
+
 Signing in uses Pi sign-in — from Pi Browser, or from any normal browser
 via Pi Sign-in OAuth. A merchant with no Pi account yet creates one
 first (free, in the Pi app); there is no email/password path, by Pi's
