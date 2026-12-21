@@ -137,7 +137,7 @@ export function ReceiptPassport({
       }
 
       try {
-        const logo = await loadImage('/assets/brand/cg-logo.svg');
+        const logo = await loadImage('/assets/brand/shield.png');
         ctx.drawImage(logo, 108, 82, 92, 92);
       } catch {
         /* no mark, still a passport */

@@ -4,7 +4,6 @@ import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initI18n } from '../lib/i18n';
 import '../styles.css';
-import '../flat.css';
 
 function I18nInit({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -31,7 +30,7 @@ class PageBoundary extends React.Component<{ children: React.ReactNode }, { erro
     const ar = document.documentElement.lang === 'ar';
     return (
       <main className="crash" role="alert">
-        <img src="/assets/brand/cg-logo.svg" alt="" width={72} height={72} />
+        <img src="/assets/brand/shield.png" alt="" width={72} height={72} />
         <h1>{ar ? 'الصفحة ما اتحمّلتش' : "This page didn't load"}</h1>
         <p>
           {ar

@@ -152,7 +152,7 @@ export default function DevelopersPage() {
             </span>
             <h1>Add verified payments in three lines.</h1>
             <p data-i18n-html="developers.intro">
-              You already have a Pi payment flow: <code>onReadyForServerApproval</code> hits your system, then{' '}
+              You already have a Pi payment flow: <code>onReadyForServerApproval</code> hits your server, then{' '}
               <code>onReadyForServerCompletion</code> does. CoreGuard replaces the body of those two handlers.
               Nothing else in your app changes.
             </p>
@@ -211,7 +211,7 @@ app.post('/api/payments/complete', async (req, res) => {
               <section className="card" id="api">
                 <div className="card-hd">
                   <h3>3 · API</h3>
-                  <span className="tiny dim mono">all amounts system-side</span>
+                  <span className="tiny dim mono">all amounts server-side</span>
                 </div>
                 <div className="table-wrap">
                   <table className="matrix table-api">

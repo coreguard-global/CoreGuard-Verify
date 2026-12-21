@@ -1,4 +1,4 @@
-/* Shared API types — the wire shapes the system actually returns. */
+/* Shared API types — the wire shapes the server actually returns. */
 
 export interface SessionUser {
   uid: string;

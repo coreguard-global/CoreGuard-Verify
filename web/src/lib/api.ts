@@ -40,7 +40,7 @@ export async function api<T = Record<string, unknown>>(
   opts: { method?: string; body?: unknown } = {},
 ): Promise<T> {
   const { method = 'GET', body } = opts;
-  // Transparent retry on the system's optimistic-concurrency 409:
+  // Transparent retry on the server's optimistic-concurrency 409:
   // another instance wrote first and already reloaded — a fresh attempt
   // hundreds of ms later succeeds invisibly instead of surfacing as a
   // scary toast on sign-in/payment actions.
