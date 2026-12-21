@@ -43,7 +43,7 @@ export default function SignInGate({
             ✕
           </button>
         )}
-        <img className="signin-logo" src="/assets/brand/cg-logo.svg" alt="" width={64} height={64} />
+        <img className="signin-logo" src="/assets/brand/shield.png" alt="" width={64} height={64} />
         <div className="signin-word">
           Core<span>Guard</span>
         </div>

@@ -126,7 +126,7 @@ export function LaneRail() {
           <p className="lane-panel-note">
             One codebase, two deployments. Each lane keeps its own data directory and its own Pi app.
             {guard === 'ENFORCED'
-              ? ' The system refuses to start if the other lane’s evidence is in this data directory.'
+              ? ' The server refuses to start if the other lane’s evidence is in this data directory.'
               : guard === 'BYPASSED'
                 ? ' The mixed-evidence guard is off in this deployment.'
                 : ' The guard state is unavailable.'}

@@ -28,7 +28,7 @@ export default function PrivacyPage() {
                 </li>
                 <li>The invoice, the authorization intent (amount, nonce, expiry), the payment id and the transaction id.</li>
                 <li>The evidence receipt: the ordered steps, the policy checks and their outcomes.</li>
-                <li>An in-memory session cookie signed with a system key, valid for eight hours.</li>
+                <li>An in-memory session cookie signed with a server key, valid for eight hours.</li>
               </ul>
             </section>
 

@@ -113,7 +113,7 @@ export const ID: Record<string, string> = {
   'checking…': 'memeriksa…',
   'One codebase, two deployments. Each lane keeps its own data directory and its own Pi app.':
     'Satu basis kode, dua penerapan. Setiap jalur menyimpan direktori data dan aplikasi Pi sendiri.',
-  'The system refuses to start if the other lane’s evidence is in this data directory.':
+  'The server refuses to start if the other lane’s evidence is in this data directory.':
     'Server menolak mulai jika bukti jalur lain ada di direktori data ini.',
   'The mixed-evidence guard is off in this deployment.':
     'Penjaga bukti campuran dimatikan di penerapan ini.',
@@ -217,7 +217,7 @@ export const ID: Record<string, string> = {
   'Could not draw the passport — use the JSON export':
     'Tidak dapat menggambar paspor — gunakan ekspor JSON',
   'The same plan, inside the card': 'Rencana yang sama, di dalam kartu',
-  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the system, so the numbers cannot drift. The binding plan is issued after Pi sign-in.':
+  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the server, so the numbers cannot drift. The binding plan is issued after Pi sign-in.':
     'Ini adalah widget yang dapat disematkan yang ditambahkan pedagang di checkout. Ia memanggil fungsi rencana yang sama dengan server, jadi angkanya tidak melenceng. Rencana mengikat diterbitkan setelah masuk Pi.',
   'Coverage is measured against the core interface strings. A Beta language falls back to English for the rest.':
     'Cakupan diukur terhadap teks antarmuka inti. Bahasa Beta kembali ke Inggris untuk sisanya.',
@@ -242,7 +242,7 @@ export const ID: Record<string, string> = {
     'Halaman ini adalah cicilan checkout. Janji antara dua orang adalah Sanad.',
   'RECEIPT VERIFIER · NO ACCOUNT NEEDED': 'PEMERIKSA TANDA TERIMA · TANPA AKUN',
   'Don’t trust the receipt. Check it.': 'Jangan percaya tanda terimanya. Periksa.',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the system — nothing about the merchant’s word is taken into account.':
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant’s word is taken into account.':
     'Tempel ID tanda terima atau JSON lengkap. Pemeriksa menghitung ulang rantai hash dan segel penerbit secara lokal di server — tidak ada kata pedagang yang diambil sebagai kebenaran.',
   'uid is not required': 'uid tidak wajib',
   'Load latest': 'Muat terbaru',

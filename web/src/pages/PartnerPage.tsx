@@ -332,7 +332,7 @@ export default function PartnerPage() {
               <div className="card">
                 <div className="card-hd">
                   <h3>Installment calculator</h3>
-                  <span className="tiny dim">preview · system confirms</span>
+                  <span className="tiny dim">preview · server confirms</span>
                 </div>
                 <div className="field">
                   <label htmlFor="calc-amount">Purchase amount (Pi)</label>
@@ -452,7 +452,7 @@ export default function PartnerPage() {
       </main>
       <footer className="foot">
         <div className="wrap">
-          <span>CoreGuard Pi Verify · sandbox unless the system says live · VERIFIED != SAFE</span>
+          <span>CoreGuard Pi Verify · sandbox unless the server says live · VERIFIED != SAFE</span>
         </div>
       </footer>
     </PageChrome>

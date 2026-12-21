@@ -391,7 +391,7 @@ export default function StorePage() {
                 </div>
               </div>
               <div className="note">
-                <strong>How the unlock works.</strong> The buyer pays first. Pi settles on-chain, our system seals
+                <strong>How the unlock works.</strong> The buyer pays first. Pi settles on-chain, our server seals
                 a receipt, and only then is your content revealed — to that buyer&rsquo;s account alone. Replaying
                 the receipt to someone else unlocks nothing.
               </div>

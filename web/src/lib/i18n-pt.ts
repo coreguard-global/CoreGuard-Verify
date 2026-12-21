@@ -113,7 +113,7 @@ export const PT: Record<string, string> = {
   'checking…': 'verificando…',
   'One codebase, two deployments. Each lane keeps its own data directory and its own Pi app.':
     'Um código, duas implantações. Cada via mantém seu próprio diretório de dados e seu próprio app Pi.',
-  'The system refuses to start if the other lane’s evidence is in this data directory.':
+  'The server refuses to start if the other lane’s evidence is in this data directory.':
     'O servidor se recusa a iniciar se a evidência da outra via estiver neste diretório de dados.',
   'The mixed-evidence guard is off in this deployment.':
     'A proteção contra evidência misturada está desligada nesta implantação.',
@@ -217,7 +217,7 @@ export const PT: Record<string, string> = {
   'Could not draw the passport — use the JSON export':
     'Não foi possível desenhar o passaporte — use a exportação JSON',
   'The same plan, inside the card': 'O mesmo plano, dentro do cartão',
-  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the system, so the numbers cannot drift. The binding plan is issued after Pi sign-in.':
+  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the server, so the numbers cannot drift. The binding plan is issued after Pi sign-in.':
     'Este é o widget incorporável que o lojista adiciona no checkout. Ele chama a mesma função de plano do servidor, então os números não divergem. O plano vinculante é emitido após o login Pi.',
   'Coverage is measured against the core interface strings. A Beta language falls back to English for the rest.':
     'A cobertura é medida pelos textos principais da interface. Um idioma Beta volta ao inglês no restante.',
@@ -242,7 +242,7 @@ export const PT: Record<string, string> = {
     'Esta página é sobre parcelas no checkout. Uma promessa entre duas pessoas é Sanad.',
   'RECEIPT VERIFIER · NO ACCOUNT NEEDED': 'VERIFICADOR DE RECIBOS · SEM CONTA',
   'Don’t trust the receipt. Check it.': 'Não confie no recibo. Verifique.',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the system — nothing about the merchant’s word is taken into account.':
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant’s word is taken into account.':
     'Cole o ID do recibo ou o JSON completo. O verificador recalcula a cadeia de hashes e o selo do emissor localmente no servidor — nada da palavra do lojista é levado em conta.',
   'uid is not required': 'uid não é obrigatório',
   'Load latest': 'Carregar mais recente',

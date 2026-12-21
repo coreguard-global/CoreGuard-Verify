@@ -113,7 +113,7 @@ export const HI: Record<string, string> = {
   'checking…': 'जांच हो रही है…',
   'One codebase, two deployments. Each lane keeps its own data directory and its own Pi app.':
     'एक कोडबेस, दो परिनियोजन। हर लेन का अपना डेटा फ़ोल्डर और अपना Pi ऐप है।',
-  'The system refuses to start if the other lane’s evidence is in this data directory.':
+  'The server refuses to start if the other lane’s evidence is in this data directory.':
     'अगर दूसरी लेन का साक्ष्य इस डेटा फ़ोल्डर में है तो सर्वर शुरू होने से मना कर देता है।',
   'The mixed-evidence guard is off in this deployment.':
     'इस परिनियोजन में मिश्रित-साक्ष्य गार्ड बंद है।',
@@ -217,7 +217,7 @@ export const HI: Record<string, string> = {
   'Could not draw the passport — use the JSON export':
     'पासपोर्ट नहीं बन सका — JSON निर्यात का उपयोग करें',
   'The same plan, inside the card': 'वही योजना, कार्ड के अंदर',
-  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the system, so the numbers cannot drift. The binding plan is issued after Pi sign-in.':
+  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the server, so the numbers cannot drift. The binding plan is issued after Pi sign-in.':
     'यह वह एम्बेड करने योग्य विजेट है जो व्यापारी चेकआउट पर जोड़ता है। यह सर्वर के समान योजना फ़ंक्शन को कॉल करता है, इसलिए आंकड़े नहीं बदलते। बाध्यकारी योजना Pi साइन-इन के बाद जारी होती है।',
   'Coverage is measured against the core interface strings. A Beta language falls back to English for the rest.':
     'कवरेज मुख्य इंटरफ़ेस टेक्स्ट के आधार पर मापी जाती है। बीटा भाषा बाकी के लिए अंग्रेजी पर लौटती है।',
@@ -242,7 +242,7 @@ export const HI: Record<string, string> = {
     'यह पेज चेकआउट किस्तों के बारे में है। दो लोगों के बीच का वादा सनद है।',
   'RECEIPT VERIFIER · NO ACCOUNT NEEDED': 'रसीद सत्यापक · खाते की जरूरत नहीं',
   'Don’t trust the receipt. Check it.': 'रसीद पर भरोसा न करें। जांचें।',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the system — nothing about the merchant’s word is taken into account.':
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant’s word is taken into account.':
     'रसीद आईडी या पूरा रसीद JSON चिपकाएं। सत्यापक सर्वर पर ही हैश चेन और जारीकर्ता सील की पुनर्गणना करता है — व्यापारी के कहे अनुसार कुछ नहीं माना जाता।',
   'uid is not required': 'uid आवश्यक नहीं',
   'Load latest': 'नवीनतम लोड करें',

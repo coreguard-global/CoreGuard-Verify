@@ -60,7 +60,7 @@ export default function DocsPage() {
             </span>
             <h1>API documentation</h1>
             <p>
-              Every endpoint the system exposes, generated from{' '}
+              Every endpoint the server exposes, generated from{' '}
               <a href="/api/openapi.json">
                 <code>/api/openapi.json</code>
               </a>
@@ -82,7 +82,7 @@ export default function DocsPage() {
 
           <div id="docs-root" className="fold-list">
             {failed ? (
-              <p className="doc-empty">Could not load /api/openapi.json. The system may be down.</p>
+              <p className="doc-empty">Could not load /api/openapi.json. The server may be down.</p>
             ) : !groups ? (
               <p className="doc-empty">Loading the OpenAPI document…</p>
             ) : !groups.size ? (

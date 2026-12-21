@@ -99,7 +99,7 @@ const EN: Copy = {
       },
       {
         t: 'Confirm one binding plan',
-        s: 'The system issues the schedule, not the browser. One purchase, one plan, one receipt chain. The partner delivers the item or service.',
+        s: 'The server issues the schedule, not the browser. One purchase, one plan, one receipt chain. The partner delivers the item or service.',
       },
       {
         t: 'Pay the tranches in Pi',
@@ -213,11 +213,11 @@ const EN: Copy = {
       },
       {
         t: 'One shared plan engine',
-        s: 'The system quote and the widget preview call the same function. The number on the card is the number the system issues.',
+        s: 'The server quote and the widget preview call the same function. The number on the card is the number the server issues.',
       },
       {
         t: 'Evidence receipts',
-        s: 'Plans, payments and refusals are chained and sealed. A stranger can verify a receipt without an account or our system.',
+        s: 'Plans, payments and refusals are chained and sealed. A stranger can verify a receipt without an account or our server.',
       },
       {
         t: 'Soroban escrow, testnet',

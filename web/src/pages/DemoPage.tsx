@@ -66,7 +66,7 @@ export default function DemoPage() {
       });
       setAdNote(
         verified.granted
-          ? 'Mediator granted the reward — verified system-side with Pi, not taken from the page.'
+          ? 'Mediator granted the reward — verified server-side with Pi, not taken from the page.'
           : `Pi mediator has not granted this ad yet (${verified.mediatorAckStatus || 'pending'}).`,
       );
     } catch (err) {
@@ -262,7 +262,7 @@ export default function DemoPage() {
         } · ` +
           (piBrowser
             ? 'payments run through the Pioneer wallet via Pi.createPayment.'
-            : 'payments run through the sandbox lane — the same system calls, no Pi credentials involved.'),
+            : 'payments run through the sandbox lane — the same server calls, no Pi credentials involved.'),
       );
       setSignNote(
         live
@@ -298,7 +298,7 @@ export default function DemoPage() {
               One run through the whole claim: a payment intent is authorized deterministically{' '}
               <em>before</em> any settlement, the sealed receipt re-verifies identically on replay, and the
               day&rsquo;s receipts fold into one anchor root. In Pi Browser this uses your wallet; everywhere
-              else it drives the same system calls through the sandbox lane, and says so.
+              else it drives the same server calls through the sandbox lane, and says so.
             </p>
           </div>
 
@@ -393,7 +393,7 @@ const replay = replayPiVerification({ receipt, issuerPublicKeys, nowSeconds });
                   <button className="btn btn-ghost btn-sm" disabled={adBusy} onClick={() => void watchAd()}>
                     {adBusy ? 'Showing ad…' : 'Watch a rewarded ad'}
                   </button>
-                  <span className="tiny dim">{adNote || 'Reward is granted only after Pi mediator confirms system-side.'}</span>
+                  <span className="tiny dim">{adNote || 'Reward is granted only after Pi mediator confirms server-side.'}</span>
                 </div>
               </section>
             </div>
@@ -402,7 +402,7 @@ const replay = replayPiVerification({ receipt, issuerPublicKeys, nowSeconds });
       </main>
       <footer className="foot">
         <div className="wrap">
-          <span>CoreGuard Pi Verify · sandbox unless the system says live · VERIFIED != SAFE</span>
+          <span>CoreGuard Pi Verify · sandbox unless the server says live · VERIFIED != SAFE</span>
         </div>
       </footer>
     </PageChrome>
