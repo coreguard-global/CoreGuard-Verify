@@ -224,11 +224,12 @@ export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantF
   const platformFunded = profile.model === 'PLATFORM_FUNDED';
   const instantMicro = platformFunded ? (total * BigInt(profile.hybridInstantPct || 0)) / 100n : 0n;
   const upliftBps = termUpliftBps(termMonths || 0);
+  const feeWaived = profile.partnerTier === PARTNER_TIER_FOUNDING;
   let fees;
   if (platformFunded) {
-    const discountFeeBps = 250 + upliftBps;
-    const feeTotal = bpsOf(total, discountFeeBps);
-    const reserveMicro = toMicro(reserveContributionFor({ valueUsd: fromMicro(total), feeBps: discountFeeBps }), 'reserveContributionUsd');
+    const discountFeeBps = feeWaived ? 0 : 250 + upliftBps;
+    const feeTotal = feeWaived ? 0n : bpsOf(total, discountFeeBps);
+    const reserveMicro = feeWaived ? 0n : toMicro(reserveContributionFor({ valueUsd: fromMicro(total), feeBps: discountFeeBps }), 'reserveContributionUsd');
     fees = {
       kind: 'MERCHANT_DISCOUNT',
       merchantDiscountFeeBps: discountFeeBps,
@@ -238,10 +239,11 @@ export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantF
       platformNetUsd: fromMicro(feeTotal - reserveMicro),
       engineFeeUsd: '0',
       reserveCoverPremiumUsd: '0',
+      feeWaived,
     };
   } else {
-    const engineBps = engineFeeBpsForSettledUsd(settledMerchantFundedUsd) + upliftBps;
-    const engineMicro = bpsOf(total, engineBps);
+    const engineBps = feeWaived ? 0 : engineFeeBpsForSettledUsd(settledMerchantFundedUsd) + upliftBps;
+    const engineMicro = feeWaived ? 0n : bpsOf(total, engineBps);
     const premiumMicro = profile.reserveCover ? bpsOf(total, RESERVE_COVER_PREMIUM_BPS) : 0n;
     fees = {
       kind: 'ENGINE_FEE',
@@ -253,6 +255,7 @@ export function buildMerchantPayoutPreview({ profile, valueUsd, settledMerchantF
       reserveCoverPremiumUsd: fromMicro(premiumMicro),
       reserveContributionUsd: fromMicro(premiumMicro),
       merchantDiscountFeeUsd: '0',
+      feeWaived,
     };
   }
   return {
@@ -541,6 +544,47 @@ export function settledValueUsdFor(facilities, { merchantId, model } = {}) {
     micro += (total * BigInt(paid)) / BigInt(count);
   }
   return fromMicro(micro);
+}
+
+/**
+ * Founding partner program: the first FOUNDING_SLOTS settlement
+ * profiles ever created pay ZERO platform fees — forever, their slot
+ * never expires and never reprices. From slot 6 on, the standard rail
+ * economics apply (merchant-funded engine fee tiers; platform-funded
+ * merchant discount). The slot is stamped onto the profile at creation
+ * (partnerTier + partnerSlot) and quoted in every preview as feeWaived.
+ * CG Points still accrue for founding partners — points are engagement
+ * evidence, not a fee.
+ */
+export const FOUNDING_SLOTS = 5;
+export const PARTNER_TIER_FOUNDING = 'FOUNDING';
+export const PARTNER_TIER_STANDARD = 'STANDARD';
+
+export function partnerTierForSlot(slot) {
+  return Number.isInteger(slot) && slot >= 1 && slot <= FOUNDING_SLOTS ? PARTNER_TIER_FOUNDING : PARTNER_TIER_STANDARD;
+}
+
+export function partnerProgramView(profiles = []) {
+  const all = (profiles || []).slice().sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  const partners = all.map((p, i) => ({
+    merchantId: p.merchantId,
+    mallId: p.mallId || null,
+    ownerUsername: p.ownerUsername || null,
+    model: p.model,
+    tier: p.partnerTier || partnerTierForSlot(i + 1),
+    slot: p.partnerSlot || i + 1,
+    feeWaived: (p.partnerTier || partnerTierForSlot(i + 1)) === PARTNER_TIER_FOUNDING,
+    createdAt: p.createdAt || null,
+  }));
+  const foundingUsed = partners.filter((p) => p.tier === PARTNER_TIER_FOUNDING).length;
+  return {
+    foundingSlotsTotal: FOUNDING_SLOTS,
+    foundingSlotsUsed: foundingUsed,
+    foundingSlotsLeft: Math.max(0, FOUNDING_SLOTS - foundingUsed),
+    standardFromSlot: FOUNDING_SLOTS + 1,
+    partners,
+    note: 'First five partners pay zero platform fees forever. From partner 6, standard rail economics apply (merchant-funded engine tiers; platform-funded merchant discount). CG Points accrue for everyone.',
+  };
 }
 
 /**
