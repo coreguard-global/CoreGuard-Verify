@@ -1562,6 +1562,16 @@ export const AR: Record<string, string> = {
   "Pool balance": "رصيد الصندوق",
   "open funded exposure": "تعرض مموّل مفتوح",
   "cap": "الحد الأقصى",
+  "Founding partners": "الشركاء المؤسسون",
+  "Revenue settled (Pi)": "الإيرادات المسوّاة (Pi)",
+  "CG Points issued": "نقاط CG الصادرة",
+  "Partner program — live": "برنامج الشركاء — مباشر",
+  "founding slots left": "خانات التأسيس المتبقية",
+  "No partners yet. The first five settlement profiles get FOUNDING tier (zero fees forever).": "لسه مفيش شركاء. أول خمس ملفات تسوية بياخدوا درجة التأسيس (رسوم صفر للأبد).",
+  "Everything explained, one tap at a time": "كل شيء مشروح، بلمسة واحدة لكل موضوع",
+  "The details, when you want them": "التفاصيل، وقتما تريدها",
+  "The seal on every plan": "الختم على كل خطة",
+  "Check a payment receipt. No sign-in needed.": "تحقّق من إيصال الدفع، من غير ما تحتاج تسجّل دخول.",
 };
 
 /* Blocks whose English HTML mixes prose with inline <code> / <strong>. Kept as

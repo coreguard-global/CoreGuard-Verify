@@ -23,6 +23,13 @@ interface AdminOverview {
   bnplReserveUsd: string;
   bnplOpenValueUsd: string;
   reserveStatus: string;
+  partnersProgram?: {
+    foundingSlotsUsed: number;
+    foundingSlotsLeft: number;
+    partners: Array<{ merchantId: string; model: string; tier: string; slot: number; feeWaived: boolean }>;
+  };
+  revenue?: { accruals: number; settledPi: number; accruedPi: number };
+  settlement?: { cgPoints?: { points: string } };
 }
 
 type ViewState = 'loading' | 'signin' | 'restricted' | 'ok';
@@ -137,7 +144,60 @@ export default function AdminPage() {
                     <span className="value">{data.metrics.directDealsAwaiting}</span>
                   </div>
                 </div>
+                <div className="card card-tight">
+                  <div className="kpi">
+                    <span className="label">Founding partners</span>
+                    <span className="value">{data.partnersProgram?.foundingSlotsUsed ?? 0}/5</span>
+                  </div>
+                </div>
+                <div className="card card-tight">
+                  <div className="kpi">
+                    <span className="label">Revenue settled (Pi)</span>
+                    <span className="value">{data.revenue?.settledPi ?? 0}</span>
+                  </div>
+                </div>
+                <div className="card card-tight">
+                  <div className="kpi">
+                    <span className="label">CG Points issued</span>
+                    <span className="value">{data.settlement?.cgPoints?.points ?? '0'}</span>
+                  </div>
+                </div>
               </div>
+
+              <section className="card mt-14">
+                <div className="card-hd">
+                  <h3>Partner program — live</h3>
+                  <span className="pill pill-orange">{data.partnersProgram?.foundingSlotsLeft ?? 0} founding slots left</span>
+                </div>
+                {(data.partnersProgram?.partners?.length ?? 0) === 0 ? (
+                  <p className="small muted">No partners yet. The first five settlement profiles get FOUNDING tier (zero fees forever).</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="matrix table-api">
+                      <thead>
+                        <tr>
+                          <th>Slot</th>
+                          <th>Store</th>
+                          <th>Model</th>
+                          <th>Tier</th>
+                          <th>Fees</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(data.partnersProgram?.partners || []).map((p) => (
+                          <tr key={p.merchantId + p.slot}>
+                            <td>#{p.slot}</td>
+                            <td>{p.merchantId}</td>
+                            <td>{p.model}</td>
+                            <td>{p.tier}</td>
+                            <td>{p.feeWaived ? 'waived (founding)' : 'standard'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
 
               <section className="card mt-14">
                 <div className="card-hd">

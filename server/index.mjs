@@ -46,7 +46,7 @@ import {
 import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepaymentPassport } from './repayment-shield.mjs';
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
-import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
+import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, partnerProgramView, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
 import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, guaranteeCoverForDefault, openBnplValueUsd, openFundedExposureUsd, planBnpl, planMicroHedgeSlices, planSellerGuarantee, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
@@ -2466,7 +2466,16 @@ function accrueRebateCredit(username, amountPi, source, dedupeKey) {
   return credit;
 }
 
+/** Founding partners (slots 1..5) pay zero platform fees — forever. */
+function isFoundingUsername(username) {
+  const key = String(username || '').toLowerCase().replace(/^sandbox_/, '');
+  return (db().settlementProfiles || []).some(
+    (p) => p.partnerTier === 'FOUNDING' && String(p.ownerUsername || '').toLowerCase().replace(/^sandbox_/, '') === key,
+  );
+}
+
 function accruePlatformFee({ kind, invoiceId = null, receiptId = null, dedupeKey, fromUsername, grossPi, flatPi = null }) {
+  if (isFoundingUsername(fromUsername)) return null;
   db().platformFees ??= [];
   const key = dedupeKey || (receiptId ? `receipt:${receiptId}` : null);
   if (!key || db().platformFees.some((f) => f.dedupeKey === key)) return null;
@@ -3465,6 +3474,25 @@ route('GET', '/api/admin/overview', async (req, res, ctx) => {
       instructionsIssued: (db().facilities || []).filter((f) => f.settlementInstruction).length,
       cgPoints: computeCgPoints(db().facilities || []),
     },
+    partnersProgram: partnerProgramView(db().settlementProfiles || []),
+    revenue: (() => {
+      const fees = db().platformFees || [];
+      const settled = fees.filter((f) => f.status === 'settled');
+      const accrued = fees.filter((f) => f.status === 'accrued');
+      const sumPi = (rows) => rows.reduce((a, f) => a + Number(f.feePi || 0), 0);
+      const byKind = {};
+      for (const f of fees) {
+        byKind[f.kind] = byKind[f.kind] || { accruedPi: 0, settledPi: 0 };
+        if (f.status === 'settled') byKind[f.kind].settledPi += Number(f.feePi || 0);
+        else byKind[f.kind].accruedPi += Number(f.feePi || 0);
+      }
+      return { accruals: fees.length, settledCount: settled.length, settledPi: Math.round(sumPi(settled) * 100) / 100, accruedPi: Math.round(sumPi(accrued) * 100) / 100, byKind };
+    })(),
+    live: {
+      generatedAt: new Date().toISOString(),
+      refreshSeconds: 30,
+      note: 'Computed live from sealed evidence on every request — never a stored counter.',
+    },
   });
 });
 
@@ -3650,6 +3678,8 @@ route('POST', '/api/partners/settlement-profile', async (req, res, ctx) => {
     Object.assign(rec, normalized, { updatedAt: nowIso });
   } else {
     created = true;
+    // Founding partner program: slots 1..5 pay zero fees forever.
+    const slot = (db().settlementProfiles || []).length + 1;
     rec = {
       id: newId('cprofile'),
       ownerUid: ctx.session.uid,
@@ -3659,6 +3689,8 @@ route('POST', '/api/partners/settlement-profile', async (req, res, ctx) => {
       walletRotatedAt: null,
       createdAt: nowIso,
       updatedAt: nowIso,
+      partnerSlot: slot,
+      partnerTier: slot <= 5 ? 'FOUNDING' : 'STANDARD',
       ...normalized,
     };
     db().settlementProfiles.unshift(rec);
@@ -3734,9 +3766,12 @@ route('GET', '/api/partners/wall', async (req, res) => {
       offer: w.offer || null,
       category: w.category || null,
       ...(prof ? fundingBadge(prof.model) : { fundingModel: null, badge: null }),
+      tier: prof ? (prof.partnerTier || null) : null,
+      slot: prof ? (prof.partnerSlot || null) : null,
+      feeWaived: prof ? prof.partnerTier === 'FOUNDING' : false,
     };
   });
-  json(res, 200, { partners, count: partners.length }, cors);
+  json(res, 200, { partners, count: partners.length, program: partnerProgramView(db().settlementProfiles || []) }, cors);
 });
 
 route('POST', '/api/bnpl/quote', async (req, res, ctx) => {

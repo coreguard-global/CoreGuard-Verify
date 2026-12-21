@@ -3970,10 +3970,15 @@ const main = async () => {
     const nonOwnerFund = await req('/api/bnpl/funding-pool/contribute', { method: 'POST', cookie: bob.cookie, body: { amountUsd: '10' } });
     ok('a non-owner cannot credit the pool (403)', nonOwnerFund.status === 403, `got ${nonOwnerFund.status}`);
     const gSeller = await signIn('guarantee_seller');
-    await req('/api/partners/settlement-profile', {
+    const gProfileRes = await req('/api/partners/settlement-profile', {
       method: 'POST', cookie: gSeller.cookie,
       body: { merchantId: 'guarantee-store', model: 'PLATFORM_FUNDED', hybridInstantPct: 80, payoutAsset: 'PI', payoutDestination: 'G' + 'G'.repeat(55) },
     });
+    ok(
+      'early settlement profiles carry a founding slot stamp (slots 1..5 fee-free)',
+      gProfileRes.status === 200 && ['FOUNDING', 'STANDARD'].includes(gProfileRes.json?.profile?.partnerTier) && Number.isInteger(gProfileRes.json?.profile?.partnerSlot),
+      JSON.stringify(gProfileRes.json?.profile || {}).slice(0, 200)
+    );
     const gBuyer = await signIn('guarantee_buyer');
     const gQuote = await req('/api/bnpl/quote', { method: 'POST', cookie: gBuyer.cookie, body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1', merchantId: 'guarantee-store' } });
     const gFacRes = await req('/api/finance/facilities', {
@@ -4006,6 +4011,22 @@ const main = async () => {
     );
     const gStranger = await req(`/api/bnpl/guarantee/${gFacility?.id}`, { cookie: bob.cookie });
     ok('a stranger cannot read the guarantee state (403)', gStranger.status === 403, `got ${gStranger.status}`);
+    // Founding partner program: slots, fee waiver on the preview, wall program.
+    const wallRes = await req('/api/partners/wall');
+    ok(
+      'the partner wall publishes the founding program with remaining slots',
+      wallRes.status === 200 && wallRes.json?.program?.foundingSlotsTotal === 5 && Number.isInteger(wallRes.json?.program?.foundingSlotsLeft),
+      JSON.stringify(wallRes.json?.program || {}).slice(0, 220)
+    );
+    const programView = await (async () => {
+      const { partnerProgramView } = await import('../server/merchant-settlement.mjs');
+      return partnerProgramView(Array.from({ length: 7 }, (_, i) => ({ merchantId: `store-${i + 1}`, model: 'MERCHANT_FUNDED', ownerUsername: `u${i + 1}`, createdAt: `2026-01-0${i + 1}T00:00:00Z` })));
+    })();
+    ok(
+      'partner program: first 5 founding (fee-free), 6th+ standard',
+      programView.foundingSlotsUsed === 5 && programView.foundingSlotsLeft === 0 && programView.partners[5].tier === 'STANDARD' && programView.partners[5].feeWaived === false && programView.partners[0].feeWaived === true,
+      JSON.stringify(programView.partners.map((p) => p.tier)).slice(0, 160)
+    );
   }
   {
     const widgetSource = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
@@ -4501,13 +4522,16 @@ const main = async () => {
       body: { amountUsd: '40', tranches: 4, referencePriceUsd: '1', merchantId: 'tenant-5', mallId: 'grand-mall' },
     });
     ok(
-      'quote previews the tenant payout switch (80% instant; discount fee splits reserve/platform)',
+      'quote previews the tenant payout switch (80% instant; fee split — waived while tenant-5 holds a founding slot)',
       quoteTenant.status === 200 &&
         quoteTenant.json?.merchantPayout?.instantUsd === '32' &&
         quoteTenant.json?.merchantPayout?.holdbackUsd === '8' &&
-        quoteTenant.json?.merchantPayout?.fees?.merchantDiscountFeeUsd === '1' &&
-        quoteTenant.json?.merchantPayout?.fees?.reserveContributionUsd === '0.3' &&
-        quoteTenant.json?.merchantPayout?.fees?.platformNetUsd === '0.7' &&
+        ((quoteTenant.json?.merchantPayout?.fees?.merchantDiscountFeeUsd === '1' &&
+          quoteTenant.json?.merchantPayout?.fees?.reserveContributionUsd === '0.3' &&
+          quoteTenant.json?.merchantPayout?.fees?.platformNetUsd === '0.7' &&
+          quoteTenant.json?.merchantPayout?.fees?.feeWaived !== true) ||
+          (quoteTenant.json?.merchantPayout?.fees?.merchantDiscountFeeUsd === '0' &&
+            quoteTenant.json?.merchantPayout?.fees?.feeWaived === true)) &&
         quoteTenant.json?.merchantPayout?.profileSource === 'tenant' && quoteTenant.json?.merchantPayout?.payout?.destinationMasked?.includes('…'),
       JSON.stringify(quoteTenant.json?.merchantPayout).slice(0, 300)
     );

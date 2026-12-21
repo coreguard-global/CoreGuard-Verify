@@ -709,6 +709,12 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required') },
       },
     },
+    '/api/partners/wall': {
+      get: {
+        summary: 'Public partner wall: registered stores with funding badge, founding tier/slot and fee-waiver flag, plus the partner program (first 5 founding slots fee-free forever)',
+        responses: { 200: json(free) },
+      },
+    },
     '/api/admin/overview': {
       get: {
         summary: 'Owner-only administration overview (configured owner Pi username): known Pioneers, installment plans, total/outstanding Pi, and who currently owes what',
@@ -761,7 +767,7 @@ export const OPENAPI_SPEC = {
     },
     '/api/partners/wall': {
       get: {
-        summary: 'Public partners wall data: widget-registered partners (self-declared, verified:false) for the marketing wall',
+        summary: 'Public partners wall data: widget-registered partners (self-declared, verified:false) with funding badge + founding tier/slot/fee-waiver, plus the partner program (first 5 founding slots fee-free forever)',
         responses: { 200: json(free) },
       },
     },
