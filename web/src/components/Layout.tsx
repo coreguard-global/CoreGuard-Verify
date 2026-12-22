@@ -525,7 +525,7 @@ function MobileMenu({
               )}
               <a className="menu-hero" href="/bnpl" onClick={onClose}>
                 <span className="menu-hero-coin" aria-hidden="true" data-no-i18n>
-                  π
+                  <PiCoin size={24} />
                 </span>
                 <span>
                   <strong>{t('Buy now, pay later')}</strong>
@@ -788,7 +788,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
                 aria-expanded={idOpen}
                 onClick={() => setIdOpen((v) => !v)}
               >
-                <span className="me-pi" aria-hidden="true">π</span>
+                <span className="me-pi" aria-hidden="true"><PiCoin size={22} /></span>
                 <span className="me-name" dir="ltr">@{meUsername}</span>
                 <span className="me-caret" aria-hidden="true">▾</span>
               </button>
@@ -808,7 +808,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
               disabled={idBusy}
               onClick={() => void handleHeaderSignIn()}
             >
-              <span className="me-pi" aria-hidden="true">π</span>
+              <span className="me-pi" aria-hidden="true"><PiCoin size={22} /></span>
               <span className="nav-signin-label">{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
             </button>
           )}
@@ -836,7 +836,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
                 {meUsername ? (
                   <>
                     <span className="me-chip" title={meUsername}>
-                      <span className="me-pi" aria-hidden="true">π</span>
+                      <span className="me-pi" aria-hidden="true"><PiCoin size={22} /></span>
                       <span className="me-name" dir="ltr">@{meUsername}</span>
                     </span>
                     <a href="/installments" className="btn btn-ghost btn-sm"><NavIcon name="installments" /><span>{t('My installments')}</span>{dueCount > 0 && <span className="pill pill-orange" data-no-i18n>{dueCount}</span>}</a>
@@ -851,7 +851,7 @@ export function Header({ extraLinks = [] }: { extraLinks?: Array<{ href: string;
                     disabled={idBusy}
                     onClick={() => void handleHeaderSignIn()}
                   >
-                    <span className="me-pi" aria-hidden="true">π</span>
+                    <span className="me-pi" aria-hidden="true"><PiCoin size={22} /></span>
                     <span>{idBusy ? t('Signing in…') : t('Sign in with Pi')}</span>
                   </button>
                 )}
@@ -1025,19 +1025,20 @@ export function ToastHost() {
  * The static HTML shells render this same view before React mounts, so the
  * app has one transition screen, not two.
  */
-function Splash({ visible, leaving }: { visible: boolean; leaving: boolean }) {
+function Splash({ visible, leaving, close }: { visible: boolean; leaving: boolean; close: () => void }) {
+  let arabic = currentLang() === 'ar';
+  try { arabic = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('cg_lang') || 'en') === 'ar'; } catch {}
   if (!visible) return null;
   return (
-    <div className={`splash${leaving ? ' splash-leaving' : ''}`} aria-hidden="true">
+    <div className={`splash${leaving ? ' splash-leaving' : ''}`} role="status" aria-live="polite">
       <div className="splash-in">
         <img className="splash-logo" src="/assets/brand/shield-fire.png" srcSet="/assets/brand/shield-fire-208.webp" alt="" width={104} height={104} />
         <div className="splash-word">
           Core<span>Guard</span>
         </div>
-        <div className="splash-phrase">Value comes from daily use</div>
-        <div className="splash-bar">
-          <span />
-        </div>
+        <div className="splash-phrase" data-no-i18n dir={arabic ? 'rtl' : 'ltr'}>{arabic ? 'القيمة تأتي من الاستخدام اليومي' : 'Value comes from daily use'}</div>
+        <div className="splash-bar" aria-hidden="true"><span /></div>
+        <button type="button" className="splash-skip" data-no-i18n onClick={close}>{arabic ? 'ادخل التطبيق' : 'Enter app'}</button>
       </div>
     </div>
   );
@@ -1306,12 +1307,11 @@ export function PageChrome({
   footer?: 'base' | 'full' | 'line' | 'none';
   extraLinks?: Array<{ href: string; label: string }>;
 }) {
-  // The brand splash is a first-visit moment, not a toll on every click.
-  // Within one session it plays once; after that a page opens immediately.
+  // Readable first arrival; brief, skippable navigation transitions.
   // The static shell still shows it before React mounts, so there is no flash.
   const [splash, setSplash] = useState(() => {
     try {
-      return sessionStorage.getItem('cg_splash_seen') !== '1';
+      return true;
     } catch {
       return true;
     }
@@ -1322,13 +1322,15 @@ export function PageChrome({
 
   useEffect(() => {
     if (!splash) return;
+    let first = true;
     try {
+      first = sessionStorage.getItem('cg_splash_seen') !== '1';
       sessionStorage.setItem('cg_splash_seen', '1');
     } catch {
       /* private mode: the splash still plays, it just is not remembered */
     }
-    const t1 = setTimeout(() => setLeaving(true), 240);
-    const t2 = setTimeout(() => setSplash(false), 520);
+    const t1 = setTimeout(() => setLeaving(true), first ? 1600 : 650);
+    const t2 = setTimeout(() => setSplash(false), first ? 1960 : 1010);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -1350,7 +1352,7 @@ export function PageChrome({
       <ToastHost />
       <ScrollFx />
       {!splash && <QuickTour />}
-      <Splash visible={splash} leaving={leaving} />
+      <Splash visible={splash} leaving={leaving} close={() => setSplash(false)} />
     </ConfigProvider>
   );
 }

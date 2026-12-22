@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {PRICE_MIN, PRICE_MAX, TRANCHE_OPTIONS, clampPreviewPrice, priceToSlider, sliderToPrice} from '../web/src/lib/living-plan-preview';
+assert.equal(PRICE_MIN, 0.01);
+assert.equal(PRICE_MAX, 314159);
+assert.equal(clampPreviewPrice(0), 0.01);
+assert.equal(clampPreviewPrice(400000), 314159);
+assert.equal(Math.max(...TRANCHE_OPTIONS), 3 * 12);
+assert.equal(sliderToPrice(0), 0.01);
+assert.equal(sliderToPrice(1000), 314159);
+for (const price of [0.01,1,100,314159]) assert.equal(sliderToPrice(priceToSlider(price)), price);
+console.log('11 checks passed: 36 months, price bounds, synchronized slider.');

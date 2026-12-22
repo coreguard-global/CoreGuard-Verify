@@ -14,17 +14,15 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { copyText, toast } from '../lib/api';
 import { tf } from '../lib/i18n';
 import { PiCoin } from './bits';
+import { PRICE_MIN, PRICE_MAX, TRANCHE_OPTIONS, clampPreviewPrice, priceToSlider, sliderToPrice } from '../lib/living-plan-preview';
 
 const SIGNING_PRICE = 1;
 const BAND_PCT = 20;
-const PRICE_MIN = 0.05;
-const PRICE_MAX = 5;
-const TRANCHE_OPTIONS = [2, 4, 6, 12];
 
 const money = (n: number): string =>
   `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pi = (n: number): string =>
-  `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Pi`;
+  `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 })} Pi`;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -39,6 +37,8 @@ export function LivingPlan() {
   const [amount, setAmount] = useState(100);
   const [tranches, setTranches] = useState(4);
   const [price, setPrice] = useState(1);
+  const [priceText, setPriceText] = useState('1');
+  const changePrice = (n: number) => { const value = clampPreviewPrice(n); setPrice(value); setPriceText(String(value)); }; 
   const [persona, setPersona] = useState<'buyer' | 'seller'>('buyer');
   const [busy, setBusy] = useState(false);
 
@@ -185,6 +185,7 @@ export function LivingPlan() {
     }
   }, [busy, plan]);
 
+  const slider = priceToSlider(plan.price);
   const nodes = Array.from({ length: plan.tranches }, (_, i) => i + 1);
 
   return (
@@ -254,19 +255,22 @@ export function LivingPlan() {
             <span className="lp-chip-note">payments</span>
           </div>
           <label className="lp-field" htmlFor="lp-price">
-            <span>Pi price at payment</span>
+            <span>Hypothetical Pi price (USD)</span>
             <span className="lp-value">{money(plan.price)}</span>
           </label>
           <input
             id="lp-price"
             type="range"
-            min={PRICE_MIN}
-            max={PRICE_MAX}
-            step={0.01}
-            value={plan.price}
-            onChange={(e) => setPrice(Number(e.target.value))}
+            min={0}
+            max={1000}
+            step={1}
+            value={slider}
+            onChange={(e) => changePrice(sliderToPrice(Number(e.target.value)))}
             aria-valuetext={money(plan.price)}
           />
+          <label htmlFor="lp-price-input">Enter a Pi price in USD</label>
+          <input id="lp-price-input" type="number" inputMode="decimal" min={PRICE_MIN} max={PRICE_MAX} step="0.01" value={priceText} onChange={(e) => { setPriceText(e.target.value); const n = Number(e.target.value); if(e.target.value && Number.isFinite(n) && n >= PRICE_MIN && n <= PRICE_MAX) setPrice(n); }} onBlur={() => changePrice(Number(priceText) || plan.price)} />
+          <p className="lp-hint">Preview only. Not a market price or a payment quote. Monthly preview: up to 36 months (3 years).</p>
           <p className="lp-hint">
             {tf('Signing reference {price}. The 20% band caps the buyer at {cap} per payment and floors the seller at {floor}.', {
               price: money(SIGNING_PRICE),
@@ -303,23 +307,23 @@ export function LivingPlan() {
               <span
                 className="lp-band-marker"
                 style={{
-                  left: `${Math.min(96, Math.max(2, ((plan.price - PRICE_MIN) / (PRICE_MAX - PRICE_MIN)) * 100))}%`,
+                  left: `${Math.min(96, Math.max(2, slider / 10))}%`,
                 }}
               />
             </div>
-            <div className="lp-track" style={{ ['--n' as string]: nodes.length }}>
+            <div className="lp-track-scroll" role="region" aria-label="Monthly installment timeline" tabIndex={0}><div className="lp-track" style={{ ['--n' as string]: nodes.length }}>
               {nodes.map((n) => (
                 <div className="lp-node" key={n}>
                   <span className="lp-node-dot" aria-hidden="true" />
-                  <span className="lp-node-month">M{n}</span>
-                  {plan.tranches <= 6 && (
+                  <span className="lp-node-month">{tf('Month {n}', { n })}</span>
+                  {(
                     <span className="lp-node-amount">
                       <PiCoin size={13} /> {pi(plan.payPi).replace(' Pi', '')}
                     </span>
                   )}
                 </div>
               ))}
-            </div>
+            </div></div>
             <p className="lp-band-caption">
               {persona === 'buyer'
                 ? tf('{n} payments. Total now {now}; total cap {cap}.', {

@@ -6,6 +6,7 @@
  * payment, a plan or a receipt.
  */
 
+import { PiCoin } from './bits';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useConfig } from '../lib/config';
 import { formatUptime, useLaneHealth } from '../lib/lane';
@@ -577,7 +578,7 @@ export function MobileDock() {
           aria-current={activePath(item.href) ? 'page' : undefined}
         >
           <span className="dock-icon">
-            <TabIcon name={item.icon} />
+            {item.icon === 'pi' ? <PiCoin size={28} /> : <TabIcon name={item.icon} />}
           </span>
           <span className="dock-label">{item.label}</span>
         </a>

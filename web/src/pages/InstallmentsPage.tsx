@@ -9,6 +9,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { PiCoin } from '../components/bits';
 import { PageChrome } from '../components/Layout';
 import { api, copyText, toast } from '../lib/api';
 import { currentLang, onLangChange, t, tf } from '../lib/i18n';
@@ -471,7 +472,7 @@ export default function InstallmentsPage() {
     if (!mine.length) {
       return (
         <div className="ins-empty">
-          <span className="ins-empty-ic" aria-hidden="true">π</span>
+          <span className="ins-empty-ic" aria-hidden="true"><PiCoin size={28} /></span>
           <strong>{t(owed ? 'Nobody owes you installments yet.' : 'You have no installments to pay.')}</strong>
           <p>{t(owed ? 'When you sell in installments or record a sanad, each person and what they owe you appears here.' : 'When you buy now and pay later with Pi, every purchase and its installments appear here.')}</p>
           {owed ? (
@@ -495,7 +496,7 @@ export default function InstallmentsPage() {
           const s = summarize(p.groups);
           return (
             <button type="button" key={p.key} className="ins-row" onClick={() => go({ view, place: p.key })}>
-              <span className="ins-ic ins-avatar" aria-hidden="true" data-no-i18n>{p.handle ? 'π' : (p.name.match(/[A-Za-z0-9\u0600-\u06FF]/)?.[0] || '•').toUpperCase()}</span>
+              <span className="ins-ic ins-avatar" aria-hidden="true" data-no-i18n>{p.handle ? <PiCoin size={22} /> : (p.name.match(/[A-Za-z0-9\u0600-\u06FF]/)?.[0] || '•').toUpperCase()}</span>
               <span className="ins-main">
                 <strong><bdi dir={p.handle ? 'ltr' : undefined}>{placeName(p)}</bdi></strong>
                 <small>{t(p.kind)}{p.mall && <> · <bdi>{p.mall}</bdi></>} · {tf(owed ? '{n} deals' : '{n} purchases', { n: p.groups.length })}</small>
@@ -534,7 +535,7 @@ export default function InstallmentsPage() {
 
           {user === null && (
             <div className="ins-empty">
-              <span className="ins-empty-ic" aria-hidden="true">π</span>
+              <span className="ins-empty-ic" aria-hidden="true"><PiCoin size={28} /></span>
               <strong>{t('Sign in to see your installments')}</strong>
               <p>{t('Your installments are private. Sign in with your Pi account and they appear here.')}</p>
               <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void signIn()}>

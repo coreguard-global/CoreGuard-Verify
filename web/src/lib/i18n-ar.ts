@@ -3,6 +3,12 @@
 /* Arabic dictionary (AR) + rich blocks (AR_HTML). English is the source. */
 
 export const AR: Record<string, string> = {
+  'Hypothetical Pi price (USD)': 'السعر التقديري لـPi بالدولار',
+  'Enter a Pi price in USD': 'اكتب سعر Pi بالدولار',
+  'Preview only. Not a market price or a payment quote. Monthly preview: up to 36 months (3 years).': 'معاينة فقط، وليست سعر السوق أو عرض دفع. أقساط شهرية للمعاينة حتى ٣٦ شهرًا (٣ سنين).',
+  'Monthly installment timeline': 'الجدول الشهري للأقساط',
+  'Month {n}': 'شهر {n}',
+
   "API REFERENCE · OPENAPI": "مرجع البرمجة · OPENAPI",
   "Tap any group to expand, or filter below.": "اضغط على أي مجموعة لفتحها، أو ابحث بالأسفل.",
   "How a documented promise works, what it protects, and why not just pay directly.": "كيف يعمل السند الموثّق، وما الذي يحميه، ولماذا لا يكفي التحويل المباشر.",

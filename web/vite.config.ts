@@ -37,7 +37,8 @@ function brandPreloader() {
   return {
     name: 'cg-brand-preloader',
     transformIndexHtml(html: string) {
-      return html.replace(/^.*<div id="root">.*data-cg-loading.*$/m, screen);
+      const boot = `<script>(function(){try{var l=new URLSearchParams(location.search).get('lang')||localStorage.getItem('cg_lang')||'en';var e=document.querySelector('.splash-phrase');if(e){e.textContent=l==='ar'?'القيمة تأتي من الاستخدام اليومي':'Value comes from daily use';e.dir=l==='ar'?'rtl':'ltr';}}catch(e){}})();</script>`;
+      return html.replace(/^.*<div id="root">.*data-cg-loading.*$/m, screen + boot);
     },
   };
 }

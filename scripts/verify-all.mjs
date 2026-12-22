@@ -3467,15 +3467,15 @@ const main = async () => {
     );
     const widgetSource2 = readFileSync(join(ROOT, 'web/public/sdk/cg-bnpl-widget.js'), 'utf8');
     ok(
-      'the embeddable widget shows the full official Pi Network lockup uncropped (v1.5.0)',
-      widgetSource2.includes('pi-network-official.png') && widgetSource2.includes('pimark-img') && widgetSource2.includes('1.5.0'),
+      'the embeddable widget shows a compact official Pi currency symbol (v1.5.0)',
+      widgetSource2.includes('viewBox=') && widgetSource2.includes('#7009a0') && widgetSource2.includes('pimark-img') && widgetSource2.includes('1.5.0'),
       'see web/public/sdk/cg-bnpl-widget.js'
     );
     const bitsSource = readFileSync(join(ROOT, 'web/src/components/bits.tsx'), 'utf8');
     const piCoinBlock = bitsSource.slice(bitsSource.indexOf('export function PiCoin'), bitsSource.indexOf('export function BrandCoin'));
     ok(
       'amounts carry the Pi currency mark (π disc), never our G-coin (brand art stays out of money figures)',
-      piCoinBlock.includes('pi-network-official.png') && !piCoinBlock.includes('coin-g') && !piCoinBlock.includes('pi-amount-mark') && bitsSource.includes('export function BrandCoin'),
+      piCoinBlock.includes('viewBox=') && piCoinBlock.includes('var(--pi-purple)') && !piCoinBlock.includes('coin-g') && !piCoinBlock.includes('pi-amount-mark') && bitsSource.includes('export function BrandCoin'),
       'see web/src/components/bits.tsx'
     );
     const gateSource = readFileSync(join(ROOT, 'web/src/components/SignInGate.tsx'), 'utf8');
