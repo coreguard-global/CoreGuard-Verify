@@ -124,8 +124,13 @@ export function richHtml(key: string): string | null {
  *  strings are keyed in UPPERCASE in the dictionaries while the JSX renders
  *  them sentence-case (uppercased only visually). Exact match wins; the
  *  case variants are fallbacks, never overrides. */
+const SRV = /\b([Ss])erver(s?)\b/g;
+/** The product says "system" everywhere; text that arrives from the API with
+ *  the older wording is shown (and looked up) with the product wording. */
+const sys = (text: string): string => text.replace(SRV, (_, c: string, plural: string) => (c === 'S' ? 'S' : 's') + 'ystem' + plural);
+
 function dictLookup(dict: LocaleDict, key: string): string | undefined {
-  const direct = dict.plain[key] || dict.plain[key.toUpperCase()] || dict.plain[key.toLowerCase()];
+  const direct = dict.plain[key] || dict.plain[key.toUpperCase()] || dict.plain[key.toLowerCase()] || dict.plain[sys(key)];
   if (direct || !/\d/.test(key)) return direct;
   // Counted phrases ("3 installments", "125 Pi — …") share one entry keyed
   // with {n}; the numbers are put back in order, never translated.
@@ -176,6 +181,16 @@ function translateParts(el: Element, dict: LocaleDict): void {
 }
 
 function translateElement(el: Element): void {
+  if (lang === 'en') {
+    if (el.closest(SKIP)) return;
+    for (const node of el.childNodes) {
+      if (node.nodeType !== 3) continue;
+      const value = node.nodeValue ?? '';
+      const next = sys(value);
+      if (next !== value) node.nodeValue = next;
+    }
+    return;
+  }
   const dict = activeDict();
   if (!dict) return;
   if (el.closest(SKIP)) return;
@@ -236,7 +251,7 @@ function translateTree(root: Element): void {
 function observe(): void {
   if (observer) return;
   observer = new MutationObserver((records) => {
-    if (applying || lang === 'en') return;
+    if (applying) return;
     applying = true;
     try {
       for (const record of records) {
@@ -311,7 +326,7 @@ export async function initI18n(): Promise<Lang> {
   notifyLang();
   document.documentElement.lang = lang;
   document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';
-  if (lang !== 'en' && document.body) {
+  if (document.body) {
     translateTree(document.body);
     observe();
   }

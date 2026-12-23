@@ -7,7 +7,6 @@ import { currentLang, onLangChange, setLang, t, type Lang } from '../lib/i18n';
 import { loadConfig, piBridgeLikely, signInWithPi, startOAuthSignIn } from '../lib/session';
 import { ConfigProvider, useConfig } from '../lib/config';
 import { formatUptime, useLaneHealth } from '../lib/lane';
-import { COVERAGE } from '../lib/i18n-coverage';
 import { CommandDesk, LaneRail, MobileDock, ProductMega, PRODUCT_GROUPS } from './AppChrome';
 import type { ToastDetail } from '../lib/api';
 import './experience.css';
@@ -21,7 +20,7 @@ export function ModeChip({ prefix }: { prefix?: boolean }) {
   const cls = cfg?.mode === 'live' ? 'live' : 'sandbox';
   const title = cfg
     ? cfg.mode === 'live'
-      ? 'Live Pi Platform API credentials detected — Server API Key stays on the server.'
+      ? 'Live Pi Platform API credentials detected — Pi API key stays on the system.'
       : 'Sandbox: deterministic local Pi ledger. No real Pi moves, no credentials in the repo.'
     : undefined;
   return (
@@ -129,7 +128,7 @@ export function NavIcon({ name }: { name?: string }) {
     case 'roadmap':
       return (<svg {...common}><path d="M5 21V4" /><path d="M5 4.5h11l-2.4 3.7L16 12H5" /></svg>);
     case 'brand':
-      return (<svg {...common}><path d="M7 3.8h10L20.5 9 12 20.5 3.5 9 7 3.8Z" /><path d="M3.5 9h17M12 20.5 9 9l2-5.2M12 20.5 15 9l-2-5.2" /></svg>);
+      return (<img src="/assets/brand/shield-64.png" width={20} height={20} alt="" />);
     case 'profile':
       return (<svg {...common}><circle cx="11" cy="8" r="3.4" /><path d="M4.5 20c.8-3.4 3.1-5.1 6.5-5.1 1.5 0 2.8.4 3.9 1.1" /><path d="m15.5 17.5 1.8 1.8 3.4-3.8" /></svg>);
     case 'admin':
@@ -313,9 +312,6 @@ export function LangSwitch() {
         </svg>
         <span className="lang-native" lang={lang}>{current.native}</span>
         <span className="lang-short" aria-hidden="true">{current.short}</span>
-        <span className={`lang-btn-meter${COVERAGE[current.code] < 100 ? ' beta' : ''}`} aria-hidden="true">
-          {COVERAGE[current.code]}%
-        </span>
         <span className="lang-caret" aria-hidden="true">
           ▾
         </span>
@@ -340,12 +336,7 @@ export function LangSwitch() {
               onClick={() => pick(l.code)}
             >
               <span className="lang-option-name">{l.native}</span>
-              <span className={`lang-option-code${COVERAGE[l.code] < 100 ? ' beta' : ''}`}>
-                {l.short} · {COVERAGE[l.code]}%{COVERAGE[l.code] < 100 ? ' · BETA' : ''}
-              </span>
-              <span className="lang-meter" aria-hidden="true">
-                <i style={{ width: `${COVERAGE[l.code]}%` }} />
-              </span>
+              <span className="lang-option-code">{l.short}</span>
               {l.code === lang && (
                 <span className="lang-option-check" aria-hidden="true">
                   ✓
@@ -353,9 +344,6 @@ export function LangSwitch() {
               )}
             </button>
           ))}
-          <p className="lang-note">
-            Coverage is measured against the core interface strings. A Beta language falls back to English for the rest.
-          </p>
         </div>
       )}
     </div>
@@ -1087,7 +1075,7 @@ class PageErrorBoundary extends React.Component<
             <h2>This page hit a snag</h2>
             <p>
               Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and
-              installments are safe on the server.
+              installments are safe on the system.
             </p>
             {this.state.message && (
               <p className="tiny dim mono" dir="ltr" style={{ overflowWrap: 'anywhere', marginTop: 12 }}>
@@ -1148,38 +1136,11 @@ function ScrollFx() {
     window.addEventListener('resize', onScroll);
     paint();
 
-    let io: IntersectionObserver | null = null;
-    let timer = 0;
-    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!calm && 'IntersectionObserver' in window) {
-      io = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) {
-            if (!e.isIntersecting) continue;
-            (e.target as HTMLElement).dataset.rv = '1';
-            io?.unobserve(e.target);
-          }
-        },
-        { rootMargin: '0px 0px -5% 0px' },
-      );
-      timer = window.setTimeout(() => {
-        document
-          .querySelectorAll<HTMLElement>('main .section-hd, main .card, main .qs-tile, main .fold, main .hero-banner')
-          .forEach((el) => {
-            if (el.dataset.rv || el.closest('[data-rv]')) return;
-            // Only what is still below the screen waits; nothing visible is ever hidden.
-            if (el.getBoundingClientRect().top < window.innerHeight) return;
-            el.dataset.rv = '0';
-            io?.observe(el);
-          });
-      }, 350);
-    }
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       if (raf) cancelAnimationFrame(raf);
-      clearTimeout(timer);
-      io?.disconnect();
+
       document.querySelectorAll<HTMLElement>("[data-rv='0']").forEach((el) => {
         el.dataset.rv = '1';
       });

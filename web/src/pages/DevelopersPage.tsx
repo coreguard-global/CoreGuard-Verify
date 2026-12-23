@@ -8,7 +8,7 @@ import { api, toast } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
 
 const CAP_LABELS: Record<string, string> = {
-  piAuth: 'Pi sign-in (server verified)',
+  piAuth: 'Pi sign-in (system verified)',
   piPayments: 'Pi payments (U2A approve + complete)',
   receipts: 'Evidence receipts (hash chain + seal)',
   replayProtection: 'Replay + duplicate protection',
@@ -25,7 +25,7 @@ const API_ROWS: Array<{ method: string; path: string; purpose: React.ReactNode }
     path: '/api/session',
     purpose: (
       <span data-i18n-html="developers.session">
-        Exchange a Pi access token for a verified session (server calls <code>GET /v2/me</code>)
+        Exchange a Pi access token for a verified session (system calls <code>GET /v2/me</code>)
       </span>
     ),
   },
@@ -152,7 +152,7 @@ export default function DevelopersPage() {
             </span>
             <h1>Add verified payments in three lines.</h1>
             <p data-i18n-html="developers.intro">
-              You already have a Pi payment flow: <code>onReadyForServerApproval</code> hits your server, then{' '}
+              You already have a Pi payment flow: <code>onReadyForServerApproval</code> hits your system, then{' '}
               <code>onReadyForServerCompletion</code> does. CoreGuard replaces the body of those two handlers.
               Nothing else in your app changes.
             </p>
@@ -211,7 +211,7 @@ app.post('/api/payments/complete', async (req, res) => {
               <section className="card" id="api">
                 <div className="card-hd">
                   <h3>3 · API</h3>
-                  <span className="tiny dim mono">all amounts server-side</span>
+                  <span className="tiny dim mono">all amounts system-side</span>
                 </div>
                 <div className="table-wrap">
                   <table className="matrix table-api">
@@ -249,7 +249,7 @@ app.post('/api/payments/complete', async (req, res) => {
             </div>
 
             <aside className="sidebar stack">
-              <Fold compact icon="chart" title="Capability matrix" sub="Honest capability states from the live server.">
+              <Fold compact icon="chart" title="Capability matrix" sub="Honest capability states from the live system.">
                 <table className="matrix">
                   <thead>
                     <tr>
@@ -271,7 +271,7 @@ app.post('/api/payments/complete', async (req, res) => {
                         ))
                     ) : (
                       <tr>
-                        <td>Pi sign-in (server verified)</td>
+                        <td>Pi sign-in (system verified)</td>
                         <td className="state">—</td>
                       </tr>
                     )}
@@ -435,7 +435,7 @@ app.post('/api/payments/complete', async (req, res) => {
                 <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.75 }}>
                   <li>No Pi protocol-level interception or protection.</li>
                   <li>
-                    Secrets live in server env only: <code>PI_API_KEY</code>, <code>PI_NETWORK</code>,{' '}
+                    Secrets live in system env only: <code>PI_API_KEY</code>, <code>PI_NETWORK</code>,{' '}
                     <code>PI_APP_WALLET</code>, <code>PI_VALIDATION_KEY</code>.
                   </li>
                   <li>Mainnet needs Pi Core Team approval for the incoming multisig wallet.</li>

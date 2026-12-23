@@ -20,7 +20,7 @@ export const AR: Record<string, string> = {
   "Limits, collateral, guarantor and holdback rules.": "الحدود والضمان والضامن وقواعد الحجز.",
   "Check your indicative limit from settled receipts.": "اعرف الحد التقديري بناءً على إيصالاتك المكتملة.",
   "How settled receipts back partner underwriting.": "كيف تدعم الإيصالات المكتملة تقييم الشركاء.",
-  "Honest capability states from the live server.": "حالة كل ميزة بصراحة من الخادم مباشرة.",
+  "Honest capability states from the live system.": "حالة كل ميزة بصراحة من النظام مباشرة.",
   "Inject faults and test unhappy paths safely.": "جرّب الأعطال والرفض بأمان في المختبر.",
   "PiNet hosting readiness and domain state.": "جاهزية استضافة PiNet وحالة النطاق.",
   "Apply to pilot CoreGuard with your customers.": "قدّم لتجربة CoreGuard مع عملائك.",
@@ -56,8 +56,8 @@ export const AR: Record<string, string> = {
     'بوستر Cube Energy — التسوق والمولات والتطبيقات والسيارات والمنزل الذكي، مدعوم بـPi Network، مع عملة CG وسوق NFT',
   /* --------------------------------------------------- BNPL post-quantum seal */
   'Every plan carries a post-quantum seal': 'كل خطة بتحمل ختم ما بعد كم',
-  "The server signs the plan's canonical JSON with Ed25519 and ML-DSA-65 together. Both must pass. Change one byte of the plan, and the seal breaks.":
-    'الخادم بيوقّع JSON الخطة القانوني بـEd25519 وML-DSA-65 مع بعض. الاتنين لازم ينجحوا. لو اتغير بايت واحد في الخطة، الختم يتكسر.',
+  "The system signs the plan's canonical JSON with Ed25519 and ML-DSA-65 together. Both must pass. Change one byte of the plan, and the seal breaks.":
+    'النظام بيوقّع JSON الخطة القانوني بـEd25519 وML-DSA-65 مع بعض. الاتنين لازم ينجحوا. لو اتغير بايت واحد في الخطة، الختم يتكسر.',
   Seal: 'الختم',
   'Ed25519 + ML-DSA-65': 'ختم Ed25519 + ML-DSA-65',
   '3,309-byte ML-DSA-65 + 64-byte Ed25519': '3,309 بايت ML-DSA-65 + 64 بايت Ed25519',
@@ -109,7 +109,7 @@ export const AR: Record<string, string> = {
   'EXAMPLE RECEIPT': 'إيصال تجريبي',
   'Verified merchant badge (1 Pi)': 'شارة تاجر موثّق (1 Pi)',
   'ALLOW · 8/8 checks': 'ALLOW · 8/8 فحوص',
-  'server · sandbox': 'الخادم · sandbox',
+  'system · sandbox': 'النظام · sandbox',
   '1.00 Pi to app wallet': '1.00 Pi إلى محفظة التطبيق',
   'verify independently →': 'تحقّق بنفسك ←',
   'Receipts issued': 'إيصالات صادرة',
@@ -132,16 +132,16 @@ export const AR: Record<string, string> = {
   'Pending, missing txid, unreachable verifier. The order stays open and the record says so. Unknown is never success.':
     'معلّق، أو txid مفقود، أو مدقق لا يمكن الوصول إليه. يبقى الطلب مفتوحًا والريكورد يقول ذلك. غير معروف ليس نجاحًا أبدًا.',
   'What actually happens to a payment': 'ما يحدث فعلًا للدفعة',
-  'The server is the only place money is decided. The browser can start a flow; it cannot authorise one.':
-    'الخادم هو المكان الوحيد الذي يُقرَّر فيه المال. المتصفح يبدأ التدفق ولا يفوّضه.',
+  'The system is the only place money is decided. The browser can start a flow; it cannot authorise one.':
+    'النظام هو المكان الوحيد الذي يُقرَّر فيه المال. المتصفح يبدأ التدفق ولا يفوّضه.',
   'Pioneer signs in with Pi': 'الرائد يسجّل الدخول بـPi',
-  'access token verified server-side against GET /v2/me': 'يُتحقق من access token على الخادم عبر GET /v2/me',
-  'Server issues an authorization intent': 'الخادم يصدر نية تفويض',
+  'access token verified system-side against GET /v2/me': 'يُتحقق من access token على النظام عبر GET /v2/me',
+  'System issues an authorization intent': 'النظام يصدر نية تفويض',
   'amount read from the price book · single-use nonce · 10 minute expiry':
     'المبلغ من قائمة الأسعار · nonce للاستخدام مرة واحدة · انتهاء بعد 10 دقائق',
   'Approval unlocks the wallet': 'الموافقة تفتح المحفظة',
-  'only after ALLOW — POST /v2/payments/:id/approve with the Server API Key':
-    'فقط بعد ALLOW — POST /v2/payments/:id/approve بمفتاح الخادم',
+  'only after ALLOW — POST /v2/payments/:id/approve with the Pi API key':
+    'فقط بعد ALLOW — POST /v2/payments/:id/approve بمفتاح النظام',
   'Execution is compared, not assumed': 'التنفيذ يُقارَن ولا يُفترض',
   'amount + payee + txid re-checked against the intent before completion':
     'المبلغ + المستفيد + txid تُراجع مقابل النية قبل الإكمال',
@@ -161,23 +161,23 @@ export const AR: Record<string, string> = {
 
   /* ------------------------------------------------------------------- pay */
   'Pay once. Leave with proof.': 'ادفع مرة. واخرج بالدليل.',
-  'Choose a published invoice and pay with Pi. The server decides whether the payment is authorised; your browser only starts the flow. When it finishes you get a receipt you can hand to anyone.':
-    'اختر فاتورة منشورة وادفع بـPi. الخادم يقرّر هل الدفعة مفوّضة؛ متصفحك يبدأ التدفق فقط. وعند الانتهاء تحصل على إيصال يمكنك تقديمه لأي أحد.',
+  'Choose a published invoice and pay with Pi. The system decides whether the payment is authorised; your browser only starts the flow. When it finishes you get a receipt you can hand to anyone.':
+    'اختر فاتورة منشورة وادفع بـPi. النظام يقرّر هل الدفعة مفوّضة؛ متصفحك يبدأ التدفق فقط. وعند الانتهاء تحصل على إيصال يمكنك تقديمه لأي أحد.',
   '1 · Identity': '1 · الهوية',
   'not signed in': 'غير مسجّل الدخول',
   'Sign in with Pi': 'سجّل الدخول بـPi',
   'Sign out': 'تسجيل الخروج',
   '2 · Invoice': '2 · الفاتورة',
-  'prices come from the server': 'الأسعار تأتي من الخادم',
+  'prices come from the system': 'الأسعار تأتي من النظام',
   Total: 'الإجمالي',
   'Pay with Pi': 'ادفع بـPi',
-  'The amount is never sent from this page. It is read from the invoice id on the server.':
-    'المبلغ لا يُرسَل من هذه الصفحة أبدًا؛ يُقرأ من معرّف الفاتورة على الخادم.',
+  'The amount is never sent from this page. It is read from the invoice id on the system.':
+    'المبلغ لا يُرسَل من هذه الصفحة أبدًا؛ يُقرأ من معرّف الفاتورة على النظام.',
   '3 · Execution': '3 · التنفيذ',
   idle: 'خامل',
   'Authorization intent': 'نية التفويض',
   waiting: 'بالانتظار',
-  'Server approval': 'موافقة الخادم',
+  'System approval': 'موافقة النظام',
   'Execution check': 'فحص التنفيذ',
   Settlement: 'الاستقرار',
   Verdict: 'الحكم',
@@ -290,7 +290,7 @@ export const AR: Record<string, string> = {
   'Refused attempts': 'المحاولات المرفوضة',
   Unproven: 'غير مثبت',
   'Price book': 'قائمة الأسعار',
-  'server-side truth': 'حقيقة الخادم',
+  'system-side truth': 'حقيقة النظام',
   Invoice: 'الفاتورة',
   Amount: 'المبلغ',
   Id: 'المعرّف',
@@ -320,8 +320,8 @@ export const AR: Record<string, string> = {
   /* ----------------------------------------------------------------- verify */
   'Receipt verifier · no account needed': 'مدقق الإيصالات · بلا حاجة لحساب',
   "Don't trust the receipt. Check it.": 'لا تثق بالإيصال. تحقّق منه.',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant\'s word is taken into account.':
-    'الصق معرّف الإيصال أو JSON الإيصال كاملًا. يعيد المدقق حساب سلسلة hash وختم المُصدر محليًا على الخادم — ولا يُؤخذ كلام التاجر في الحسبان.',
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the system — nothing about the merchant\'s word is taken into account.':
+    'الصق معرّف الإيصال أو JSON الإيصال كاملًا. يعيد المدقق حساب سلسلة hash وختم المُصدر محليًا على النظام — ولا يُؤخذ كلام التاجر في الحسبان.',
   'By receipt id': 'بمعرّف الإيصال',
   'uid is not required': 'uid غير مطلوب',
   'Or paste the receipt JSON': 'أو الصق JSON الإيصال',
@@ -344,7 +344,7 @@ export const AR: Record<string, string> = {
   'fail closed': 'فشل مغلق',
   'Both helpers throw on': 'كلا المساعدين يرمي استثناءً عند',
   '3 · API': '3 · الـAPI',
-  'all amounts server-side': 'كل المبالغ على الخادم',
+  'all amounts system-side': 'كل المبالغ على النظام',
   Method: 'الطريقة',
   Path: 'المسار',
   Purpose: 'الغرض',
@@ -366,7 +366,7 @@ export const AR: Record<string, string> = {
   'honest states': 'حالات صادقة',
   Capability: 'القدرة',
   State: 'الحالة',
-  'Pi sign-in (server verified)': 'تسجيل الدخول بـPi (متحقَّق على الخادم)',
+  'Pi sign-in (system verified)': 'تسجيل الدخول بـPi (متحقَّق على النظام)',
   'States are literal: LIVE, SANDBOX, BUILT, PLAN_ONLY. Nothing is upgraded for a screenshot.':
     'الحالات حرفية: LIVE، SANDBOX، BUILT، PLAN_ONLY. لا شيء يُرقّى من أجل لقطة شاشة.',
   'Sandbox faults': 'أعطال sandbox',
@@ -376,7 +376,7 @@ export const AR: Record<string, string> = {
   'PiNet publishes a Pi app at': 'ينشر PiNet تطبيق Pi على',
   'reading status…': 'جارٍ قراءة الحالة…',
   Boundaries: 'الحدود',
-  'Secrets live in server env only:': 'الأسرار في بيئة الخادم فقط:',
+  'Secrets live in system env only:': 'الأسرار في بيئة النظام فقط:',
   'Mainnet needs Pi Core Team approval for the incoming multisig wallet.':
     'mainnet يحتاج موافقة Pi Core Team على محفظة multisig الواردة.',
   'MIT code, protected brand, no revenue claim.': 'كود MIT، علامة محمية، بلا ادعاء إيراد.',
@@ -391,8 +391,8 @@ export const AR: Record<string, string> = {
     'الفاتورة، ونية التفويض (المبلغ، nonce، الانتهاء)، ومعرّف الدفعة، ومعرّف المعاملة.',
   'The evidence receipt: the ordered steps, the policy checks and their outcomes.':
     'إيصال الدليل: الخطوات المرتّبة، وفحوص السياسة ونتائجها.',
-  'An in-memory session cookie signed with a server key, valid for eight hours.':
-    'كوكي جلسة في الذاكرة موقّع بمفتاح خادم، صالح لثماني ساعات.',
+  'An in-memory session cookie signed with a system key, valid for eight hours.':
+    'كوكي جلسة في الذاكرة موقّع بمفتاح نظام، صالح لثماني ساعات.',
   'Your KYC documents, phone number or email address.': 'مستندات KYC أو رقم هاتفك أو بريدك الإلكتروني.',
   'Any ability to move funds: the app approves and completes payments; the Pioneer signs them in the Pi wallet.':
     'أي قدرة على تحريك الأموال: التطبيق يوافق ويكمل المدفوعات؛ والرائد يوقّعها في محفظة Pi.',
@@ -437,8 +437,8 @@ export const AR: Record<string, string> = {
   'No payments yet.': 'لا مدفوعات بعد.',
   'Loading the badge preview…': 'جارٍ تحميل معاينة الشارة…',
   'The badge preview could not load here, so nothing is drawn.': 'تعذّر تحميل معاينة الشارة هنا، لذلك لا يُرسم شيء.',
-  'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this server.':
-    'تعذّر تحميل معاينة الشارة هنا، لذلك لا يُرسم شيء. المقتطف أدناه يعمل في واجهة متجر تصل إلى هذا الخادم.',
+  'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this system.':
+    'تعذّر تحميل معاينة الشارة هنا، لذلك لا يُرسم شيء. المقتطف أدناه يعمل في واجهة متجر تصل إلى هذا النظام.',
   'Latest receipt loaded': 'تم تحميل أحدث إيصال',
   'Verifying…': 'جارٍ التحقق…',
   'Loading…': 'جارٍ التحميل…',
@@ -503,8 +503,8 @@ export const AR: Record<string, string> = {
   'No open invoices left — the store owner has to publish a price.':
     'لا فواتير مفتوحة متبقية — على مالك المتجر نشر سعر.',
   'Retry verification': 'إعادة التحقق',
-  'Safe to press: the server re-reads the payment and returns the same receipt. It never charges twice.':
-    'آمن الضغط عليه: يعيد الخادم قراءة الدفعة ويرجع نفس الإيصال. لا يخصم مرتين أبدًا.',
+  'Safe to press: the system re-reads the payment and returns the same receipt. It never charges twice.':
+    'آمن الضغط عليه: يعيد النظام قراءة الدفعة ويرجع نفس الإيصال. لا يخصم مرتين أبدًا.',
   'open in verifier →': 'افتح في المدقق ←',
   'steps sealed': 'خطوات مختومة',
   '· received': '· المستلم',
@@ -513,8 +513,8 @@ export const AR: Record<string, string> = {
   'Verified checkout — 30 days': 'دفع موثّق — 30 يومًا',
   'Run one from Pay & Verify →': 'شغّل واحدة من الدفع والتحقق ←',
   'no activity yet': 'لا نشاط بعد',
-  'Verification is stateless: the chain is recomputed from the steps you supplied and the seal is checked with the issuer key. A different server could do the same with the published verification key.':
-    'التحقق بلا حالة: تُعاد حسابات السلسلة من الخطوات التي قدمتها ويُفحص الختم بمفتاح المُصدر. يستطيع خادم آخر فعل الشيء نفسه بالمفتاح المنشور.',
+  'Verification is stateless: the chain is recomputed from the steps you supplied and the seal is checked with the issuer key. A different system could do the same with the published verification key.':
+    'التحقق بلا حالة: تُعاد حسابات السلسلة من الخطوات التي قدمتها ويُفحص الختم بمفتاح المُصدر. يستطيع نظام آخر فعل الشيء نفسه بالمفتاح المنشور.',
   'A PASS proves authorization for this exact intent, never that money moved — execution stays on the evidence receipt.':
     'الـPASS يثبت التفويض لهذه النية بالذات، ولا يثبت أبدًا أن الأموال تحركت — التنفيذ يبقى على إيصال الأدلة.',
   'Run a payment': 'شغّل دفعة',
@@ -823,7 +823,7 @@ export const AR: Record<string, string> = {
   '1 · Pick a plan at checkout': '١ · اختر خطة عند الدفع',
   'The widget shows your tranches and the most Pi you can ever owe for each one.': 'الودجت بيعرض دفعاتك وأقصى Pi ممكن تدفعه لكل واحدة.',
   '2 · Confirm inside CoreGuard': '٢ · أكّد داخل CoreGuard',
-  'Sign in with Pi (official SDK, native consent) and the binding plan is issued server-side.':
+  'Sign in with Pi (official SDK, native consent) and the binding plan is issued system-side.':
     'سجّل الدخول بـPi (SDK الرسمي، موافقة أصلية) وتصدر الخطة الملزمة من السيرفر.',
   '3 · Pay in Pi, month by month': '٣ · ادفع بالـPi شهرًا بشهر',
   'Each installment settles in Pi by the collar formula; your schedule groups every plan in one place.':
@@ -1042,7 +1042,7 @@ export const AR: Record<string, string> = {
   'Apply to partner': 'قدّم طلب شراكة',
   'Sending…': 'جارٍ الإرسال…',
   'Installment calculator': 'حاسبة الأقساط',
-  'preview · server confirms': 'معاينة · الخادم يؤكد',
+  'preview · system confirms': 'معاينة · النظام يؤكد',
   'Purchase amount (Pi)': 'مبلغ الشراء (Pi)',
   'Plan length': 'مدة الخطة',
   'Total stays  inside the window. Any service or late fee is shown in full before signing — never added silently.': 'الإجمالي يبقى داخل النافذة. أي رسوم خدمة أو تأخير تُعرض كاملة قبل التوقيع — لا تُضاف خفية.',
@@ -1068,7 +1068,7 @@ export const AR: Record<string, string> = {
   'Receipt-Backed Security': 'أمان مدعوم بالإيصالات',
   'Limits, tranches, holdbacks and collateral are all derived from one unforgeable source: settled receipts. That is the mechanism partners underwrite against — not promises, not screenshots.': 'الحدود والأقساط والاحتجازات والضمانات تُشتق من مصدر واحد لا يمكن تزويره: الإيصالات المسددة. هذه آلية التأمين للشركاء — لا وعود، لا لقطات شاشة.',
   'Read the full risk checklist in docs/FINANCING-RISK.md in the repository before piloting financed sales.': 'اقرأ قائمة المخاطر الكاملة في docs/FINANCING-RISK.md في المستودع قبل تجريبيات المبيعات الممولة.',
-  'CoreGuard Pi Verify · sandbox unless the server says live · VERIFIED != SAFE': 'CoreGuard Pi Verify · sandbox ما لم يقل الخادم live · VERIFIED != SAFE',
+  'CoreGuard Pi Verify · sandbox unless the system says live · VERIFIED != SAFE': 'CoreGuard Pi Verify · sandbox ما لم يقل النظام live · VERIFIED != SAFE',
 
   'Two models, never mixed: partner-funded plans (designed to pay you at origination when a licensed partner is live; CoreGuard schedules and enforces) and merchant-funded pilots (you carry the credit risk; CoreGuard documents and records, with a 15% holdback released when the plan completes). Short windows carry 0% inside the window; longer terms carry more security, not hidden charges. No default is ever promised to be zero.':
     'نموذجان لا يختلطان: خطط يموّلها شريك (مصمّمة لدفعك عند الإنشاء عند وجود شريك مرخّص؛ وCoreGuard تجدول وتنفّذ) والخطط التجريبية يموّلها التاجر (أنت تحمل مخاطر الائتمان؛ وCoreGuard توثّق وتسجل، مع احتجاز 15% يُفرج عنه عند إكمال الخطة). النوافذ القصيرة 0% داخل النافذة؛ المدد الأطول تجلب أمانًا أكثر، لا رسومًا خفية. لا نَعِد أبدًا بانعدام التعثر.',
@@ -1150,7 +1150,7 @@ export const AR: Record<string, string> = {
   "API documentation": "توثيق واجهة البرمجة API",
   "Filter by path or summary…": "صفِّ حسب المسار أو الملخص…",
   "Filter endpoints": "تصفية النقاط الطرفية",
-  "Could not load /api/openapi.json. The server may be down.": "تعذّر تحميل /api/openapi.json. قد يكون الخادم متوقفًا.",
+  "Could not load /api/openapi.json. The system may be down.": "تعذّر تحميل /api/openapi.json. قد يكون النظام متوقفًا.",
   "Loading the OpenAPI document…": "جارٍ تحميل مستند OpenAPI…",
   "No endpoints match.": "لا نقاط طرفية مطابقة.",
   "The rules of this testnet prototype.": "قواعد هذا النموذج التجريبي على تيست-نت.",
@@ -1169,7 +1169,7 @@ export const AR: Record<string, string> = {
   "Build a plan": "ابنِ خطة",
   "Testnet prototype · world-readable evidence · no revenue or partners claimed": "نموذج تجريبي على تيست-نت · أدلة يقرأها العالم · لا ادعاء بإيراد أو شركاء",
   "See the plan before you commit": "شوف الخطة قبل ما تلتزم",
-  "The preview uses the same collar math as the server. The binding plan is issued after Pi sign-in.": "المعاينة تستخدم نفس حساب الـcollar الذي يستخدمه الخادم. والخطة الملزمة تُصدر بعد تسجيل دخول Pi.",
+  "The preview uses the same collar math as the system. The binding plan is issued after Pi sign-in.": "المعاينة تستخدم نفس حساب الـcollar الذي يستخدمه النظام. والخطة الملزمة تُصدر بعد تسجيل دخول Pi.",
   "Preview at a $1.00 reference price. The binding plan uses the live multi-source median.": "معاينة بسعر مرجعي $1.00. الخطة الملزمة تستخدم الوسيط الحي متعدد المصادر.",
   "Your brand, your checkout": "علامتك، عند دفعك",
   "Set brandName, brandColor and logoUrl. The card above is CoreGuard; the one below is a white-label example.": "اضبط brandName وbrandColor وlogoUrl. الكارت اللي فوق بتاع CoreGuard؛ واللي تحت مثال علامة بيضاء.",
@@ -1269,7 +1269,7 @@ export const AR: Record<string, string> = {
   "Receipt-Backed Security: this size or purpose needs a 20% collateral deposit in Pi settled before acceptance — the deposit is what stands behind the promise.": "أمان مدعوم بإيصال: هذا الحجم أو الغرض محتاج إيداع ضمان 20% بـPi بيُسوّى قبل القبول — الإيداع هو اللي بيقف ورا الوعد.",
   "As on your ID": "كما في بطاقتك",
   "e.g. guarantor @friend, or 20% deposit held by seller": "مثلًا ضامن @friend، أو إيداع 20% عند البائع",
-  "SCHEDULE PREVIEW — server confirms exact terms on creation": "معاينة الجدول — الخادم يؤكد الشروط الدقيقة عند الإنشاء",
+  "SCHEDULE PREVIEW — system confirms exact terms on creation": "معاينة الجدول — النظام يؤكد الشروط الدقيقة عند الإنشاء",
   "inside the grace window": "داخل نافذة السماح",
   "The lending itself happens between you — the sanad documents it. Each installment settles through the checkout page; the last settled receipt closes the sanad.": "الإقراض نفسه بيحصل بينكم — السَّنَد بيوثّقه. كل قسط بيتسوّى عبر صفحة الدفع؛ وآخر إيصال مُسوّى بيقفل السَّنَد.",
   "Your documentation limit (": "حد التوثيق بتاعك (",
@@ -1320,7 +1320,7 @@ export const AR: Record<string, string> = {
   "OpenAPI JSON": "ملف OpenAPI",
   "Choose one path": "اختار مسار واحد",
   "1 · Add BNPL at checkout": "1 · ضيف BNPL عند الدفع",
-  "Any app, shop or mall can place one slot. The widget previews a plan and never collects keys or payments. The binding plan is issued server-side. BNPL settles in Pi only.": "أي تطبيق أو متجر أو مول يقدر يحط خانة واحدة. الودجت بيعاين خطة ومش بيجمع مفاتيح ولا مدفوعات أبدًا. والخطة الملزمة بتتصدر من الخادم. BNPL بيتسوّى بـPi بس.",
+  "Any app, shop or mall can place one slot. The widget previews a plan and never collects keys or payments. The binding plan is issued system-side. BNPL settles in Pi only.": "أي تطبيق أو متجر أو مول يقدر يحط خانة واحدة. الودجت بيعاين خطة ومش بيجمع مفاتيح ولا مدفوعات أبدًا. والخطة الملزمة بتتصدر من النظام. BNPL بيتسوّى بـPi بس.",
   "2 · Verify before you settle": "2 · اتحقق قبل ما تسوّي",
   "3 · Verify any sealed receipt": "3 · اتحقق من أي إيصال مختوم",
   "4 · Join as a partner": "4 · انضم كشريك",
@@ -1330,7 +1330,7 @@ export const AR: Record<string, string> = {
   "Go live with a licensed partner": "اطلع حيًا مع شريك مرخّص",
   "For AI agents": "لوكلاء الذكاء الاصطناعي",
   "start with the manual": "ابدأ بالدليل",
-  "The files are generated from the running server, so an agent reads the same contract a developer does. Send this prompt to any coding assistant:": "الملفات بتتولد من الخادم الشغال، فالوكيل بيقرا نفس العقد اللي المطور بيقراه. ابعت البرومبت ده لأي مساعد برمجة:",
+  "The files are generated from the running system, so an agent reads the same contract a developer does. Send this prompt to any coding assistant:": "الملفات بتتولد من النظام الشغال، فالوكيل بيقرا نفس العقد اللي المطور بيقراه. ابعت البرومبت ده لأي مساعد برمجة:",
   "API surface": "سطح الـAPI",
   "Start at": "ابدأ من",
   "Sign in a Pioneer": "سجّل دخول رائد",
@@ -1402,7 +1402,7 @@ export const AR: Record<string, string> = {
   'health unavailable — unknown, never success': 'الصحة غير متاحة — مجهول، وليس نجاحًا أبدًا',
   'checking…': 'جارٍ الفحص…',
   'One codebase, two deployments. Each lane keeps its own data directory and its own Pi app.': 'كود واحد، ونشران. كل مسار يحتفظ بمجلد بياناته وتطبيق Pi الخاص به.',
-  'The server refuses to start if the other lane’s evidence is in this data directory.': 'الخادم يرفض الإقلاع إذا كانت أدلة المسار الآخر داخل مجلد البيانات هذا.',
+  'The system refuses to start if the other lane’s evidence is in this data directory.': 'النظام يرفض الإقلاع إذا كانت أدلة المسار الآخر داخل مجلد البيانات هذا.',
   'The mixed-evidence guard is off in this deployment.': 'حارس خلط الأدلة مُعطَّل في هذا النشر.',
   'The guard state is unavailable.': 'حالة الحارس غير متاحة.',
   'System status': 'حالة النظام',
@@ -1508,7 +1508,7 @@ export const AR: Record<string, string> = {
   'Could not draw the passport — use the JSON export': 'تعذّر رسم الجواز — استخدم تصدير JSON',
   /* bnpl page new heading */
   'The same plan, inside the card': 'نفس الخطة، داخل الكارت',
-  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the server, so the numbers cannot drift. The binding plan is issued after Pi sign-in.': 'هذا هو الودجت القابل للتضمين الذي يضيفه التاجر عند الدفع. يستدعي نفس دالة الخطة على الخادم، فلا تنفصل الأرقام. الخطة الملزمة تُصدر بعد دخول Pi.',
+  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the system, so the numbers cannot drift. The binding plan is issued after Pi sign-in.': 'هذا هو الودجت القابل للتضمين الذي يضيفه التاجر عند الدفع. يستدعي نفس دالة الخطة على النظام، فلا تنفصل الأرقام. الخطة الملزمة تُصدر بعد دخول Pi.',
   'Sign in': 'تسجيل الدخول',
   healthy: 'سليم',
   receipts: 'إيصالات',
@@ -1517,7 +1517,7 @@ export const AR: Record<string, string> = {
   'This page is checkout installments. A promise between two people is Sanad.': 'هذه الصفحة لتقسيط الدفع. الوعد بين شخصين هو سَنَد.',
   'RECEIPT VERIFIER · NO ACCOUNT NEEDED': 'مدقق الإيصالات · بدون حساب',
   'Don’t trust the receipt. Check it.': 'لا تثق بالإيصال. تحقق منه.',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant’s word is taken into account.': 'الصق معرّف الإيصال أو JSON الكامل. يعيد المدقق حساب سلسلة الهاش وختم المُصدر محليًا على الخادم — لا يُؤخذ كلام التاجر كدليل.',
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the system — nothing about the merchant’s word is taken into account.': 'الصق معرّف الإيصال أو JSON الكامل. يعيد المدقق حساب سلسلة الهاش وختم المُصدر محليًا على النظام — لا يُؤخذ كلام التاجر كدليل.',
   'No receipts yet. Run a payment or an attack.': 'لا إيصالات بعد. نفّذ دفعة أو هجومًا.',
   "Close sign-in": "إغلاق تسجيل الدخول",
   "Sign in with Pi (browser)": "تسجيل الدخول بـPi (المتصفح)",
@@ -1550,7 +1550,7 @@ export const AR: Record<string, string> = {
   "Your side at a glance": "جانبك في لمحة",
   "Why not just pay directly?": "ليه ما أدفعش مباشرة وخلاص؟",
   "A sanad is a documented promise between two Pioneers: who owes what, how much, and by when — signed by both Pi identities and closed only by real Pi payment receipts. It replaces chat screenshots and \"I never received it\" disputes with evidence anyone can verify.": "السَّنَد وعد موثّق بين رائدين: مين مدين بماذا وكم ومتى — موقّع بهويتي Pi ومُغلق فقط بإيصالات دفع Pi حقيقية. بيستبدل لقطات الشاشات ونزاعات «أنا ماستلمتش» بدليل أي حد يقدر يتحقق منه.",
-  "1) The lender writes the sanad: borrower username, amount in Pi, due date, and the agreed terms — installments, an optional documented late charge, a guarantor, or a collateral deposit for larger or purpose-bound promises. 2) The borrower accepts with their verified Pi sign-in; the server seals the acknowledgment with both identities and the exact terms. 3) The borrower repays in Pi, tranche by tranche if agreed; every payment settles against its invoice and the sealed receipt marks that installment paid. 4) When the last installment settles, the sanad closes for good.": "1) المُقرِض يكتب السَّنَد: اسم مستخدم المقترض، والمبلغ بـPi، وتاريخ الاستحقاق، والشروط المتفق عليها — أقساط، ورسم تأخير موثّق اختياري، وضامن، أو إيداع ضمان للوعود الأكبر أو المشروطة بغرض. 2) المقترض يقبل بتسجيل دخول Pi الموثّق؛ والسيرفر يختم الإقرار بالهويتين والشروط الدقيقة. 3) المقترض يسدد بـPi، قسطًا بعد قسط لو ده المتفق عليه؛ وكل دفعة تُسوّى مقابل فاتورتها والإيصال المختوم بيعلّم القسط مدفوعًا. 4) لما آخر قسط يتسوّى، السَّنَد بيتقفل نهائيًا.",
+  "1) The lender writes the sanad: borrower username, amount in Pi, due date, and the agreed terms — installments, an optional documented late charge, a guarantor, or a collateral deposit for larger or purpose-bound promises. 2) The borrower accepts with their verified Pi sign-in; the system seals the acknowledgment with both identities and the exact terms. 3) The borrower repays in Pi, tranche by tranche if agreed; every payment settles against its invoice and the sealed receipt marks that installment paid. 4) When the last installment settles, the sanad closes for good.": "1) المُقرِض يكتب السَّنَد: اسم مستخدم المقترض، والمبلغ بـPi، وتاريخ الاستحقاق، والشروط المتفق عليها — أقساط، ورسم تأخير موثّق اختياري، وضامن، أو إيداع ضمان للوعود الأكبر أو المشروطة بغرض. 2) المقترض يقبل بتسجيل دخول Pi الموثّق؛ والسيرفر يختم الإقرار بالهويتين والشروط الدقيقة. 3) المقترض يسدد بـPi، قسطًا بعد قسط لو ده المتفق عليه؛ وكل دفعة تُسوّى مقابل فاتورتها والإيصال المختوم بيعلّم القسط مدفوعًا. 4) لما آخر قسط يتسوّى، السَّنَد بيتقفل نهائيًا.",
   "It proves the promise existed and whether it was kept: settled history feeds your portable trust passport and your credit limit everywhere in the ecosystem. Larger promises can require a 20% collateral deposit or a guarantor stake that stands behind them. What it never does: CoreGuard never lends, holds, collects, or guarantees repayment — the money always moves between the two Pioneers through Pi payments. Honest bound, stated plainly: no system can guarantee that everyone pays; the sanad makes evasion expensive and visible instead of silent.": "بيثبت إن الوعد كان موجودًا وهل اتنفذ ولا لأ: تاريخك المُسوّى بيغذي جواز ثقتك المحمول وحدك الائتماني في كل المنظومة. الوعود الأكبر ممكن تحتاج إيداع ضمان 20% أو حصة ضامن تقف وراها. وإيه اللي عمره ما بيعمله: CoreGuard لا يُقرِض ولا يحتفظ ولا يحصّل ولا يضمن السداد أبدًا — الفلوس دايمًا بتتحرك بين الرائدين عبر مدفوعات Pi. حد صادق وبوضوح: مفيش نظام يقدر يضمن إن الكل هيسدد؛ السَّنَد بيخلي التهرب مكلفًا ومرئيًا بدل صامت.",
   "As a lender, your sanads show what is owed to you, what has settled, and what is overdue. As a borrower, your installments show each amount, date and status — and paying early is always free, with a credit against future platform fees. Late terms are exactly what both sides agreed and signed; nothing is added silently. Your settled outcomes travel with you in your trust profile.": "كمُقرِض، سَنَداتك بتبيّن اللي مستحق ليك واللي اتسوّى واللي اتأخر. وكمقترض، أقساطك بتبيّن كل مبلغ وتاريخ وحالة — والسداد المعجّل دايمًا مجاني، مع كاش باك رسوم مستقبلية. شروط التأخير هي بالظبط اللي الطرفين اتفقوا ووقّعوا عليه؛ مفيش حاجة بتتزود في صمت. ونتائجك المُسوّاة بتسافر معاك في ملف ثقتك.",
   "A direct Pi transfer moves money but proves nothing: no agreed amount lock, no schedule, no record of who promised what. A sanad seals the terms first, binds every installment to evidence, and turns one payment into a reusable reputation — the passport that raises your limit at every partner who trusts settled receipts.": "تحويل Pi مباشر بيحرّك فلوس بس ما بيثبتش حاجة: لا قفل مبلغ متفق عليه، ولا جدول، ولا سجل مين وعد بإيه. السَّنَد بيختم الشروط الأول، ويربط كل قسط بدليل، ويحوّل دفعة واحدة لسمعة قابلة لإعادة الاستخدام — الجواز اللي بيرفع حدك عند أي شريك بيثق في الإيصالات المُسوّاة.",
@@ -1580,10 +1580,10 @@ export const AR: Record<string, string> = {
   "). Nothing is granted client-side — ever.": "). لا يُمنح شيء من جهة العميل — أبدًا.",
   "Reward verified with Pi — thank you for watching.": "تم التحقق من المكافأة مع Pi — شكرًا للمشاهدة.",
   "Pi mediator has not granted this ad yet.": "وسيط Pi لم يمنح هذا الإعلان بعد.",
-  "Ads are served exclusively by Pi Ad Network. Rewards are verified by our server with Pi before anything is granted.": "الإعلانات تُقدَّم حصريًا عبر شبكة إعلانات Pi. المكافآت يتحقق منها سيرفرنا مع Pi قبل منح أي شيء.",
+  "Ads are served exclusively by Pi Ad Network. Rewards are verified by our system with Pi before anything is granted.": "الإعلانات تُقدَّم حصريًا عبر شبكة إعلانات Pi. المكافآت يتحقق منها سيرفرنا مع Pi قبل منح أي شيء.",
   "Choose your point of view": "اختر وجهة نظرك",
   "This page hit a snag": "حدثت مشكلة في هذه الصفحة",
-  "Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and installments are safe on the server.": "لم يُخصم شيء. أعد التحميل للمحاولة مرة أخرى، أو افتح إحدى الأسطح الرئيسية بالأسفل — إيصالاتك وأقساطك في أمان على الخادم.",
+  "Nothing was charged. Reload to try again, or open one of the main surfaces below — your receipts and installments are safe on the system.": "لم يُخصم شيء. أعد التحميل للمحاولة مرة أخرى، أو افتح إحدى الأسطح الرئيسية بالأسفل — إيصالاتك وأقساطك في أمان على النظام.",
   "Reload page": "أعد تحميل الصفحة",
   "Home": "الرئيسية",
   "Docs": "المستندات",
@@ -1633,11 +1633,11 @@ export const AR: Record<string, string> = {
 export const AR_HTML: Record<string, string> = {
   'home.hero.title': 'سلّفت حد Pi؟ خُد سَنَد.<br><span class="accent">رجّعهولك؟ السند يتقفل بإيصال</span>',
   'home.lede':
-    'يقف CoreGuard Verify بين الرائد ومحفظة التاجر. يوافق الخادم على الدفعة مقابل قائمة أسعار منشورة، وتستقرها السلسلة، ويُختَم التسلسل كله في <strong>إيصال دليل</strong> — يستطيع أي أحد إعادة التحقق منه دون الثقة بنا.',
+    'يقف CoreGuard Verify بين الرائد ومحفظة التاجر. يوافق النظام على الدفعة مقابل قائمة أسعار منشورة، وتستقرها السلسلة، ويُختَم التسلسل كله في <strong>إيصال دليل</strong> — يستطيع أي أحد إعادة التحقق منه دون الثقة بنا.',
   'home.statement':
     '<strong>ما ليس هذا.</strong> ليس منتجًا على mainnet. لا إيراد، ولا عملاء، ولا شراكة. تطبيق Pi مسجّل على testnet؛ وmainnet يحتاج موافقة Pi Core Team على محفظة multisig الواردة. إلى أن يتحقق ذلك، كل ادعاء في هذا الموقع محدود بتدفق testnet عامل وأدلة قابلة للتكرار.',
   'pay.identity':
-    'الخادم يقرّر من أنت. فقط <code class="mono">uid</code> واسم مستخدم محدودان بالتطبيق يدخلان الجلسة — لا مفتاح محفظة ولا عبارة استرداد.',
+    'النظام يقرّر من أنت. فقط <code class="mono">uid</code> واسم مستخدم محدودان بالتطبيق يدخلان الجلسة — لا مفتاح محفظة ولا عبارة استرداد.',
   'pay.sandbox':
     '<strong>ملاحظة sandbox.</strong> عندما لا تُضبط بيانات اعتماد Pi، يستخدم التطبيق سجلًا محليًا حتميًا ويقول ذلك. لا يتحرك Pi حقيقي، ولا شيء هنا ادعاء mainnet.',
   'attack.note':
@@ -1645,11 +1645,11 @@ export const AR_HTML: Record<string, string> = {
   'pay.replay':
     'عرض sandbox: يعيد إرسال نفس <code>paymentId</code> لإثبات أن الإعادة لا تخصم ولا ترفض مرتين.',
   'developers.session':
-    'استبدل access token من Pi بجلسة متحقَّقة (يستدعي الخادم <code>GET /v2/me</code>)',
+    'استبدل access token من Pi بجلسة متحقَّقة (يستدعي النظام <code>GET /v2/me</code>)',
   'developers.authorize': 'قرار السياسة، ثم <code>/v2/payments/:id/approve</code> عند ALLOW',
   'developers.complete': 'أعد قراءة الدفعة وقارنها بالنية، ثم <code>/v2/payments/:id/complete</code>',
   'developers.intro':
-    'لديك بالفعل تدفق دفع Pi: <code class="mono">onReadyForServerApproval</code> يصل إلى خادمك، ثم <code class="mono">onReadyForServerCompletion</code> يفعل ذلك. يستبدل CoreGuard جسم هذين المعالجين. لا يتغير شيء آخر في تطبيقك.',
+    'لديك بالفعل تدفق دفع Pi: <code class="mono">onReadyForServerApproval</code> يصل إلى نظامك، ثم <code class="mono">onReadyForServerCompletion</code> يفعل ذلك. يستبدل CoreGuard جسم هذين المعالجين. لا يتغير شيء آخر في تطبيقك.',
   'developers.failclosed':
     'كلا المساعدين يرمي استثناءً عند <strong>BLOCK</strong> وعند <strong>UNKNOWN</strong>. تطبيق ينسى معالجة الاستثناء لا يمكن أن يستقر بالخطأ.',
   'merchant.refuse':

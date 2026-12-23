@@ -81,10 +81,10 @@ to the browser, and handle BLOCK and UNKNOWN by refusing the order.`;
 const FILES: Array<[string, string, string]> = [
   ['llms.txt', '/llms.txt', 'The short contract for an AI or a developer.'],
   ['llms-full.txt', '/llms-full.txt', 'Every endpoint, rule and code sample.'],
-  ['OpenAPI 3.1', '/api/openapi.json', 'The same spec the server serves.'],
+  ['OpenAPI 3.1', '/api/openapi.json', 'The same spec the system serves.'],
   ['Verification SDK', '/sdk/pi-verify.mjs', 'Zero dependencies, browser and Node.'],
   ['BNPL widget', '/sdk/cg-bnpl-widget.js', 'Branded card, English and Arabic.'],
-  ['Examples', 'https://github.com/coreguard-global/CoreGuard-Verify/tree/main/examples', 'Runnable widget, server and receipt samples.'],
+  ['Examples', 'https://github.com/coreguard-global/CoreGuard-Verify/tree/main/examples', 'Runnable widget, system and receipt samples.'],
 ];
 
 export default function IntegratePage() {
@@ -156,7 +156,7 @@ export default function IntegratePage() {
                 <h4>1 · Add BNPL at checkout</h4>
                 <p className="small muted">
                   Any app, shop or mall can place one slot. The widget previews a plan and never collects keys or
-                  payments. The binding plan is issued server-side. BNPL settles in Pi only.
+                  payments. The binding plan is issued system-side. BNPL settles in Pi only.
                 </p>
                 <Snippet code={WIDGET} label="embed.html" />
               </div>
@@ -201,7 +201,7 @@ export default function IntegratePage() {
             <div className="stack">
               <Fold compact icon="dev" title="For AI agents" sub="Copy-paste prompt for coding assistants.">
                 <p className="small muted">
-                  The files are generated from the running server, so an agent reads the same contract a developer
+                  The files are generated from the running system, so an agent reads the same contract a developer
                   does. Send this prompt to any coding assistant:
                 </p>
                 <Snippet code={PROMPT} label="prompt.txt" />
@@ -211,7 +211,7 @@ export default function IntegratePage() {
                 <p className="small muted">
                   The complete list is in <a href="/llms-full.txt">llms-full.txt</a> and the live{' '}
                   <a href="/docs">API reference</a>. Routes are checked against the spec in CI, so the document
-                  cannot drift from the server.
+                  cannot drift from the system.
                 </p>
                 <div className="table-wrap mt-14">
                   <table className="matrix table-api">

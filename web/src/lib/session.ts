@@ -73,7 +73,7 @@ export async function signInWithPi({
       const err = new Error(
         detail
           ? `Pi sign-in failed: ${detail}`
-          : 'Pi sign-in is unavailable here — open this app inside Pi Browser (or the Pi Sandbox) to sign in with Pi. No token was sent to the server.',
+          : 'Pi sign-in is unavailable here — open this app inside Pi Browser (or the Pi Sandbox) to sign in with Pi. No token was sent to the system.',
       ) as Error & { code?: string };
       err.code = 'PI_BROWSER_REQUIRED';
       throw err;

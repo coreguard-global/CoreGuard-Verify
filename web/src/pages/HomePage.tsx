@@ -89,9 +89,9 @@ const VIEWS: Array<{ t: string; s: string; persona: Persona }> = [
 ];
 
 const FLOW: Array<{ t: string; s: string }> = [
-  { t: 'Pioneer signs in with Pi', s: 'access token verified server-side against GET /v2/me' },
-  { t: 'Server issues an authorization intent', s: 'amount read from the price book · single-use nonce · 10 minute expiry' },
-  { t: 'Approval unlocks the wallet', s: 'only after ALLOW — POST /v2/payments/:id/approve with the Server API Key' },
+  { t: 'Pioneer signs in with Pi', s: 'access token verified system-side against GET /v2/me' },
+  { t: 'System issues an authorization intent', s: 'amount read from the price book · single-use nonce · 10 minute expiry' },
+  { t: 'Approval unlocks the wallet', s: 'only after ALLOW — POST /v2/payments/:id/approve with the Pi API key' },
   { t: 'Execution is compared, not assumed', s: 'amount + payee + txid re-checked against the intent before completion' },
   { t: 'Receipt sealed, verifiable by anyone', s: 'hash chain + HMAC signature · no account needed to check it' },
 ];
@@ -471,7 +471,7 @@ export default function HomePage() {
             </div>
           </Fold>
 
-        <Fold icon="handcoin" title="What actually happens to a payment" sub="The server is the only place money is decided. The browser can start a flow; it cannot authorise one.">
+        <Fold icon="handcoin" title="What actually happens to a payment" sub="The system is the only place money is decided. The browser can start a flow; it cannot authorise one.">
             <div className="split">
               <div>
                 <div className="timeline">

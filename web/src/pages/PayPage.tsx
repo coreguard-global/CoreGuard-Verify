@@ -17,7 +17,7 @@ interface StepState {
 
 const STEP_DEFS: Array<{ id: string; title: string }> = [
   { id: 'intent', title: 'Authorization intent' },
-  { id: 'approval', title: 'Server approval' },
+  { id: 'approval', title: 'System approval' },
   { id: 'execution', title: 'Execution check' },
   { id: 'settlement', title: 'Settlement' },
 ];
@@ -198,7 +198,7 @@ export default function PayPage() {
         body: { intentId: intent.id, paymentId },
       });
       if (res.verdict === 'ALLOW') {
-        markStep('approval', 'done', `approved server-side · ${shortId(paymentId, 12, 6)}`);
+        markStep('approval', 'done', `approved system-side · ${shortId(paymentId, 12, 6)}`);
       } else {
         markStep('approval', res.verdict === 'BLOCK' ? 'fail' : 'warn', `${res.verdict} · ${res.reason ?? ''}`);
       }
@@ -213,7 +213,7 @@ export default function PayPage() {
     try {
       await api('/api/payments/cancel', { method: 'POST', body: { paymentId } });
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The server did not confirm the cancellation', 'error');
+      toast(err instanceof Error ? err.message : 'The system did not confirm the cancellation', 'error');
     }
   }, []);
 
@@ -455,13 +455,13 @@ export default function PayPage() {
   const authCopy =
     cfg?.mode === 'live' ? (
       <>
-        A Pi access token is verified server-side against <code>GET /v2/me</code>. Only your app-scoped{' '}
+        A Pi access token is verified system-side against <code>GET /v2/me</code>. Only your app-scoped{' '}
         <code>uid</code> and username enter the session — never a wallet key or recovery phrase.
       </>
     ) : (
       <>
-        Sandbox server lane: opened inside Pi Sandbox, real Pi authentication runs and the token is verified
-        server-side against <code>GET /v2/me</code>; opened in a plain browser with no Pi bridge, a local
+        Sandbox system lane: opened inside Pi Sandbox, real Pi authentication runs and the token is verified
+        system-side against <code>GET /v2/me</code>; opened in a plain browser with no Pi bridge, a local
         identity stands in instead and says so. Only an app-scoped <code>uid</code> and username enter the
         session — never a wallet key or recovery phrase.
       </>
@@ -496,7 +496,7 @@ export default function PayPage() {
             </span>
             <h1>Pay once. Leave with proof.</h1>
             <p>
-              Choose a published invoice and pay with Pi. The server decides whether the payment is authorised;
+              Choose a published invoice and pay with Pi. The system decides whether the payment is authorised;
               your browser only starts the flow. When it finishes you get a receipt you can hand to anyone.
             </p>
           </div>
@@ -559,7 +559,7 @@ export default function PayPage() {
                 <section className="card" id="pay-card">
                   <div className="card-hd">
                     <h3>2 · Invoice</h3>
-                    <span className="tiny dim mono">prices come from the server</span>
+                    <span className="tiny dim mono">prices come from the system</span>
                   </div>
                   <div className="stack-sm" id="invoice-list">
                     {invoices.length ? (
@@ -601,7 +601,7 @@ export default function PayPage() {
                       {paying ? 'Working…' : 'Pay with Pi'}
                     </button>
                   </div>
-                  <p className="tiny dim mt-8">The amount is never sent from this page. It is read from the invoice id on the server.</p>
+                  <p className="tiny dim mt-8">The amount is never sent from this page. It is read from the invoice id on the system.</p>
                   {cfg?.mode === 'live' && (
                     <p className="tiny dim mt-8">
                       Before paying: unlock your Pi wallet with biometrics if you can, then pay right away — the
@@ -682,7 +682,7 @@ export default function PayPage() {
                             Retry verification
                           </button>
                           <p className="tiny dim mt-8">
-                            Safe to press: the server re-reads the payment and returns the same receipt. It never charges twice.
+                            Safe to press: the system re-reads the payment and returns the same receipt. It never charges twice.
                           </p>
                         </div>
                       )}

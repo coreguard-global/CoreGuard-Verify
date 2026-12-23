@@ -26,7 +26,7 @@ export const CORE_KEYS: readonly string[] = [
   'health unavailable — unknown, never success',
   'checking…',
   'One codebase, two deployments. Each lane keeps its own data directory and its own Pi app.',
-  'The server refuses to start if the other lane’s evidence is in this data directory.',
+  'The system refuses to start if the other lane’s evidence is in this data directory.',
   'The mixed-evidence guard is off in this deployment.',
   'The guard state is unavailable.',
   'Search pages, receipts, docs…',
@@ -128,7 +128,7 @@ export const CORE_KEYS: readonly string[] = [
 
   // BNPL page
   'The same plan, inside the card',
-  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the server, so the numbers cannot drift. The binding plan is issued after Pi sign-in.',
+  'This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the system, so the numbers cannot drift. The binding plan is issued after Pi sign-in.',
 
   // Navigation and page openings
   'Buy now, pay later',
@@ -147,7 +147,7 @@ export const CORE_KEYS: readonly string[] = [
   'This page is checkout installments. A promise between two people is Sanad.',
   'RECEIPT VERIFIER · NO ACCOUNT NEEDED',
   'Don’t trust the receipt. Check it.',
-  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the server — nothing about the merchant’s word is taken into account.',
+  'Paste a receipt id or the full receipt JSON. The verifier recomputes the hash chain and the issuer seal locally on the system — nothing about the merchant’s word is taken into account.',
   'uid is not required',
   'Load latest',
   'Editing any step breaks the chain. That is the whole test.',

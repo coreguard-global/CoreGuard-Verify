@@ -15,7 +15,7 @@ const STEPS: Array<{ t: string; s: string }> = [
   },
   {
     t: '2 · Confirm inside CoreGuard',
-    s: 'Sign in with Pi through the official SDK. The binding plan is issued server-side.',
+    s: 'Sign in with Pi through the official SDK. The binding plan is issued system-side.',
   },
   {
     t: '3 · Pay in Pi, month by month',
@@ -91,7 +91,7 @@ function PqSeal() {
         <span className="pill pill-orange">Ed25519 + ML-DSA-65</span>
       </div>
       <p className="small muted">
-        The server signs the plan's canonical JSON with Ed25519 and ML-DSA-65 together. Both must pass. Change one
+        The system signs the plan's canonical JSON with Ed25519 and ML-DSA-65 together. Both must pass. Change one
         byte of the plan, and the seal breaks.
       </p>
       <div className="grid grid-3" style={{ marginTop: 14 }}>
@@ -262,7 +262,7 @@ export default function BnplPage() {
               <h2>The same plan, inside the card</h2>
               <p>
                 This is the embeddable widget a merchant adds at checkout. It calls the same plan function as the
-                server, so the numbers cannot drift. The binding plan is issued after Pi sign-in.
+                system, so the numbers cannot drift. The binding plan is issued after Pi sign-in.
               </p>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>

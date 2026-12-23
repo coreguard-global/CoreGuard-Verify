@@ -69,7 +69,7 @@ function badgeWording(state: BadgeState, payments: number | null): string {
     );
   }
   if (state === 'unavailable') {
-    return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this server.';
+    return 'The badge preview could not load here, so nothing is drawn. The snippet below still works in a storefront that can reach this system.';
   }
   return 'Loading the badge preview…';
 }

@@ -46,7 +46,7 @@ const PHASES = [
   },
   {
     status: 'active',
-    dot: '★',
+    dot: '✓',
     when: 'Pi NEXT · if announced a winner',
     title: 'Hackathon prize pledge (50 / 25 / 25)',
     desc: '50% of any Pi NEXT prize goes to CoreGuard Global — our organization — as the first financing partner for loans and credit (or the pool itself if no licensed partner arrives first), 25% funds platform and smart-contract development under Pi core-team guidance toward becoming a core-supported Ecosystem application, and 25% rewards contributors, companies and integrations. Conditional on winning — announced only with winners.',
