@@ -323,6 +323,7 @@ function detect(): Lang {
 export async function initI18n(): Promise<Lang> {
   lang = detect();
   if (lang !== 'en') await loadDict(lang);
+  document.title = t(document.title);
   notifyLang();
   document.documentElement.lang = lang;
   document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';

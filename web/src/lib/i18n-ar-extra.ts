@@ -641,3 +641,22 @@ Object.assign(AR_EXTRA, {
   "Mainnet, an audit, revenue or partners.": "الشبكة الرئيسية أو التدقيق أو الإيراد أو الشركاء.",
   "Any residual is reported to the micro-unit, never buried.": "أي خسارة متبقية تُبلَّغ بدقة الوحدة الدقيقة، ولا تُخفى أبدًا."
 });
+
+Object.assign(AR_EXTRA, {
+  "Admin — CoreGuard Verify": "الإدارة — CoreGuard Verify",
+  "Buy Now, Pay Later — CoreGuard Verify": "اشترِ الآن وادفع لاحقًا — CoreGuard Verify",
+  "Brand identity — CoreGuard Pi Verify": "هوية البرند — CoreGuard Pi Verify",
+  "Charity box — CoreGuard Pi Verify": "صندوق التبرعات — CoreGuard Pi Verify",
+  "Savings circles — CoreGuard Pi Verify": "دوائر الادخار — CoreGuard Pi Verify",
+  "Judge demo — CoreGuard Pi Verify": "عرض تجريبي للمقيّمين — CoreGuard Pi Verify",
+  "API Docs — CoreGuard Verify": "توثيق البرمجة — CoreGuard Verify",
+  "How it works — CoreGuard BNPL in Pi": "كيف يعمل — CoreGuard BNPL بالـPi",
+  "My installments — CoreGuard Pi Verify": "أقساطي — CoreGuard Pi Verify",
+  "Integrate — CoreGuard Verify for Pi, Web3, Web2 and AI": "التكامل — CoreGuard Verify لـPi وWeb3 وWeb2 والذكاء الاصطناعي",
+  "BNPL partner gateway — CoreGuard Verify": "بوابة شركاء التقسيط — CoreGuard Verify",
+  "Trust profile — CoreGuard Pi Verify": "ملف الثقة — CoreGuard Pi Verify",
+  "Roadmap — CoreGuard Verify": "خارطة الطريق — CoreGuard Verify",
+  "Sanad — CoreGuard Pi Verify": "سَنَد — CoreGuard Pi Verify",
+  "Store — CoreGuard Pi Verify": "المتجر — CoreGuard Pi Verify",
+  "Terms — CoreGuard Pi Verify": "الشروط — CoreGuard Pi Verify"
+});

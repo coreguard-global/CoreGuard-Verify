@@ -1981,3 +1981,22 @@ Object.assign(ID, {
 });
 
 Object.assign(ID_HTML, {"home.hero.title":"Setiap pembayaran Pi,<br><span class=\"accent\">dengan tanda terima yang membuktikan dirinya.</span>"});
+
+Object.assign(ID, {
+  "Admin — CoreGuard Verify": "Administrasi — CoreGuard Verify",
+  "Buy Now, Pay Later — CoreGuard Verify": "Beli sekarang, bayar nanti — CoreGuard Verify",
+  "Brand identity — CoreGuard Pi Verify": "Identitas merek — CoreGuard Pi Verify",
+  "Charity box — CoreGuard Pi Verify": "Kotak donasi — CoreGuard Pi Verify",
+  "Savings circles — CoreGuard Pi Verify": "Arisan — CoreGuard Pi Verify",
+  "Judge demo — CoreGuard Pi Verify": "Demo untuk penilai — CoreGuard Pi Verify",
+  "API Docs — CoreGuard Verify": "Dokumentasi API — CoreGuard Verify",
+  "How it works — CoreGuard BNPL in Pi": "Cara kerja — CoreGuard BNPL dalam Pi",
+  "My installments — CoreGuard Pi Verify": "Cicilan saya — CoreGuard Pi Verify",
+  "Integrate — CoreGuard Verify for Pi, Web3, Web2 and AI": "Integrasi — CoreGuard Verify untuk Pi, Web3, Web2, dan AI",
+  "BNPL partner gateway — CoreGuard Verify": "Layanan mitra BNPL — CoreGuard Verify",
+  "Trust profile — CoreGuard Pi Verify": "Profil kepercayaan — CoreGuard Pi Verify",
+  "Roadmap — CoreGuard Verify": "Peta jalan — CoreGuard Verify",
+  "Sanad — CoreGuard Pi Verify": "Sanad — CoreGuard Pi Verify",
+  "Store — CoreGuard Pi Verify": "Toko — CoreGuard Pi Verify",
+  "Terms — CoreGuard Pi Verify": "Ketentuan — CoreGuard Pi Verify"
+});

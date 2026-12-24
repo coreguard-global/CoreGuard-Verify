@@ -190,6 +190,12 @@ ok('no Beta badge remains for pt/id/hi', COVERAGE.pt === 100 && COVERAGE.id === 
 // back to English. Includes inline guide and guarantee copy via AR_EXTRA.
 {
   const reference = { ...AR, ...AR_EXTRA };
+  const titles = PAGES.map((page) => read(`web/${page}.html`).match(/<title>(.*?)<\/title>/)?.[1]?.replace(/&amp;/g, '&')).filter(Boolean);
+  for (const [code, dict] of Object.entries({ ar: reference, fr: FR, es: ES, pt: PT, id: ID, hi: HI })) {
+    const missing = titles.filter((key) => !dict[key]);
+    ok(`${code} translates every page title`, missing.length === 0, missing.join(' | '));
+  }
+
   const holders = (text) => (String(text).match(/\{\w+\}/g) || []).sort().join(',');
   const tags = (text) => (String(text).match(/<\/?[a-z]+[^>]*>/g) || []).sort().join('|');
   for (const [code, [plain, rich]] of Object.entries({ fr: [FR, FR_HTML], es: [ES, ES_HTML], pt: [PT, PT_HTML], id: [ID, ID_HTML], hi: [HI, HI_HTML] })) {

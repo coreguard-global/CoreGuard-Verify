@@ -1959,3 +1959,22 @@ Object.assign(ES, {
 });
 
 Object.assign(ES_HTML, {"home.hero.title":"Cada pago con Pi,<br><span class=\"accent\">con un recibo que se prueba a sí mismo.</span>"});
+
+Object.assign(ES, {
+  "Admin — CoreGuard Verify": "Administración — CoreGuard Verify",
+  "Buy Now, Pay Later — CoreGuard Verify": "Compra ahora, paga después — CoreGuard Verify",
+  "Brand identity — CoreGuard Pi Verify": "Identidad de marca — CoreGuard Pi Verify",
+  "Charity box — CoreGuard Pi Verify": "Caja de donaciones — CoreGuard Pi Verify",
+  "Savings circles — CoreGuard Pi Verify": "Círculos de ahorro — CoreGuard Pi Verify",
+  "Judge demo — CoreGuard Pi Verify": "Demo para evaluadores — CoreGuard Pi Verify",
+  "API Docs — CoreGuard Verify": "Documentación API — CoreGuard Verify",
+  "How it works — CoreGuard BNPL in Pi": "Cómo funciona — CoreGuard BNPL en Pi",
+  "My installments — CoreGuard Pi Verify": "Mis cuotas — CoreGuard Pi Verify",
+  "Integrate — CoreGuard Verify for Pi, Web3, Web2 and AI": "Integración — CoreGuard Verify para Pi, Web3, Web2 e IA",
+  "BNPL partner gateway — CoreGuard Verify": "Pasarela de socios BNPL — CoreGuard Verify",
+  "Trust profile — CoreGuard Pi Verify": "Perfil de confianza — CoreGuard Pi Verify",
+  "Roadmap — CoreGuard Verify": "Hoja de ruta — CoreGuard Verify",
+  "Sanad — CoreGuard Pi Verify": "Sanad — CoreGuard Pi Verify",
+  "Store — CoreGuard Pi Verify": "Tienda — CoreGuard Pi Verify",
+  "Terms — CoreGuard Pi Verify": "Términos — CoreGuard Pi Verify"
+});
