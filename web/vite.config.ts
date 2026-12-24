@@ -37,7 +37,7 @@ function brandPreloader() {
   return {
     name: 'cg-brand-preloader',
     transformIndexHtml(html: string) {
-      const boot = `<script>(function(){try{var l=new URLSearchParams(location.search).get('lang')||localStorage.getItem('cg_lang')||'en';var e=document.querySelector('.splash-phrase');if(e){e.textContent=l==='ar'?'القيمة تأتي من الاستخدام اليومي':'Value comes from daily use';e.dir=l==='ar'?'rtl':'ltr';}}catch(e){}})();</script>`;
+      const boot = `<script>(function(){try{var l=new URLSearchParams(location.search).get('lang')||localStorage.getItem('cg_lang')||'en';var e=document.querySelector('.splash-phrase');if(e){e.textContent=({"en": "Value comes from daily use", "ar": "القيمة تأتي من الاستخدام اليومي", "fr": "La valeur vient de l’usage quotidien", "es": "El valor viene del uso diario", "pt": "O valor vem do uso diário", "id": "Nilai datang dari penggunaan sehari-hari", "hi": "मूल्य दैनिक उपयोग से आता है"})[l]||"Value comes from daily use";e.dir=l==='ar'?'rtl':'ltr';}}catch(e){}})();</script>`;
       return html.replace(/^.*<div id="root">.*data-cg-loading.*$/m, screen + boot);
     },
   };

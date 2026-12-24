@@ -269,7 +269,7 @@ export default function InstallmentsPage() {
     if (!iso) return t('No date');
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return t('No date');
-    return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'short', year: 'numeric' });
   };
   const usd = (pi: number): string | null =>
     price ? `≈ $${(pi * price).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : null;

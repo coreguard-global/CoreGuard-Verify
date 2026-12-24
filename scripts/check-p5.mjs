@@ -20,9 +20,12 @@ import ts from 'typescript';
 import { AR, AR_HTML } from '../web/src/lib/i18n-ar.ts';
 import { CORE_KEYS } from '../web/src/lib/i18n-core.ts';
 import { COVERAGE } from '../web/src/lib/i18n-coverage.ts';
-import { PT } from '../web/src/lib/i18n-pt.ts';
-import { ID } from '../web/src/lib/i18n-id.ts';
-import { HI } from '../web/src/lib/i18n-hi.ts';
+import { PT, PT_HTML } from '../web/src/lib/i18n-pt.ts';
+import { ID, ID_HTML } from '../web/src/lib/i18n-id.ts';
+import { HI, HI_HTML } from '../web/src/lib/i18n-hi.ts';
+import { AR_EXTRA } from '../web/src/lib/i18n-ar-extra.ts';
+import { FR, FR_HTML } from '../web/src/lib/i18n-fr.ts';
+import { ES, ES_HTML } from '../web/src/lib/i18n-es.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner', 'admin', 'bnpl', 'brand', 'charity', 'circle', 'demo', 'docs', 'how-it-works', 'integrate', 'profile', 'sanad', 'installments', 'store', 'terms', 'roadmap'];
@@ -182,6 +185,25 @@ for (const [code, dict] of Object.entries({ pt: PT, id: ID, hi: HI })) {
   ok(`${code} coverage constant matches the pack`, COVERAGE[code] === expected, `${COVERAGE[code]} vs ${expected}`);
 }
 ok('no Beta badge remains for pt/id/hi', COVERAGE.pt === 100 && COVERAGE.id === 100 && COVERAGE.hi === 100);
+
+// Missing translations must fail the interface gate rather than silently fall
+// back to English. Includes inline guide and guarantee copy via AR_EXTRA.
+{
+  const reference = { ...AR, ...AR_EXTRA };
+  const holders = (text) => (String(text).match(/\{\w+\}/g) || []).sort().join(',');
+  const tags = (text) => (String(text).match(/<\/?[a-z]+[^>]*>/g) || []).sort().join('|');
+  for (const [code, [plain, rich]] of Object.entries({ fr: [FR, FR_HTML], es: [ES, ES_HTML], pt: [PT, PT_HTML], id: [ID, ID_HTML], hi: [HI, HI_HTML] })) {
+    const missing = Object.keys(reference).filter((key) => !plain[key]);
+    ok(`${code} translates every interface string`, missing.length === 0, missing.slice(0, 5).join(' | '));
+    const missingRich = Object.keys(AR_HTML).filter((key) => !rich[key]);
+    ok(`${code} translates every rich block`, missingRich.length === 0, missingRich.join(','));
+    const broken = Object.keys(plain).filter((key) => holders(key) !== holders(plain[key]));
+    ok(`${code} keeps every placeholder`, broken.length === 0, broken.slice(0, 5).join(' | '));
+    const changedTags = Object.keys(AR_HTML).filter((key) => rich[key] && tags(AR_HTML[key]) !== tags(rich[key]));
+    ok(`${code} keeps rich markup intact`, changedTags.length === 0, changedTags.join(','));
+  }
+}
+
 
 const missing = [];
 let proseTotal = 0;

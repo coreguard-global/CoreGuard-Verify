@@ -302,7 +302,7 @@ export function LangSwitch() {
         data-lang={lang}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={lang === 'ar' ? 'اللغة' : 'Language'}
+        aria-label={t('Language')}
         onClick={() => setOpen((v) => !v)}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -320,7 +320,7 @@ export function LangSwitch() {
         <div
           className="lang-panel"
           role="listbox"
-          aria-label={lang === 'ar' ? 'اللغة' : 'Language'}
+          aria-label={t('Language')}
           ref={panelRef}
           style={panelLeft != null ? { left: `${panelLeft}px`, right: 'auto' } : undefined}
         >
@@ -1024,9 +1024,9 @@ function Splash({ visible, leaving, close }: { visible: boolean; leaving: boolea
         <div className="splash-word">
           Core<span>Guard</span>
         </div>
-        <div className="splash-phrase" data-no-i18n dir={arabic ? 'rtl' : 'ltr'}>{arabic ? 'القيمة تأتي من الاستخدام اليومي' : 'Value comes from daily use'}</div>
+        <div className="splash-phrase" dir={arabic ? 'rtl' : 'ltr'}>{arabic ? 'القيمة تأتي من الاستخدام اليومي' : t('Value comes from daily use')}</div>
         <div className="splash-bar" aria-hidden="true"><span /></div>
-        <button type="button" className="splash-skip" data-no-i18n onClick={close}>{arabic ? 'ادخل التطبيق' : 'Enter app'}</button>
+        <button type="button" className="splash-skip" onClick={close}>{arabic ? 'ادخل التطبيق' : t('Enter app')}</button>
       </div>
     </div>
   );
