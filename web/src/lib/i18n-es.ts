@@ -1978,3 +1978,19 @@ Object.assign(ES, {
   "Store — CoreGuard Pi Verify": "Tienda — CoreGuard Pi Verify",
   "Terms — CoreGuard Pi Verify": "Términos — CoreGuard Pi Verify"
 });
+
+Object.assign(ES, {
+  "Live mode: the access token is verified against the Pi Platform API.": "Modo en vivo: el token de acceso se verifica con la API de la plataforma Pi.",
+  "System mode: live · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "Modo del sistema: en vivo · Pi Browser: sí · SDK de Pi: cargado · los pagos pasan por la billetera del Pioneer mediante Pi.createPayment.",
+  "System mode: live · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "Modo del sistema: en vivo · Pi Browser: sí · SDK de Pi: no cargado · los pagos pasan por la billetera del Pioneer mediante Pi.createPayment.",
+  "System mode: live · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "Modo del sistema: en vivo · Pi Browser: no · SDK de Pi: cargado · los pagos pasan por el entorno de pruebas — las mismas llamadas al sistema, sin credenciales de Pi.",
+  "System mode: live · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "Modo del sistema: en vivo · Pi Browser: no · SDK de Pi: no cargado · los pagos pasan por el entorno de pruebas — las mismas llamadas al sistema, sin credenciales de Pi.",
+  "System mode: sandbox · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "Modo del sistema: sandbox · Pi Browser: sí · SDK de Pi: cargado · los pagos pasan por la billetera del Pioneer mediante Pi.createPayment.",
+  "System mode: sandbox · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "Modo del sistema: sandbox · Pi Browser: sí · SDK de Pi: no cargado · los pagos pasan por la billetera del Pioneer mediante Pi.createPayment.",
+  "System mode: sandbox · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "Modo del sistema: sandbox · Pi Browser: no · SDK de Pi: cargado · los pagos pasan por el entorno de pruebas — las mismas llamadas al sistema, sin credenciales de Pi.",
+  "System mode: sandbox · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "Modo del sistema: sandbox · Pi Browser: no · SDK de Pi: no cargado · los pagos pasan por el entorno de pruebas — las mismas llamadas al sistema, sin credenciales de Pi.",
+  "System mode: unreachable · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "Modo del sistema: no disponible · Pi Browser: sí · SDK de Pi: cargado · los pagos pasan por la billetera del Pioneer mediante Pi.createPayment.",
+  "System mode: unreachable · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "Modo del sistema: no disponible · Pi Browser: sí · SDK de Pi: no cargado · los pagos pasan por la billetera del Pioneer mediante Pi.createPayment.",
+  "System mode: unreachable · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "Modo del sistema: no disponible · Pi Browser: no · SDK de Pi: cargado · los pagos pasan por el entorno de pruebas — las mismas llamadas al sistema, sin credenciales de Pi.",
+  "System mode: unreachable · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "Modo del sistema: no disponible · Pi Browser: no · SDK de Pi: no cargado · los pagos pasan por el entorno de pruebas — las mismas llamadas al sistema, sin credenciales de Pi."
+});

@@ -2000,3 +2000,19 @@ Object.assign(HI, {
   "Store — CoreGuard Pi Verify": "स्टोर — CoreGuard Pi Verify",
   "Terms — CoreGuard Pi Verify": "शर्तें — CoreGuard Pi Verify"
 });
+
+Object.assign(HI, {
+  "Live mode: the access token is verified against the Pi Platform API.": "लाइव मोड: एक्सेस टोकन का सत्यापन Pi प्लेटफ़ॉर्म API से होता है।",
+  "System mode: live · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "सिस्टम मोड: लाइव · Pi Browser: हाँ · Pi SDK: लोड हो गया · भुगतान Pioneer वॉलेट से Pi.createPayment के जरिए होते हैं।",
+  "System mode: live · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "सिस्टम मोड: लाइव · Pi Browser: हाँ · Pi SDK: लोड नहीं हुआ · भुगतान Pioneer वॉलेट से Pi.createPayment के जरिए होते हैं।",
+  "System mode: live · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "सिस्टम मोड: लाइव · Pi Browser: नहीं · Pi SDK: लोड हो गया · भुगतान सैंडबॉक्स मार्ग से होते हैं — वही सिस्टम कॉल, बिना Pi क्रेडेंशियल के।",
+  "System mode: live · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "सिस्टम मोड: लाइव · Pi Browser: नहीं · Pi SDK: लोड नहीं हुआ · भुगतान सैंडबॉक्स मार्ग से होते हैं — वही सिस्टम कॉल, बिना Pi क्रेडेंशियल के।",
+  "System mode: sandbox · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "सिस्टम मोड: सैंडबॉक्स · Pi Browser: हाँ · Pi SDK: लोड हो गया · भुगतान Pioneer वॉलेट से Pi.createPayment के जरिए होते हैं।",
+  "System mode: sandbox · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "सिस्टम मोड: सैंडबॉक्स · Pi Browser: हाँ · Pi SDK: लोड नहीं हुआ · भुगतान Pioneer वॉलेट से Pi.createPayment के जरिए होते हैं।",
+  "System mode: sandbox · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "सिस्टम मोड: सैंडबॉक्स · Pi Browser: नहीं · Pi SDK: लोड हो गया · भुगतान सैंडबॉक्स मार्ग से होते हैं — वही सिस्टम कॉल, बिना Pi क्रेडेंशियल के।",
+  "System mode: sandbox · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "सिस्टम मोड: सैंडबॉक्स · Pi Browser: नहीं · Pi SDK: लोड नहीं हुआ · भुगतान सैंडबॉक्स मार्ग से होते हैं — वही सिस्टम कॉल, बिना Pi क्रेडेंशियल के।",
+  "System mode: unreachable · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "सिस्टम मोड: उपलब्ध नहीं · Pi Browser: हाँ · Pi SDK: लोड हो गया · भुगतान Pioneer वॉलेट से Pi.createPayment के जरिए होते हैं।",
+  "System mode: unreachable · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "सिस्टम मोड: उपलब्ध नहीं · Pi Browser: हाँ · Pi SDK: लोड नहीं हुआ · भुगतान Pioneer वॉलेट से Pi.createPayment के जरिए होते हैं।",
+  "System mode: unreachable · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "सिस्टम मोड: उपलब्ध नहीं · Pi Browser: नहीं · Pi SDK: लोड हो गया · भुगतान सैंडबॉक्स मार्ग से होते हैं — वही सिस्टम कॉल, बिना Pi क्रेडेंशियल के।",
+  "System mode: unreachable · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "सिस्टम मोड: उपलब्ध नहीं · Pi Browser: नहीं · Pi SDK: लोड नहीं हुआ · भुगतान सैंडबॉक्स मार्ग से होते हैं — वही सिस्टम कॉल, बिना Pi क्रेडेंशियल के।"
+});

@@ -660,3 +660,19 @@ Object.assign(AR_EXTRA, {
   "Store — CoreGuard Pi Verify": "المتجر — CoreGuard Pi Verify",
   "Terms — CoreGuard Pi Verify": "الشروط — CoreGuard Pi Verify"
 });
+
+Object.assign(AR_EXTRA, {
+  "Live mode: the access token is verified against the Pi Platform API.": "الوضع المباشر: يُتحقق من رمز الوصول عبر واجهة منصة Pi.",
+  "System mode: live · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "وضع النظام: مباشر · متصفح Pi: نعم · أدوات Pi: محمّلة · المدفوعات تمر عبر محفظة الرائد باستخدام Pi.createPayment.",
+  "System mode: live · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "وضع النظام: مباشر · متصفح Pi: نعم · أدوات Pi: غير محمّلة · المدفوعات تمر عبر محفظة الرائد باستخدام Pi.createPayment.",
+  "System mode: live · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "وضع النظام: مباشر · متصفح Pi: لا · أدوات Pi: محمّلة · المدفوعات تمر عبر المسار التجريبي — نفس طلبات النظام بدون أي بيانات اعتماد Pi.",
+  "System mode: live · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "وضع النظام: مباشر · متصفح Pi: لا · أدوات Pi: غير محمّلة · المدفوعات تمر عبر المسار التجريبي — نفس طلبات النظام بدون أي بيانات اعتماد Pi.",
+  "System mode: sandbox · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "وضع النظام: وضع تجريبي · متصفح Pi: نعم · أدوات Pi: محمّلة · المدفوعات تمر عبر محفظة الرائد باستخدام Pi.createPayment.",
+  "System mode: sandbox · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "وضع النظام: وضع تجريبي · متصفح Pi: نعم · أدوات Pi: غير محمّلة · المدفوعات تمر عبر محفظة الرائد باستخدام Pi.createPayment.",
+  "System mode: sandbox · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "وضع النظام: وضع تجريبي · متصفح Pi: لا · أدوات Pi: محمّلة · المدفوعات تمر عبر المسار التجريبي — نفس طلبات النظام بدون أي بيانات اعتماد Pi.",
+  "System mode: sandbox · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "وضع النظام: وضع تجريبي · متصفح Pi: لا · أدوات Pi: غير محمّلة · المدفوعات تمر عبر المسار التجريبي — نفس طلبات النظام بدون أي بيانات اعتماد Pi.",
+  "System mode: unreachable · Pi Browser: yes · Pi SDK: loaded · payments run through the Pioneer wallet via Pi.createPayment.": "وضع النظام: غير متاح · متصفح Pi: نعم · أدوات Pi: محمّلة · المدفوعات تمر عبر محفظة الرائد باستخدام Pi.createPayment.",
+  "System mode: unreachable · Pi Browser: yes · Pi SDK: not loaded · payments run through the Pioneer wallet via Pi.createPayment.": "وضع النظام: غير متاح · متصفح Pi: نعم · أدوات Pi: غير محمّلة · المدفوعات تمر عبر محفظة الرائد باستخدام Pi.createPayment.",
+  "System mode: unreachable · Pi Browser: no · Pi SDK: loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "وضع النظام: غير متاح · متصفح Pi: لا · أدوات Pi: محمّلة · المدفوعات تمر عبر المسار التجريبي — نفس طلبات النظام بدون أي بيانات اعتماد Pi.",
+  "System mode: unreachable · Pi Browser: no · Pi SDK: not loaded · payments run through the sandbox lane — the same system calls, no Pi credentials involved.": "وضع النظام: غير متاح · متصفح Pi: لا · أدوات Pi: غير محمّلة · المدفوعات تمر عبر المسار التجريبي — نفس طلبات النظام بدون أي بيانات اعتماد Pi."
+});
