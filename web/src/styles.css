@@ -1604,6 +1604,7 @@ html.command-open body { overflow: hidden; }
 }
 .footer-status-item.lane { color: var(--ice); }
 .footer-status-item.grow { margin-inline-start: auto; }
+.footer-status-item { max-width: 100%; min-width: 0; flex-wrap: wrap; }
 .footer-lane { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 
