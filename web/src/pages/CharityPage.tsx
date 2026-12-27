@@ -260,8 +260,7 @@ export default function CharityPage() {
               <div className="note">
                 <strong>How verification works.</strong> A donation counts here only after it settles in Pi and a
                 sealed receipt exists. Totals, donor counts and the recent list are recomputed from those
-                receipts on every view — delete or edit them and the numbers correct themselves. Testnet
-                prototype: payouts to organizers are handled by the operator; we claim transparency of the
+                receipts on every view — delete or edit them and the numbers correct themselves. Pi-only settlement: payouts to organizers are handled by the operator; we claim transparency of the
                 ledger, not custody of the good cause.
               </div>
             </aside>

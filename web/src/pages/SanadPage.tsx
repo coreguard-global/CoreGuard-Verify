@@ -2,6 +2,9 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageChrome, ModeChip } from '../components/Layout';
+import { TrustContract, type PriceInfo } from '../components/TrustContract';
+import { issuedTrustPlan, fixedPlan } from '../lib/trust-plan';
+import { useLangTick } from '../components/EnvLabel';
 import { Fold } from '../components/Experience';
 import { api, fmtPi, toast } from '../lib/api';
 import { t } from '../lib/i18n';
@@ -83,6 +86,10 @@ const STATUS_CLASS: Record<string, string> = {
 };
 
 export default function SanadPage() {
+  useLangTick();
+  const [quotePrice, setQuotePrice] = useState<PriceInfo | null>(null);
+  const [quoteCollateral, setQuoteCollateral] = useState(0);
+  const [facilityReview, setFacilityReview] = useState<{amountPi:number; collateralPi:number} | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [sanads, setSanads] = useState<Sanad[] | null>(null);
   const [borrower, setBorrower] = useState('');
@@ -154,12 +161,18 @@ export default function SanadPage() {
       try {
         const res = await api<any>('/api/bnpl/quote', {
           method: 'POST',
-          body: { amountUsd: bnplQuery.amountUsd, tranches: Number(bnplQuery.tranches), referencePriceUsd: bnplQuery.referencePriceUsd, merchantId: bnplQuery.merchantId, mallId: bnplQuery.mallId },
+          body: { amountUsd: bnplQuery.amountUsd, tranches: Number(bnplQuery.tranches), ...(cfgRef.current?.mode === 'live' ? {} : {referencePriceUsd: bnplQuery.referencePriceUsd}), merchantId: bnplQuery.merchantId, mallId: bnplQuery.mallId },
         });
         if (alive) {
           setBnplPlan(res.plan || null);
           setBnplPq(res.pq || null);
           setBnplCreditLine(res.creditLine || null);
+          setQuotePrice(res.plan ? {priceUsd: res.plan.referencePriceUsd, source: res.priceSource || '', sourcesUsed: res.priceSourcesUsed || [], fetchedAt: res.priceFetchedAt || undefined, stale: /STALE/.test(res.priceSource || '')} : null);
+          if (res.plan) {
+            const amountPi = Math.round(Number(res.plan.valueUsd) / Number(res.plan.referencePriceUsd) * 100) / 100;
+            const terms = await api<{collateralPi:number}>('/api/finance/eligibility', {method:'POST',body:{purpose:'purchase',amountPi}});
+            if (alive) setQuoteCollateral(terms.collateralPi);
+          }
         }
       } catch {
         if (alive) setBnplPlan(null);
@@ -190,7 +203,7 @@ export default function SanadPage() {
   }, [user]);
 
   const confirmBnpl = useCallback(async () => {
-    if (!bnplPlan) return;
+    if (!bnplPlan || bnplBusy) return;
     setBnplBusy(true);
     try {
       const amountPi = Math.round((Number(bnplPlan.valueUsd) / Number(bnplPlan.referencePriceUsd)) * 100) / 100;
@@ -409,9 +422,7 @@ export default function SanadPage() {
                       </>
                     )}
                     <div className="field mt-14"><label htmlFor="bnpl-item-title">{t('Product name')}</label><input id="bnpl-item-title" maxLength={120} value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder={t('Name of the product you are buying')} /><p className="small muted">{t('Saved with this purchase, even if the store changes its listing later.')}</p></div>
-                    <button type="button" className="btn btn-primary btn-block mt-14" disabled={bnplBusy} onClick={() => void confirmBnpl()}>
-                      Create my plan
-                    </button>
+                    <TrustContract plan={issuedTrustPlan(bnplPlan, quoteCollateral)} price={quotePrice} onAccept={() => void confirmBnpl()} acceptLabel={t('Create my plan')} busy={bnplBusy} />
                   </>
                 ) : (
                   <>
@@ -1157,7 +1168,7 @@ export default function SanadPage() {
               </Fold>
               <div className="note">
                 <strong>Honest limits.</strong> A sanad documents a promise; it does not enforce it, hold funds,
-                or contact anyone. Testnet prototype — keep the real conversation, keep the sanad as the record.
+                or contact anyone. Pi-only settlement — keep the real conversation, keep the sanad as the record.
               </div>
             </aside>
           </div>

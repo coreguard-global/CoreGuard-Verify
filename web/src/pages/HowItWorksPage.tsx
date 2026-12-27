@@ -83,7 +83,7 @@ const EN: Copy = {
   lede: 'A plain guide for Pioneers who want to pay over time, and for partners who want to add the installment gateway without becoming a bank.',
   pioneerCta: 'I am a Pioneer',
   partnerCta: 'I am a partner',
-  note: 'Testnet prototype · no revenue, customers or partners claimed',
+  note: 'Pi-only settlement · no revenue, customers or partners claimed',
   pioneers: {
     title: 'For Pioneers: buy now, pay in Pi',
     intro:
@@ -128,10 +128,10 @@ const EN: Copy = {
     ],
     boxTitle: 'What we do not guarantee',
     boxPill: 'NOT GUARANTEED',
-    box: 'We do not promise that every borrower repays, a fixed fiat value for Pi, payment in a systemic collapse, lending by CoreGuard, mainnet, an audit, revenue or partners.',
+    box: 'We do not promise that every borrower repays, a fixed fiat value for Pi, payment in a systemic collapse, lending by CoreGuard, regulatory approval, an audit, revenue or partners.',
   },
   partners: {
-    title: 'For partners: add installments, keep your currency',
+    title: 'Keep settlement entirely in Pi',
     intro:
       'You bring the product or service. We bring Pi buyers, the plan engine, the repayment controls and the receipts. When a licensed partner is live, it brings the capital.',
     settlement: [
@@ -144,8 +144,8 @@ const EN: Copy = {
         s: 'When a licensed partner is live, the partner is designed to be paid at origination. The partner does not wait months for the buyer, and does not carry Pi price risk.',
       },
       {
-        t: 'Settlement is in your currency',
-        s: 'The partner can settle in Pi, cash or a local currency. Accepting Pi directly is welcome, but it is not required to use the gateway.',
+        t: 'Keep settlement entirely in Pi',
+        s: 'Buyers pay Pi, sellers receive Pi, and reserves are expressed in Pi value. No cash, fiat or stablecoin settles through CoreGuard. USD figures are display references only.',
       },
     ],
     activate: 'Activate the gateway in five steps',
@@ -230,11 +230,11 @@ const EN: Copy = {
     items: [
       {
         q: 'Is BNPL live on mainnet?',
-        a: 'No. It is a testnet prototype. Disbursement needs a licensed partner in the launch country, and mainnet needs Pi Core Team approval. Plans are indicative until that partner disburses.',
+        a: 'The payment environment is shown by this deployment. A live network label does not certify regulatory approval or commercial credit readiness. Plans require the applicable partner and independent credit review.',
       },
       {
         q: 'Do buyers need to accept Pi as a merchant?',
-        a: 'Buyers always pay their installments in Pi. The partner does not need to accept Pi directly: settlement can be in cash or a local currency through the licensed partner. If the partner wants to accept Pi too, that works.',
+        a: 'Buyers always pay their installments in Pi. Settlement through CoreGuard is entirely in Pi; USD is only a display reference. Any external conversion is outside CoreGuard and is not promised. That works.',
       },
       {
         q: 'What if Pi crashes during the plan?',
@@ -266,7 +266,7 @@ const AR: Copy = {
   lede: 'دليل واضح للرواد الذين يريدون الدفع على أقساط، وللشركاء الذين يريدون إضافة بوابة التقسيط دون أن يصبحوا بنكًا.',
   pioneerCta: 'أنا رائد',
   partnerCta: 'أنا شريك',
-  note: 'نموذج تجريبي على testnet · لا ندّعي إيرادًا أو عملاء أو شركاء',
+  note: 'تسوية بعملة Pi فقط · لا ندّعي إيرادًا أو عملاء أو شركاء',
   pioneers: {
     title: 'للرواد: اشترِ الآن، وادفع بالـPi',
     intro:
@@ -311,10 +311,10 @@ const AR: Copy = {
     ],
     boxTitle: 'ما لا نضمنه',
     boxPill: 'غير مضمون',
-    box: 'لا نعد بأن كل مقترض سيسدد، ولا بقيمة نقدية ثابتة للـPi، ولا بالدفع عند انهيار شامل، ولا بالإقراض من CoreGuard، ولا بالشبكة الرئيسية أو التدقيق أو الإيراد أو الشركاء.',
+    box: 'لا نعد بأن كل مقترض سيسدد، ولا بقيمة نقدية ثابتة للـPi، ولا بالدفع عند انهيار شامل، ولا بالإقراض من CoreGuard، ولا بموافقة تنظيمية أو تدقيق أو الإيراد أو الشركاء.',
   },
   partners: {
-    title: 'للشركاء: أضف التقسيط واحتفظ بعملتك',
+    title: 'للشركاء: أضف التقسيط والتسوية بعملة Pi فقط',
     intro:
       'أنت تجلب المنتج أو الخدمة. نحن نجلب مشتري Pi ومحرك الخطة وضوابط السداد والإيصالات. وعند وجود شريك مرخّص، يجلب رأس المال.',
     settlement: [
@@ -327,8 +327,8 @@ const AR: Copy = {
         s: 'عند وجود شريك مرخّص، يكون الشريك مصمّمًا للدفع عند الإنشاء. لا ينتظر الشريك أشهرًا، ولا يحمل مخاطر سعر Pi.',
       },
       {
-        t: 'التسوية بعملتك',
-        s: 'يمكن للشريك التسوية بالـPi أو الكاش أو عملة محلية. قبول Pi مباشرة مرحب به، لكنه ليس شرطًا.',
+        t: 'التسوية بعملة Pi فقط',
+        s: 'المشتري يدفع Pi، والبائع يستلم Pi، والاحتياطي محسوب بقيمة Pi. لا تتم التسوية بنقد أو عملة محلية أو عملة مستقرة داخل CoreGuard؛ الدولار مرجع للعرض فقط.',
       },
     ],
     activate: 'فعّل البوابة في خمس خطوات',
@@ -412,11 +412,11 @@ const AR: Copy = {
     items: [
       {
         q: 'هل التقسيط يعمل على mainnet؟',
-        a: 'لا. إنه نموذج تجريبي على testnet. الصرف يحتاج شريكًا مرخّصًا في بلد الإطلاق، وmainnet يحتاج موافقة فريق Pi الأساسي. الخطط إرشادية حتى يصرف ذلك الشريك.',
+        a: 'بيئة الدفع ظاهرة في شارة هذا التطبيق. وجود شبكة حية لا يثبت موافقة تنظيمية أو جاهزية ائتمان تجاري. الخطة تحتاج الشريك المناسب ومراجعة ائتمانية مستقلة.',
       },
       {
         q: 'هل يحتاج المشتري أن يقبل التاجر Pi؟',
-        a: 'المشتري يدفع أقساطه بالـPi دائمًا. لا يحتاج الشريك لقبول Pi مباشرة: يمكن التسوية بالكاش أو عملة محلية عبر الشريك المرخّص. وإذا أراد الشريك قبول Pi أيضًا، فهذا ممكن.',
+        a: 'المشتري يدفع أقساطه بعملة Pi دائمًا، والتسوية داخل CoreGuard بعملة Pi فقط. الدولار للعرض فقط؛ أي تحويل خارجي خارج CoreGuard وليس وعدًا من التطبيق.',
       },
       {
         q: 'ماذا لو انهار سعر Pi أثناء الخطة؟',

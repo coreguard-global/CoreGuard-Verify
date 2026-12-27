@@ -228,7 +228,7 @@ export default function BnplPage() {
                 </a>
               </p>
             )}
-            <p className="hero-note">Testnet prototype · world-readable evidence · no revenue or partners claimed</p>
+            <p className="hero-note">Pi-only settlement · world-readable evidence · no revenue or partners claimed</p>
             <p className="hero-note">
               This page is checkout installments. A promise between two people is{' '}
               <a href="/sanad" style={{ color: 'var(--orange-hi)' }}>

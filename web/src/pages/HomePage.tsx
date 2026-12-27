@@ -216,7 +216,7 @@ export default function HomePage() {
                 ))}
               </ol>
               <p className="hero-note">
-                Testnet prototype · world-readable evidence · no revenue, customers or partners claimed
+                Pi-only settlement · world-readable evidence · no revenue, customers or partners claimed
               </p>
             </div>
 

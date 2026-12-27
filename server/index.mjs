@@ -1,3 +1,4 @@
+import { installmentEvidence } from './installment-evidence.mjs';
 // CoreGuard Pi Verify — HTTP server (zero dependencies, Node 20+).
 //
 // Serves the product UI plus the API used by three audiences:
@@ -2699,7 +2700,7 @@ route('POST', '/api/notifications', async (req, res, ctx) => {
 
 function publicStoreItem(item) {
   const { secret, ...rest } = item;
-  return rest;
+  return { ...rest, sellerFeePercent: isFoundingUsername(item.username) ? 0 : PLATFORM_FEE_PERCENT() };
 }
 
 /**
@@ -4600,6 +4601,9 @@ route('GET', '/api/bnpl/mine', async (req, res, ctx) => {
       }
     });
   }
+  // Read-only evidence fields, only after party filtering above.
+  const receiptEvidence = allReceipts();
+  for (const inst of installments) Object.assign(inst, installmentEvidence(inst, db().payments || [], db().refunds || [], receiptEvidence));
   installments.sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
   const pending = installments.filter((i) => i.status !== 'paid' && i.status !== 'covered');
   // Grouped by source plan (each facility / sanad appears on its own), so a

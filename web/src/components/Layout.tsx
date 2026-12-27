@@ -954,6 +954,7 @@ export function FooterFull() {
             <a href="/docs">Docs</a>
             <a href="/roadmap">Roadmap</a>
             <a href="/privacy">Privacy</a>
+            <a href="/trust">Pi Trust Layer</a>
             <a href="/terms">Terms</a>
             <a href="https://minepi.com/pi-next" target="_blank" rel="noreferrer noopener">
               Pi Next

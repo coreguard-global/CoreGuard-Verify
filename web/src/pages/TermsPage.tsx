@@ -16,15 +16,15 @@ export default function TermsPage() {
               <span className="dot" />
               Terms of use
             </span>
-            <h1>The rules of this testnet prototype.</h1>
-            <p className="tiny dim mono">Last updated 7 December 2026 · testnet prototype</p>
+            <h1>The rules of this payment app.</h1>
+            <p className="tiny dim">Last updated 7 December 2026 · Pi-only settlement</p>
           </div>
 
           <div className="stack">
             <section className="card">
               <h3>What this is</h3>
               <p className="small muted" style={pStyle}>
-                CoreGuard Verify is an independent testnet prototype. It is not endorsed by Pi Network, and
+                CoreGuard Verify is an independent Pi payment app. It is not endorsed by Pi Network, and
                 nothing here is financial advice. Pi, Pi Network and the Pi logo are trademarks of the Pi
                 Community Company.
               </p>

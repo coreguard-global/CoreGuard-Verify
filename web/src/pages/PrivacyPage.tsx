@@ -16,7 +16,7 @@ export default function PrivacyPage() {
               Privacy policy
             </span>
             <h1>What we store, and what we never touch.</h1>
-            <p className="tiny dim mono">Last updated 4 December 2026 · testnet prototype</p>
+            <p className="tiny dim">Last updated 4 December 2026 · Pi-only settlement</p>
           </div>
 
           <div className="stack">

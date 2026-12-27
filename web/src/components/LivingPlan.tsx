@@ -10,13 +10,16 @@
  * issued server-side after Pi sign-in.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
-import { copyText, toast } from '../lib/api';
-import { tf } from '../lib/i18n';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { collarPlan, SHOCKS, shockPrice } from '../lib/trust-plan';
+import { TrustContract, type PriceInfo } from './TrustContract';
+import { useLangTick } from './EnvLabel';
+import { api, copyText, toast } from '../lib/api';
+import { t, tf } from '../lib/i18n';
 import { PiCoin } from './bits';
 import { PRICE_MIN, PRICE_MAX, TRANCHE_OPTIONS, clampPreviewPrice, priceToSlider, sliderToPrice } from '../lib/living-plan-preview';
 
-const SIGNING_PRICE = 1;
+const DEFAULT_SIGNING_PRICE = 1;
 const BAND_PCT = 20;
 
 const money = (n: number): string =>
@@ -34,6 +37,16 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 export function LivingPlan() {
+  useLangTick();
+  const [live, setLive] = useState<PriceInfo | null>(null);
+  const signing = live ? Number(live.priceUsd) : DEFAULT_SIGNING_PRICE;
+  useEffect(() => {
+    let alive = true;
+    api<PriceInfo>('/api/bnpl/price').then(p => {
+      if (alive && Number(p.priceUsd) > 0) { setLive(p); setPrice(Number(p.priceUsd)); setPriceText(String(p.priceUsd)); }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [amount, setAmount] = useState(100);
   const [tranches, setTranches] = useState(4);
   const [price, setPrice] = useState(1);
@@ -45,16 +58,19 @@ export function LivingPlan() {
   const plan = useMemo(() => {
     const safeAmount = Number.isFinite(amount) && amount > 0 ? Math.min(amount, 100000) : 100;
     const safeTranches = TRANCHE_OPTIONS.includes(tranches) ? tranches : 4;
-    const safePrice = Number.isFinite(price) && price > 0 ? Math.min(Math.max(price, PRICE_MIN), PRICE_MAX) : 1;
+    const safePrice = Number.isFinite(price) && price > 0 ? Math.min(Math.max(price, 0.000001), PRICE_MAX) : 1;
     const value = safeAmount / safeTranches;
-    const floorPrice = SIGNING_PRICE * (1 - BAND_PCT / 100);
-    const capPi = value / floorPrice;
-    const payPi = Math.min(value / safePrice, capPi);
-    const sellerUsd = payPi * safePrice;
+    const floorPrice = signing * (1 - BAND_PCT / 100);
+    const trust = collarPlan({amountUsd: safeAmount, tranches: safeTranches, signingPrice: signing, scenarioPrice: safePrice});
+    const capPi = trust.rows[0].piMax;
+    const payPi = trust.rows[0].pi;
+    const spotUsd = payPi * safePrice;
+    const sellerUsd = Math.min(value, spotUsd);
     const floorUsd = value * (1 - BAND_PCT / 100);
-    const topUp = Math.max(0, floorUsd - sellerUsd);
+    const topUp = Math.max(0, floorUsd - spotUsd);
     const capTotal = capPi * safeTranches;
     return {
+      trust,
       amount: safeAmount,
       tranches: safeTranches,
       price: safePrice,
@@ -68,7 +84,7 @@ export function LivingPlan() {
       floorTotal: safeAmount * (1 - BAND_PCT / 100),
       totalPay: payPi * safeTranches,
     };
-  }, [amount, tranches, price]);
+  }, [amount, tranches, price, signing]);
 
   const shareLink = `${location.origin}/bnpl.html?amountUsd=${plan.amount}&tranches=${plan.tranches}&price=${plan.price}#try`;
 
@@ -270,10 +286,18 @@ export function LivingPlan() {
           />
           <label htmlFor="lp-price-input">Enter a Pi price in USD</label>
           <input id="lp-price-input" type="number" inputMode="decimal" min={PRICE_MIN} max={PRICE_MAX} step="0.01" value={priceText} onChange={(e) => { setPriceText(e.target.value); const n = Number(e.target.value); if(e.target.value && Number.isFinite(n) && n >= PRICE_MIN && n <= PRICE_MAX) setPrice(n); }} onBlur={() => changePrice(Number(priceText) || plan.price)} />
+          <div className="lp-shocks" role="group" aria-label={t('Price shock')}>
+            <span>{t('What if Pi drops 80%?')}</span>
+            {SHOCKS.map(pct => <button type="button" key={pct} data-testid={`shock-${pct}`} onClick={() => { const value = shockPrice(signing, pct); setPrice(value); setPriceText(String(value)); }} dir="ltr" data-no-i18n>{pct > 0 ? '+' : ''}{pct}%</button>)}
+            <button type="button" onClick={() => { setPrice(signing); setPriceText(String(signing)); }}>{t('Signing price')}</button>
+          </div>
+          <p className={`lp-verdict ${plan.trust.zone}`} role="status" data-testid="shock-verdict">
+            {t(plan.trust.zone === 'below' ? 'Price below the lower limit: your Pi installment stops at the ceiling. Reserve support is limited by available funds; any shortfall is reported.' : plan.trust.zone === 'above' ? 'Price above the upper limit: your Pi installment stops at the minimum. Extra value supports the reserve.' : 'Inside both limits: the Pi installment follows the reference price.')}
+          </p>
           <p className="lp-hint">Preview only. Not a market price or a payment quote. Monthly preview: up to 36 months (3 years).</p>
           <p className="lp-hint">
             {tf('Signing reference {price}. The 20% band caps the buyer at {cap} per payment and floors the seller at {floor}.', {
-              price: money(SIGNING_PRICE),
+              price: `$${signing}`,
               cap: pi(plan.capPi),
               floor: money(plan.floorUsd),
             })}
@@ -291,7 +315,7 @@ export function LivingPlan() {
               <span className="lp-kpi-label">Your cap</span>
               <strong>{pi(plan.capPi)}</strong>
               <span>
-                <span>{money(plan.capTotal)}</span> <span>in the worst case</span>
+                <span>{pi(plan.capTotal)}</span> <span>in the worst case</span>
               </span>
             </div>
             <div className={`lp-kpi${persona === 'seller' ? ' focus' : ''}`}>
@@ -332,7 +356,7 @@ export function LivingPlan() {
                     cap: pi(plan.capTotal),
                   })
                 : tf(
-                    'The reserve adds {topUp} per payment at this price, so the seller never drops below {floor}.',
+                    'Reserve support needed: {topUp} per payment toward a {floor} seller floor. Any unfunded shortfall is reported.',
                     { topUp: money(plan.topUp), floor: money(plan.floorUsd) },
                   )}
             </p>
@@ -353,11 +377,10 @@ export function LivingPlan() {
         >
           Copy plan link
         </button>
-        <a className="btn btn-primary btn-sm" href={`/app?amountUsd=${plan.amount}&tranches=${plan.tranches}`}>
-          Open this plan in the app
-        </a>
+
         <span className="lp-fine">Preview only · binding plan after Pi sign-in · settles in Pi only</span>
       </div>
+      <TrustContract plan={plan.trust} price={live} hypothetical={plan.price} acceptHref={`/app?amountUsd=${plan.amount}&tranches=${plan.tranches}`} acceptLabel={t('Open this plan in the app')} />
     </section>
   );
 }

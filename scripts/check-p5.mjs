@@ -28,7 +28,7 @@ import { FR, FR_HTML } from '../web/src/lib/i18n-fr.ts';
 import { ES, ES_HTML } from '../web/src/lib/i18n-es.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner', 'admin', 'bnpl', 'brand', 'charity', 'circle', 'demo', 'docs', 'how-it-works', 'integrate', 'profile', 'sanad', 'installments', 'store', 'terms', 'roadmap'];
+const PAGES = ['index', 'app', 'attack', 'merchant', 'verify', 'developers', 'privacy', 'partner', 'admin', 'bnpl', 'brand', 'charity', 'circle', 'demo', 'docs', 'how-it-works', 'integrate', 'profile', 'sanad', 'installments', 'store', 'terms', 'roadmap', 'trust'];
 const PAGE_SOURCE = {
   index: 'web/src/pages/HomePage.tsx',
   app: 'web/src/pages/PayPage.tsx',
@@ -53,6 +53,7 @@ const PAGE_SOURCE = {
   store: 'web/src/pages/StorePage.tsx',
   terms: 'web/src/pages/TermsPage.tsx',
   roadmap: 'web/src/pages/RoadmapPage.tsx',
+  trust: 'web/src/pages/TrustPage.tsx',
 };
 
 // Budgets are for the first transfer of one page, uncompressed, from this repo
@@ -76,7 +77,11 @@ const PAGE_SOURCE = {
 // about 4KB of shared chrome script (tour, recent pages, scroll polish).
 // Raised the CSS ceiling 70 -> 80KB (2026-12) for the simple-first layer: the
 // home action grid, folds, the welcome tour, recent pages and scroll polish.
-const BUDGET = { html: 24 * 1024, css: 80 * 1024, js: 330 * 1024, page: 416 * 1024 };
+// Pi midpoint review adds a shared environment probe (~2KB), read-only
+// contract/schedule/consent (~9KB JS + 8.3KB CSS), and evidence trail UI.
+// Global CSS keeps the same 80KB ceiling; review styles are loaded only by
+// pages using them. The first-transfer page budget gains 24KB for this layer.
+const BUDGET = { html: 24 * 1024, css: 80 * 1024, js: 330 * 1024, page: 440 * 1024 };
 
 // Identifiers, endpoints, status vocabulary and version strings stay in English on
 // purpose: translating `PI_APP_WALLET` or `/api/intents` would make the docs wrong.
@@ -297,8 +302,10 @@ for (const page of PAGES) {
     }
   }, 0);
   const htmlBytes = size(`public/${page}.html`);
-  const total = htmlBytes + cssBytes + jsBytes;
-  ok(`${page}: page weight`, total <= BUDGET.page, `${(total / 1024).toFixed(1)}KB (html ${(htmlBytes / 1024).toFixed(1)}, css ${(cssBytes / 1024).toFixed(1)}, js ${(jsBytes / 1024).toFixed(1)})`);
+  const pageCssRefs = [...new Set([...html.matchAll(/href="(\/assets\/[^"]+\.css)"/g)].map(m=>m[1]))];
+  const pageCssBytes = pageCssRefs.reduce((sum, src)=>sum+size(`public${src}`),0);
+  const total = htmlBytes + pageCssBytes + jsBytes;
+  ok(`${page}: page weight`, total <= BUDGET.page, `${(total / 1024).toFixed(1)}KB (html ${(htmlBytes / 1024).toFixed(1)}, css ${(pageCssBytes / 1024).toFixed(1)}, js ${(jsBytes / 1024).toFixed(1)})`);
   ok(`${page}: no third-party fonts or trackers`, !/fonts\.googleapis|fonts\.gstatic|googletagmanager|segment\.(io|com)/.test(html));
 }
 

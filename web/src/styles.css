@@ -2161,3 +2161,14 @@ input[type='text'],input[type='number'],input[type='search'],input[type='email']
 .lang-panel,.nav-panel,.product-panel{opacity:1!important;background:var(--surface-2)!important}
 .nav-mobile.open{opacity:1!important;background:var(--deep)!important}
 @media(max-width:1180px){.nav:has(.nav-mobile.open) .brand{flex:1}.nav:has(.nav-mobile.open) .nav-signin{display:none}}
+
+/* Lightweight, health-confirmed payment environment badge. */
+/* Trust contract, environment label and trust page. Flat, borderless, no motion. */
+.env-label { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; background: rgba(255, 194, 75, 0.14); color: var(--unknown); }
+.env-label b { font-weight: 800; }
+.env-label.mainnet { background: rgba(47, 211, 160, 0.14); color: var(--allow); }
+.env-label.testnet { background: rgba(255, 138, 0, 0.14); color: var(--orange-hi); }
+.env-label .env-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.env-label.env-sm { font-size: 11px; padding: 4px 10px; }
+.env-label.env-lg { font-size: 15px; padding: 9px 18px; }
+

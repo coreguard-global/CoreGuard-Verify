@@ -194,9 +194,9 @@ next lender, offline.
 - **The partner is designed to be paid at origination** by a licensed lending
   partner. The partner does not wait for the buyer and does not carry Pi price
   risk.
-- **The partner settles in its own currency.** Pi, cash or a local currency
-  through the licensed partner. Accepting Pi directly is welcome but not
-  required.
+- **Settlement through CoreGuard is in Pi only.** Buyer payments, seller
+  settlement and reserve support use Pi. USD figures are accounting/display
+  references, not fiat settlement. Any external conversion is outside CoreGuard.
 
 No system can promise zero loss. Collateral, revenue intercept, a guarantor
 and a reserve make evasion expensive. Origination pauses when the reserve is
@@ -444,8 +444,9 @@ a page that gains an untranslated sentence or 20 KB fails CI.
 ## Boundaries — read these before quoting anything
 
 - `VERIFIED != SAFE`, `PASS != SAFE`, `UNKNOWN != VERIFIED`. Missing evidence is never success.
-- **No mainnet claim.** Pi requires Core Team approval for the incoming multisig wallet; until that
-  exists the product is testnet only.
+- **Deployment-specific network.** MAINNET live or TESTNET live is read from
+  that deployment’s health response. A network label does not certify regulatory
+  approval, credit readiness, an audit or successful movement of funds.
 - No Pi protocol-level interception or protection.
 - No revenue, customers, partners, audits or funding are claimed anywhere in this repository.
 - The badge fails closed: no settled receipts, no badge.

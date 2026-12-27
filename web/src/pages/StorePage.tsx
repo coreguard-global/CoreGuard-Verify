@@ -7,6 +7,10 @@ import { PageChrome, ModeChip } from '../components/Layout';
 import { StepHead } from '../components/Experience';
 import { api, copyText, fmtPi, toast } from '../lib/api';
 import { initPiForMode, loadConfig, piBridgeLikely, signInWithPi } from '../lib/session';
+import { TrustContract, type PriceInfo } from '../components/TrustContract';
+import { fixedPlan } from '../lib/trust-plan';
+import { t } from '../lib/i18n';
+import { useLangTick } from '../components/EnvLabel';
 import type { PublicConfig, SessionUser } from '../lib/types';
 
 interface StoreItem {
@@ -16,6 +20,7 @@ interface StoreItem {
   title: string;
   description?: string;
   amountPi: number;
+  sellerFeePercent?: number;
   kind: 'text' | 'link';
   secret?: string;
   sales?: number;
@@ -43,6 +48,11 @@ interface Plan {
 const buyUrl = (invoiceId: string) => `${location.origin}/app.html?invoice=${encodeURIComponent(invoiceId)}`;
 
 export default function StorePage() {
+  useLangTick();
+  const [reviewItem, setReviewItem] = useState<StoreItem | null>(null);
+  const [priceInfo, setPriceInfo] = useState<PriceInfo | null>(null);
+  const [creatingPlan, setCreatingPlan] = useState(false);
+  useEffect(() => { let alive = true; api<PriceInfo>('/api/bnpl/price').then(p => { if (alive) setPriceInfo(p); }).catch(() => {}); return () => { alive = false; }; }, []);
   const [cfg, setCfg] = useState<PublicConfig | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [items, setItems] = useState<StoreItem[] | null>(null);
@@ -89,6 +99,8 @@ export default function StorePage() {
         toast('Sign in with Pi first — the plan is recorded under your name', 'error');
         return;
       }
+      if (creatingPlan) return;
+      setCreatingPlan(true);
       const installments = planCounts[item.id] || 3;
       try {
         const res = await api<{ firstPayPath: string }>(`/api/store/items/${item.id}/buy-plan`, {
@@ -99,9 +111,9 @@ export default function StorePage() {
         location.href = res.firstPayPath;
       } catch (err) {
         toast(err instanceof Error ? err.message : 'Could not create the plan', 'error');
-      }
+      } finally { setCreatingPlan(false); }
     },
-    [user, planCounts],
+    [user, planCounts, creatingPlan],
   );
 
   const signIn = useCallback(async (): Promise<SessionUser | null> => {
@@ -268,7 +280,7 @@ export default function StorePage() {
                   />
                 </div>
                 <p className="tiny dim mt-8">
-                  Only a settled payment receipt unlocks this — and only the Pioneer who paid. Testnet prototype:
+                  Only a settled payment receipt unlocks this — and only the Pioneer who paid. Pi-only settlement:
                   keep real secrets encrypted at rest in production.
                 </p>
                 <button className="btn btn-primary mt-14" disabled={publishing} onClick={() => void publish()}>
@@ -381,7 +393,7 @@ export default function StorePage() {
                               </option>
                             ))}
                           </select>
-                          <button className="btn btn-ghost btn-sm" onClick={() => void buyPlan(i)}>
+                          <button className="btn btn-ghost btn-sm" onClick={() => setReviewItem(i)}>
                             Buy in installments
                           </button>
                         </div>
@@ -390,6 +402,11 @@ export default function StorePage() {
                   )}
                 </div>
               </div>
+              {reviewItem && <section className="card" aria-label={t('Review installment plan')}>
+                <h2><bdi>{reviewItem.title}</bdi></h2>
+                <TrustContract plan={{...fixedPlan({totalPi: Number(reviewItem.amountPi), installments: planCounts[reviewItem.id] || 3, price: priceInfo ? Number(priceInfo.priceUsd) : null}), ...(reviewItem.sellerFeePercent !== undefined ? {sellerFeeBps: reviewItem.sellerFeePercent*100} : {})}} price={priceInfo} onAccept={() => void buyPlan(reviewItem)} busy={creatingPlan} acceptLabel={t('Accept plan')} />
+                <button type="button" className="btn btn-ghost mt-14" onClick={() => setReviewItem(null)}>{t('Close')}</button>
+              </section>}
               <div className="note">
                 <strong>How the unlock works.</strong> The buyer pays first. Pi settles on-chain, our system seals
                 a receipt, and only then is your content revealed — to that buyer&rsquo;s account alone. Replaying

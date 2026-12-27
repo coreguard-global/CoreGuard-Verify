@@ -346,7 +346,7 @@ export default function CirclePage() {
               <div className="note">
                 <strong>Honest limits.</strong> CoreGuard documents the circle and its contributions; it does not
                 hold the pot or pay members out — the organizer settles payouts member-to-member as the receipts
-                complete. Testnet prototype, everything denominated in Pi.
+                complete. Pi-only settlement, everything denominated in Pi.
               </div>
             </aside>
           </div>

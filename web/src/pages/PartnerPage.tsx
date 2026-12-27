@@ -136,7 +136,7 @@ export default function PartnerPage() {
             </p>
             <p className="small muted" style={{ maxWidth: '62ch', margin: '14px auto 0' }}>
               Your customers pay in Pi over time. The partner is designed to be paid at origination when a
-              licensed partner is live. Settle in Pi, cash or your local currency. Every plan is sealed in a
+              licensed partner is live. Settlement inside CoreGuard is in Pi only. USD is a display reference, not a payment currency. Every plan is sealed in a
               receipt anyone can verify.
             </p>
             <div className="hero-actions" style={{ justifyContent: 'center' }}>

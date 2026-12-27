@@ -9,6 +9,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { evidenceState } from '../lib/trust-plan';
+import { PriceSourceCard, type PriceInfo } from '../components/TrustContract';
+import '../components/trust.css';
 import { PiCoin } from '../components/bits';
 import { PageChrome } from '../components/Layout';
 import { api, copyText, toast } from '../lib/api';
@@ -29,6 +32,10 @@ interface Inst {
   receiptId: string | null;
   invoiceId?: string | null;
   paidAt?: string | null;
+  paymentId?: string | null;
+  txid?: string | null;
+  evidenceVerdict?: string | null;
+  refunds?: Array<{id: string; amountPi: string; status: string; receiptId: string | null; createdAt: string | null; settledAt: string | null}>;
 }
 
 interface Group {
@@ -62,7 +69,7 @@ const num = (v: unknown): number => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
-const isSettled = (i: Inst): boolean => i.status === 'paid' || i.status === 'covered';
+const isSettled = (i: Inst): boolean => (i.status === 'paid' || i.status === 'covered') && !!i.receiptId;
 const isLate = (i: Inst): boolean => !isSettled(i) && !!i.dueDate && Date.parse(i.dueDate) < Date.now();
 const planKey = (g: Group): string => `${g.source}:${g.refId}`;
 const handleKey = (u: string): string => u.replace(/^@/, '').toLowerCase();
@@ -124,6 +131,7 @@ export default function InstallmentsPage() {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [price, setPrice] = useState<number | null>(null);
+  const [priceInfo, setPriceInfo] = useState<PriceInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [nav, setNav] = useState(readUrl);
   const [query, setQuery] = useState('');
@@ -136,6 +144,8 @@ export default function InstallmentsPage() {
   const [schedulerReady, setSchedulerReady] = useState(false);
   const [delivery, setDelivery] = useState<{ status: string; plannedAt: string }[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
+
+  useEffect(() => { let alive = true; api<PriceInfo>('/api/bnpl/price').then(p => { if (alive) setPriceInfo(p); }).catch(() => {}); return () => { alive = false; }; }, []);
 
   const loadMe = useCallback(() => {
     api<{ user: { username: string } | null }>('/api/me')
@@ -326,6 +336,7 @@ export default function InstallmentsPage() {
           <strong className="ins-done">{t('Nothing left')}</strong>
         )}
       </div>
+      <PriceSourceCard price={priceInfo} />
       {price ? (
         <p className="ins-note">
           {t('Dollar figures are approximate, at the current Pi price. They are for your information only and never change what is owed.')}
@@ -424,20 +435,28 @@ export default function InstallmentsPage() {
             <span className={`pill ${s.remaining > 0 ? 'pill-orange' : 'pill-allow'}`}>{s.remaining > 0 ? tf('{a} of {b} paid', { a: s.settledCount, b: s.count }) : t('Completed')}</span>
           </header>
           <Progress done={s.settledCount} total={s.count} />
+          <div className="ins-passport" aria-label={t('Repayment passport')}>
+            <div><b>{s.settledCount}</b><span>{t('Recorded paid with receipts')}</span></div>
+            <div><b>{s.late}</b><span>{t('Overdue')}</span></div>
+            <div><b>{plan.installments.filter(i => evidenceState(i) === 'NOT_VERIFIED').length}</b><span>{t('Not verified')}</span></div>
+            <div><b>{plan.installments.flatMap(i => i.refunds || []).filter(r => r.status === 'SETTLED').length}</b><span>{t('Settled refunds')}</span></div>
+          </div>
+          <p className="tc-fine">{t('This passport summarizes recorded data, not a guarantee or independent verification.')}</p>
+          <button className="btn btn-ghost mt-14" type="button" onClick={() => copyText([t('Repayment passport'), planName(plan), ...plan.installments.map(i => `${i.seq}: ${fmtPi(i.amountPi)} Pi · ${date(i.dueDate)} · ${t(evidenceState(i))} · ${i.receiptId || t('Not recorded')}`), 'UNKNOWN never success.'].join('\n'))}>{t('Copy repayment passport')}</button>
           <ol className="ins-list">
             {plan.installments.map((i, idx) => {
               const settled = isSettled(i);
               const late = isLate(i);
               const firstOpen = !settled && plan.installments.findIndex((x) => !isSettled(x)) === idx;
               return (
-                <li key={`${i.seq}-${idx}`} className={settled ? 'paid' : late ? 'late' : ''}>
+                <li key={`${i.seq}-${idx}`} className={`has-trail ${settled ? 'paid' : late ? 'late' : ''}`}>
                   <span className="ins-seq" data-no-i18n>{i.seq}</span>
                   <span className="ins-main">
                     <strong dir="ltr" data-no-i18n>{fmtPi(i.amountPi)} Pi</strong>
                     <small>{settled ? i.paidAt ? `${t('Paid on')} ${date(i.paidAt)}` : t('Paid') : `${t(late ? 'Was due on' : 'Due on')} ${date(i.dueDate)}`}</small>
                   </span>
                   <span className="ins-act">
-                    <span className={`pill ${settled ? 'pill-allow' : late ? 'pill-block' : 'pill-unknown'}`}>{t(settled ? 'Paid' : late ? 'Overdue' : 'Upcoming')}</span>
+                    <span className={`pill ${settled ? 'pill-allow' : late ? 'pill-block' : 'pill-unknown'}`}>{t(settled ? 'Recorded paid' : evidenceState(i) === 'NOT_VERIFIED' ? 'Not verified' : late ? 'Overdue' : 'Upcoming')}</span>
                     {settled && i.receiptId && (
                       <a className="btn btn-ghost btn-sm" href={`/verify?id=${encodeURIComponent(i.receiptId)}`}>{t('Receipt')}</a>
                     )}
@@ -445,6 +464,16 @@ export default function InstallmentsPage() {
                       <a className={`btn btn-sm ${firstOpen ? 'btn-primary' : 'btn-ghost'}`} href={`/app?invoice=${encodeURIComponent(i.invoiceId)}`}>{t('Pay with Pi')}</a>
                     )}
                   </span>
+                  <details className="ev-trail">
+                    <summary>{t('Payment evidence trail')}</summary>
+                    <ol className="ev-trail">
+                      <li><i /><div><strong>{t('Scheduled')}</strong><span>{date(i.dueDate)} · <bdi>{fmtPi(i.amountPi)} Pi</bdi></span></div></li>
+                      <li><i /><div><strong>{t('Payment requested')}</strong><span>{i.invoiceId ? <bdi dir="ltr">{i.invoiceId}</bdi> : t('Not recorded')}</span></div></li>
+                      <li><i /><div><strong>{t('Payment submitted')}</strong><span>{i.paymentId ? <bdi dir="ltr">{i.paymentId}</bdi> : t('Not recorded')} · {i.txid ? <bdi dir="ltr">{i.txid}</bdi> : t('Transaction not recorded')}</span></div></li>
+                      <li className="hold"><i /><div><strong>{t(settled ? 'Recorded paid — verify the receipt' : 'Not independently verified')}</strong><span>{i.paidAt ? date(i.paidAt) : t('Payment time not recorded')}</span><p>{t('UNKNOWN never success. A receipt identifier alone is not a verification result.')}</p>{i.receiptId && <a href={`/verify?id=${encodeURIComponent(i.receiptId)}`}>{t('Verify a receipt')}</a>}</div></li>
+                      {(i.refunds || []).map(r => <li key={r.id}><i /><div><strong>{t('Refund')} · <bdi>{r.amountPi} Pi</bdi></strong><span>{t(r.status)} · {r.settledAt ? date(r.settledAt) : t('Transfer not confirmed')}</span>{r.receiptId && <a href={`/verify?id=${encodeURIComponent(r.receiptId)}`}>{t('Refund receipt')}</a>}</div></li>)}
+                    </ol>
+                  </details>
                 </li>
               );
             })}
@@ -528,6 +557,7 @@ export default function InstallmentsPage() {
               {t('Installments in Pi only')}
             </span>
             <h1>{t('My installments')}</h1>
+            <p className="trust-rule">{t('UNKNOWN never success. A receipt identifier alone is not a verification result.')}</p>
             <p>{t('Everything you owe and everything owed to you, in one place. Tap a name to see its purchases, then tap a purchase to see every installment and receipt.')}</p>
           </div>
 

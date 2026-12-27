@@ -10,6 +10,7 @@ import { PiCoin } from './bits';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useConfig } from '../lib/config';
 import { formatUptime, useLaneHealth } from '../lib/lane';
+import { EnvLabel } from './EnvLabel';
 
 function activePath(href: string): boolean {
   const path = href.split('#')[0];
@@ -75,9 +76,7 @@ export function LaneRail() {
           onClick={() => setOpen((v) => !v)}
           title="Pi lane, mode and data guard"
         >
-          <span className={`lane-dot${healthy ? ' ok' : ''}`} aria-hidden="true" />
-          <span className="lane-name">{label}</span>
-          {mode && <span className="lane-mode">{mode}</span>}
+          <EnvLabel size="sm" />
           <Caret />
         </button>
         <span className="lane-rail-note">
@@ -359,7 +358,8 @@ const COMMANDS: Command[] = [
   { href: '/brand', label: 'Brand identity', note: 'Logo, colour, voice', group: 'Learn', keys: 'brand logo colour voice' },
   { href: '/roadmap.html', label: 'Roadmap', note: 'What is not built yet', group: 'Learn', keys: 'roadmap cube energy' },
   { href: '/privacy', label: 'Privacy', note: 'What is stored', group: 'Learn', keys: 'privacy data' },
-  { href: '/terms', label: 'Terms', note: 'The rules of the prototype', group: 'Learn', keys: 'terms legal' },
+  { href: '/trust', label: 'Pi Trust Layer', note: 'Our response to Pi midpoint review', group: 'Learn', keys: 'trust price risk repayment review' },
+  { href: '/terms', label: 'Terms', note: 'The rules of the payment app', group: 'Learn', keys: 'terms legal' },
 ];
 
 const RECEIPT_ID = /^rcpt_[A-Za-z0-9_-]+$/;
