@@ -2187,3 +2187,10 @@ Object.assign(PT, {
   "UNKNOWN_HOLD": "RETENÇÃO_DESCONHECIDA",
   "DEFAULT_EVIDENCED": "INADIMPLÊNCIA_COMPROVADA"
 });
+
+Object.assign(PT, {
+  "Payment evidence remains in the deployment records. My installments lets you export your statement with receipt identifiers. Storage and retention depend on the deployment; no immutable or unlimited retention is promised.": "As provas de pagamento permanecem nos registros da implantação. Minhas parcelas permite exportar o extrato com os identificadores dos recibos. O armazenamento e a retenção dependem da implantação; não se promete retenção imutável nem ilimitada.",
+  "Use this app only for lawful purposes. Check the payment-environment label before paying: MAINNET live uses mainnet Pi; TESTNET live uses testnet Pi. Never confuse the two.": "Use este aplicativo apenas para fins legais. Confira a identificação do ambiente de pagamento antes de pagar: MAINNET live usa Pi da mainnet; TESTNET live usa Pi da testnet. Nunca confunda os dois."
+});
+
+Object.assign(PT, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "A API da plataforma Pi Network recebe o token de acesso usado para verificar uma sessão e os identificadores de pagamento usados para autorizar e concluir os pagamentos."});

@@ -452,7 +452,7 @@ export default function PartnerPage() {
       </main>
       <footer className="foot">
         <div className="wrap">
-          <span>CoreGuard Pi Verify · sandbox unless the system says live · VERIFIED != SAFE</span>
+          <span>Pi-only settlement · world-readable evidence · no revenue or partners claimed</span>
         </div>
       </footer>
     </PageChrome>

@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageChrome } from '../components/Layout';
 import { LivingPlan } from '../components/LivingPlan';
+import { PriceSourceCard, type PriceInfo } from '../components/TrustContract';
 import { PiCoin } from '../components/bits';
 import { Fold, FoldGroup } from '../components/Experience';
 import { currentLang, onLangChange } from '../lib/i18n';
@@ -118,7 +119,7 @@ function PqSeal() {
 
 export default function BnplPage() {
   const [lang, setLangState] = useState(currentLang);
-  const [livePrice, setLivePrice] = useState<{ priceUsd: string; source: string; sourcesUsed: string[] } | null>(null);
+  const [livePrice, setLivePrice] = useState<PriceInfo | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -128,7 +129,7 @@ export default function BnplPage() {
         if (!res.ok) return;
         const data = await res.json();
         if (alive && data && typeof data.priceUsd === 'string') {
-          setLivePrice({ priceUsd: data.priceUsd, source: String(data.source || ''), sourcesUsed: Array.isArray(data.sourcesUsed) ? data.sourcesUsed : [] });
+          setLivePrice({ priceUsd: data.priceUsd, source: String(data.source || ''), sourcesUsed: Array.isArray(data.sourcesUsed) ? data.sourcesUsed : [], fetchedAt: data.fetchedAt, stale: data.stale === true });
         }
       } catch {
         /* strip stays hidden; the widget shows its own honest state */
@@ -219,15 +220,7 @@ export default function BnplPage() {
                 Add it to your checkout
               </a>
             </div>
-            {livePrice && (
-              <p className="hero-note">
-                Live Pi reference price: <strong>${livePrice.priceUsd}</strong>
-                {livePrice.sourcesUsed.length > 0 ? ` · median of ${livePrice.sourcesUsed.join(' · ')}` : ''} ·{' '}
-                <a href="https://www.okx.com/price/pi-network-pi" target="_blank" rel="noreferrer noopener" style={{ color: 'var(--orange-hi)' }}>
-                  OKX Pi price
-                </a>
-              </p>
-            )}
+            <PriceSourceCard price={livePrice} />
             <p className="hero-note">Pi-only settlement · world-readable evidence · no revenue or partners claimed</p>
             <p className="hero-note">
               This page is checkout installments. A promise between two people is{' '}

@@ -750,7 +750,7 @@ export default function PayPage() {
                 </div>
               </div>
 
-              {cfg?.mode !== 'live' &&
+              {cfg && cfg.mode !== 'live' &&
                 (richHtml('pay.sandbox') ? (
                   <div className="note" dangerouslySetInnerHTML={{ __html: richHtml('pay.sandbox') as string }} />
                 ) : (

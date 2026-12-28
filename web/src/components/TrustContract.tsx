@@ -87,7 +87,7 @@ export function TrustContract({
   useLangTick();
   const [seen, setSeen] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const signature = JSON.stringify([plan.kind, plan.totalPi, plan.worstCaseTotalPi, plan.signingPrice, plan.scenarioPrice, plan.depositPi, plan.buyerFeePi, plan.sellerFeeBps, plan.rows.map(r=>[r.seq,r.pi,r.piMax,r.piMin])]);
+  const signature = JSON.stringify([plan.kind, plan.totalPi, plan.worstCaseTotalPi, plan.signingPrice, plan.scenarioPrice, plan.depositPi, plan.buyerFeePi, plan.sellerFeeBps, plan.rows.map(r=>[r.seq,r.pi,r.piMax,r.piMin,r.dueDate])]);
   useEffect(() => { setSeen(false); setAgreed(false); }, [signature]);
   const collar = plan.kind === 'collar';
   const showUsd = plan.scenarioPrice > 0;

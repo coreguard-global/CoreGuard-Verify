@@ -133,7 +133,7 @@ valid". Receipts are public evidence; no account is needed to verify one.
 1. Apply: \`POST ${site}/api/partners/apply\` with a verified Pi session.
 2. Complete KYB and agree settlement terms.
 3. Test with a sandbox key, then mount the widget.
-4. Settle in Pi, cash or a local currency through the licensed partner.
+4. Settle entirely in Pi through CoreGuard. USD is a display reference only; external currency conversion is outside CoreGuard and is not promised.
 
 Partner page: ${site}/partner.html. Partner docs: ${site}/how-it-works.html#partners.
 `;

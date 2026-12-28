@@ -8,5 +8,6 @@
 - [x] Missed/refund examples, evidence timeline and read-only repayment passport.
 - [x] Seven-language dictionaries; 1968 checks and 331 interface checks.
 - [x] Final browser checks: 168 page/language visits, 672 width checks, seven-language shock interaction, store/history/issued-BNPL flows with mock data.
-- [ ] Publish the same checked revision separately to testnet and mainnet, then confirm each live deployment.
+- [x] Published 2749f61 separately to testnet and mainnet; live seven-language checks passed.
+- [x] Final consistency candidate: corrected active home disclaimer, full price timing, terms, retention and Pi-only manual; 2004 language checks, 331 interface checks and 168 browser page/language visits passed. Live confirmation is recorded separately in the delivery checklist.
 - [ ] Independent commercial credit review — requires an external qualified reviewer; no completed review claimed.

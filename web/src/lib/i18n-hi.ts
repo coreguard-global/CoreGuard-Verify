@@ -2184,3 +2184,10 @@ Object.assign(HI, {
   "UNKNOWN_HOLD": "अज्ञात_रोक",
   "DEFAULT_EVIDENCED": "सिद्ध_चूक"
 });
+
+Object.assign(HI, {
+  "Payment evidence remains in the deployment records. My installments lets you export your statement with receipt identifiers. Storage and retention depend on the deployment; no immutable or unlimited retention is promised.": "भुगतान प्रमाण परिनियोजन के रिकॉर्ड में रहते हैं। मेरी किस्तें से आप रसीद पहचानकर्ताओं सहित अपना विवरण निर्यात कर सकते हैं। भंडारण और रखरखाव अवधि परिनियोजन पर निर्भर हैं; अपरिवर्तनीय या असीमित रखरखाव का वादा नहीं किया जाता।",
+  "Use this app only for lawful purposes. Check the payment-environment label before paying: MAINNET live uses mainnet Pi; TESTNET live uses testnet Pi. Never confuse the two.": "इस ऐप का उपयोग केवल वैध उद्देश्यों के लिए करें। भुगतान से पहले भुगतान परिवेश का लेबल जाँचें: MAINNET live मेननेट Pi का उपयोग करता है; TESTNET live टेस्टनेट Pi का उपयोग करता है। दोनों में कभी भ्रम न करें।"
+});
+
+Object.assign(HI, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "Pi Network की प्लेटफ़ॉर्म API सत्र सत्यापित करने के लिए इस्तेमाल किया गया एक्सेस टोकन और भुगतानों को स्वीकृत तथा पूरा करने के लिए इस्तेमाल किए गए भुगतान पहचानकर्ता प्राप्त करती है।"});

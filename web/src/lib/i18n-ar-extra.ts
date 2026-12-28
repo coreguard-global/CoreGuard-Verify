@@ -846,3 +846,8 @@ Object.assign(AR_EXTRA, {
 });
 
 Object.assign(AR_EXTRA, {"NOT_VERIFIED":"غير متحقق", "RECORDED":"مسجل", "CONFIRMED":"مؤكد", "SCHEDULED":"مجدول", "UNKNOWN_HOLD":"تجميد غير مؤكد", "DEFAULT_EVIDENCED":"تعثر مثبت"});
+
+Object.assign(AR_EXTRA, {
+  "Payment evidence remains in the deployment records. My installments lets you export your statement with receipt identifiers. Storage and retention depend on the deployment; no immutable or unlimited retention is promised.": "أدلة الدفع بتفضل في سجلات نسخة التطبيق. من «أقساطي» تقدر تصدّر كشف الحساب بأرقام الإيصالات. التخزين ومدة الاحتفاظ بيعتمدوا على النسخة؛ مفيش وعد باحتفاظ أبدي أو سجلات مستحيل تغييرها.",
+  "Use this app only for lawful purposes. Check the payment-environment label before paying: MAINNET live uses mainnet Pi; TESTNET live uses testnet Pi. Never confuse the two.": "استخدم التطبيق لأغراض قانونية بس. راجع شارة بيئة الدفع قبل ما تدفع: MAINNET live بتستخدم Pi المين نت؛ TESTNET live بتستخدم Pi التست نت. متخلطش بين الاتنين."
+});

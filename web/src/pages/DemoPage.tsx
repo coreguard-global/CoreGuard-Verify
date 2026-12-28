@@ -37,7 +37,7 @@ export default function DemoPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [envPill, setEnvPill] = useState<{ text: string; kind: string }>({ text: 'checking…', kind: 'neutral' });
   const [envDetail, setEnvDetail] = useState('Reading system mode and Pi Browser presence.');
-  const [signNote, setSignNote] = useState('Sandbox sign-in verifies nothing against Pi and says so.');
+  const [signNote, setSignNote] = useState('Reading system mode and Pi Browser presence.');
   const [steps, setSteps] = useState<Record<string, Step>>(() =>
     Object.fromEntries(STEP_DEFS.map((s) => [s.id, { ...s, detail: '' }])),
   );
@@ -262,7 +262,7 @@ export default function DemoPage() {
         } · ` +
           (piBrowser
             ? 'payments run through the Pioneer wallet via Pi.createPayment.'
-            : 'payments run through the sandbox lane — the same system calls, no Pi credentials involved.'),
+            : live ? 'Pi sign-in is unavailable here — open this app inside Pi Browser (or the Pi Sandbox) to sign in with Pi. No token was sent to the system.' : 'payments run through the sandbox lane — the same system calls, no Pi credentials involved.'),
       );
       setSignNote(
         live
@@ -402,7 +402,7 @@ const replay = replayPiVerification({ receipt, issuerPublicKeys, nowSeconds });
       </main>
       <footer className="foot">
         <div className="wrap">
-          <span>CoreGuard Pi Verify · sandbox unless the system says live · VERIFIED != SAFE</span>
+          <span>Pi-only settlement · world-readable evidence · no revenue or partners claimed</span>
         </div>
       </footer>
     </PageChrome>

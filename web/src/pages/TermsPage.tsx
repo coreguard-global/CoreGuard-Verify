@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { PageChrome } from '../components/Layout';
+import { t } from '../lib/i18n';
 
 const liStyle: React.CSSProperties = { margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.85 };
 const pStyle: React.CSSProperties = { margin: '10px 0 0', lineHeight: 1.85 };
@@ -51,7 +52,7 @@ export default function TermsPage() {
             <section className="card">
               <h3>Acceptable use</h3>
               <ul className="small muted" style={liStyle}>
-                <li>Use it only for lawful purposes and only with testnet value unless a production deployment says otherwise.</li>
+                <li>{t('Use this app only for lawful purposes. Check the payment-environment label before paying: MAINNET live uses mainnet Pi; TESTNET live uses testnet Pi. Never confuse the two.')}</li>
                 <li>Do not use it to deceive Pioneers about whether a payment happened.</li>
                 <li>Report suspected bugs through the contact published in the Pi Developer Portal entry for this app.</li>
               </ul>

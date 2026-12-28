@@ -2184,3 +2184,10 @@ Object.assign(ID, {
   "UNKNOWN_HOLD": "PENAHANAN_TIDAK_PASTI",
   "DEFAULT_EVIDENCED": "GAGAL_BAYAR_TERBUKTI"
 });
+
+Object.assign(ID, {
+  "Payment evidence remains in the deployment records. My installments lets you export your statement with receipt identifiers. Storage and retention depend on the deployment; no immutable or unlimited retention is promised.": "Bukti pembayaran tetap ada dalam catatan penerapan. Cicilan saya memungkinkan Anda mengekspor laporan dengan pengenal tanda terima. Penyimpanan dan masa retensi bergantung pada penerapan; tidak ada janji retensi yang tidak dapat diubah atau tanpa batas.",
+  "Use this app only for lawful purposes. Check the payment-environment label before paying: MAINNET live uses mainnet Pi; TESTNET live uses testnet Pi. Never confuse the two.": "Gunakan aplikasi ini hanya untuk tujuan yang sah. Periksa label lingkungan pembayaran sebelum membayar: MAINNET live menggunakan Pi mainnet; TESTNET live menggunakan Pi testnet. Jangan pernah tertukar."
+});
+
+Object.assign(ID, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "API Platform Pi Network menerima token akses untuk memverifikasi sesi dan pengenal pembayaran untuk menyetujui serta menyelesaikan pembayaran."});

@@ -6,6 +6,7 @@ import { PageChrome, ModeChip, NavIcon } from '../components/Layout';
 import { HomePlanCard } from '../components/HomePlanCard';
 import { Fold, FoldGroup, QuickStart } from '../components/Experience';
 import { api } from '../lib/api';
+import { t } from '../lib/i18n';
 
 type Persona = 'buyer' | 'seller' | 'partner';
 
@@ -524,11 +525,10 @@ export default function HomePage() {
 
         <section className="section">
           <div className="wrap wrap-narrow">
-            <div className="statement" data-i18n-html="home.statement">
-              <strong>What this is not.</strong> Not a mainnet product. Not revenue, not customers, not a
-              partnership. The Pi app is registered on testnet; mainnet requires Pi Core Team approval for the
-              incoming multisig wallet. Until that exists, every claim on this site is limited to a working
-              testnet flow and reproducible evidence.
+            <div className="statement">
+              <p>{t('The payment environment is shown by this deployment. A live network label does not certify regulatory approval or commercial credit readiness. Plans require the applicable partner and independent credit review.')}</p>
+              <p>{t('A live network label is not an audit, regulatory approval or proof of a real payment.')}</p>
+              <a href="/trust">{t('CoreGuard Pi Trust Layer')}</a>
             </div>
           </div>
         </section>

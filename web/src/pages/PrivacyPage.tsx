@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { PageChrome } from '../components/Layout';
+import { t } from '../lib/i18n';
 
 const liStyle: React.CSSProperties = { margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.85 };
 
@@ -44,17 +45,15 @@ export default function PrivacyPage() {
             <section className="card">
               <h3>Retention and deletion</h3>
               <p className="small muted">
-                Receipts are kept so a payment can be audited later. In this prototype the ledger is a local file
-                that an operator can delete at any time. A production deployment would publish a retention window
-                and an export endpoint before going live.
+                {t('Payment evidence remains in the deployment records. My installments lets you export your statement with receipt identifiers. Storage and retention depend on the deployment; no immutable or unlimited retention is promised.')}
+                <a href="/installments">{t('Open My installments')}</a>
               </p>
             </section>
 
             <section className="card">
               <h3>Third parties</h3>
               <p className="small muted">
-                Pi Network&rsquo;s Platform API receives the access token used to verify a session and the payment
-                ids used to approve and complete payments. No other third party receives data from this prototype.
+                {t('Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.')}
               </p>
             </section>
 
