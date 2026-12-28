@@ -165,5 +165,6 @@ export const TRUST_KEYS = [
   "DEFAULT_EVIDENCED",
 "Payment evidence remains in the deployment records. My installments lets you export your statement with receipt identifiers. Storage and retention depend on the deployment; no immutable or unlimited retention is promised.",
 "Use this app only for lawful purposes. Check the payment-environment label before paying: MAINNET live uses mainnet Pi; TESTNET live uses testnet Pi. Never confuse the two.",
-"Pi Network\u2019s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments."
+"Pi Network\u2019s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.",
+  "Fees", "Updated", "Fresh"
 ] as const;

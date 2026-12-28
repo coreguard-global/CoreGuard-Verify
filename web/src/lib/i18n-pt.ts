@@ -2194,3 +2194,5 @@ Object.assign(PT, {
 });
 
 Object.assign(PT, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "A API da plataforma Pi Network recebe o token de acesso usado para verificar uma sessão e os identificadores de pagamento usados para autorizar e concluir os pagamentos."});
+
+Object.assign(PT, {"Fees": "Taxas", "Updated": "Atualizado", "Fresh": "Atual"});

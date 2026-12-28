@@ -2191,3 +2191,5 @@ Object.assign(ID, {
 });
 
 Object.assign(ID, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "API Platform Pi Network menerima token akses untuk memverifikasi sesi dan pengenal pembayaran untuk menyetujui serta menyelesaikan pembayaran."});
+
+Object.assign(ID, {"Fees": "Biaya", "Updated": "Diperbarui", "Fresh": "Terbaru"});

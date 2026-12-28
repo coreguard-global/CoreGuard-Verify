@@ -2191,3 +2191,5 @@ Object.assign(HI, {
 });
 
 Object.assign(HI, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "Pi Network की प्लेटफ़ॉर्म API सत्र सत्यापित करने के लिए इस्तेमाल किया गया एक्सेस टोकन और भुगतानों को स्वीकृत तथा पूरा करने के लिए इस्तेमाल किए गए भुगतान पहचानकर्ता प्राप्त करती है।"});
+
+Object.assign(HI, {"Fees": "शुल्क", "Updated": "अद्यतन", "Fresh": "ताज़ा"});

@@ -1831,3 +1831,5 @@ Object.assign(AR, {
 Object.assign(AR, {"NOT_VERIFIED":"غير متحقق", "RECORDED":"مسجل", "CONFIRMED":"مؤكد", "SCHEDULED":"مجدول", "UNKNOWN_HOLD":"تجميد غير مؤكد", "DEFAULT_EVIDENCED":"تعثر مثبت"});
 
 Object.assign(AR, {"Pi Network’s Platform API receives the access token used to verify a session and the payment ids used to approve and complete payments.": "واجهة منصة Pi Network بتستلم رمز الوصول المستخدم للتحقق من الجلسة ومعرّفات الدفع للموافقة على المدفوعات وإتمامها."});
+
+Object.assign(AR, {"Fees": "الرسوم", "Updated": "آخر تحديث", "Fresh": "حديث"});
