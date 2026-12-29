@@ -12,8 +12,9 @@ or real-payment verification is claimed by this work.
 - Seller fee is 250 basis points, with 30% of that fee allocated to the reserve.
 - Seller support is limited by reserve funds; the floor is 80% of tranche value,
   and unfunded residual is explicitly returned. This is not unlimited insurance.
-- New originations pause below a 5% reserve/open-value ratio or a critical oracle
-  volatility verdict. Existing obligations are not repriced by a UI simulation.
+- Reserve-ratio PAUSED is advisory at creation; only oracle-critical currently
+  blocks ordinary facility creation. Earlier audit wording overstated this.
+  See CREDIT-MODEL-REVIEW.md for the internal review and unresolved launch risks.
 - Store plans have fixed Pi amounts, a separate 20% deposit above 100 Pi and
   rounded installment remainders. The preview discloses the deposit separately.
 

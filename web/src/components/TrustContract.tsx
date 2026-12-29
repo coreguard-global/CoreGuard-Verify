@@ -21,7 +21,7 @@ export interface PriceInfo {
   stale?: boolean;
 }
 
-const piFmt = (n: number): string => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const piFmt = (n: number): string => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7 });
 const usdFmt = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const locale = (): string => { const l = currentLang(); return l === 'ar' ? 'ar-EG' : l === 'en' ? 'en-GB' : l; };
 export const dateFmt = (iso: string): string => {
@@ -49,7 +49,7 @@ export function PriceSourceCard({ price, hypothetical }: { price: PriceInfo | nu
     <div className="tc-block tc-source">
       <h4>{t('How the USD figures are calculated')}</h4>
       <p className="tc-formula" dir="ltr" data-no-i18n>USD = Pi × PI/USD</p>
-      <p>{t('USD is a reference for reading and comparing only. You pay in Pi, the seller receives Pi, and the reserve is counted in Pi value. Nothing settles in another currency.')}</p>
+      <p>{t('USD is a reference for reading and comparing only. Every payment is in Pi and is received by the app wallet; automatic payout to sellers is not enabled yet. The reserve is recorded in USD value. Nothing settles in another currency.')}</p>
       {price ? (
         <dl className="tc-dl">
           <div><dt>{t('Reference price')}</dt><dd dir="ltr" data-no-i18n>${price.priceUsd}</dd></div>
@@ -186,7 +186,7 @@ export function TrustContract({
           <h4>{t('If something goes wrong')}</h4>
           <ul className="tc-plain">
             <li>{tf('The shield has a {days}-day grace window. After it, uncertain evidence means UNKNOWN_HOLD; only contradictory evidence establishes default. Plan eligibility follows the issued contract.', { days: GRACE_DAYS })}</li>
-            <li>{t('A refund is approved by the seller who was paid and can never exceed the Pi you actually paid.')}</li>
+            <li>{t('A refund is recorded by whoever received the payment, returns Pi, and can never exceed the Pi you actually paid.')}</li>
             <li>{t('A payment without proof stays UNKNOWN. It is never shown as success.')}</li>
           </ul>
           <p className="tc-links">
@@ -216,6 +216,9 @@ export function TrustContract({
                   ? tf('You pay {total} Pi in installments plus a {deposit} Pi deposit. No price move can change these Pi amounts.', { total: piFmt(plan.totalPi), deposit: piFmt(plan.depositPi) })
                   : tf('You pay {total} Pi in total. No price move can change this Pi amount.', { total: piFmt(plan.totalPi) })}
             </p>
+            {collar && (
+              <p>{tf("The other risk: if the Pi price doubles, the {min} Pi you pay per installment is worth about {extra}% more than the installment's value.", { min: piFmt(first.piMin), extra: Math.round((2 / (1 + (plan.bandPct ?? BAND_PCT) / 100) - 1) * 100) })}</p>
+            )}
             <label className="tc-agree">
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
               <span>{t('I have seen the worst case. I understand this plan settles in Pi only.')}</span>

@@ -25,10 +25,10 @@ const STEPS: Array<{ t: string; s: string }> = [
 ];
 
 const BARRIERS: Array<{ t: string; s: string }> = [
-  { t: 'Complete lock', s: 'No new plan while anything is overdue. The next tranche never opens early.' },
-  { t: 'Revenue intercept', s: 'A fixed share of every verified sale pays the debt first.' },
-  { t: 'Guarantor first loss', s: 'A named guarantor covers the first loss before the platform does.' },
-  { t: 'Freeze and passport', s: 'Overdue terms freeze. The record travels with the borrower, offline.' },
+  { t: 'Installment order', s: 'The next installment never opens early. An overdue accepted promise freezes new store plans.' },
+  { t: 'Server-set terms', s: 'The price band, seller fee and reserve share are set by the system and sealed into your quote.' },
+  { t: 'Proof before paid', s: 'A payment without verified evidence stays UNKNOWN and is never counted as paid.' },
+  { t: 'Repayment passport', s: 'Your settled history is a signed record anyone can verify offline.' },
 ];
 
 /* Local to this page: the global dictionary would add these bytes to every
@@ -43,7 +43,7 @@ const GUARANTEE = {
       'A fixed fiat value for Pi.',
       'Payment in a systemic collapse.',
       'Lending by CoreGuard. A licensed partner disburses.',
-      'Mainnet, an audit, revenue or partners.',
+      'An audit, revenue or partners.',
     ],
     residual: 'Any residual is reported to the micro-unit, never buried.',
   },
@@ -56,10 +56,15 @@ const GUARANTEE = {
       'قيمة نقدية ثابتة لـPi.',
       'الدفع عند انهيار شامل.',
       'الإقراض من CoreGuard. الشريك المرخّص يصرف.',
-      'الشبكة الرئيسية أو التدقيق أو الإيراد أو الشركاء.',
+      'التدقيق أو الإيراد أو الشركاء.',
     ],
     residual: 'أي خسارة متبقية تُبلَّغ بدقة الوحدة الدقيقة، ولا تُخفى أبدًا.',
   },
+  fr: {"title": "Ce que nous ne garantissons pas", "pill": "NON GARANTI", "intro": "Nous rendons l’évitement coûteux et visible. Nous ne pouvons pas promettre le remboursement.", "items": ["Que chaque emprunteur rembourse.", "Une valeur fiduciaire fixe pour Pi.", "Le paiement lors d’un effondrement systémique.", "Un prêt par CoreGuard. Un partenaire agréé décaisse.", "Un audit, des revenus ou des partenaires."], "residual": "Tout solde non couvert est déclaré à la micro-unité près, jamais dissimulé."},
+  es: {"title": "Lo que no garantizamos", "pill": "NO GARANTIZADO", "intro": "Hacemos que evadir sea caro y visible. No podemos prometer el reembolso.", "items": ["Que todos los prestatarios paguen.", "Un valor fiduciario fijo para Pi.", "El pago en un colapso sistémico.", "Préstamos de CoreGuard. Un socio autorizado desembolsa.", "Una auditoría, ingresos o socios."], "residual": "Cualquier saldo no cubierto se informa hasta la microunidad, nunca se oculta."},
+  pt: {"title": "O que não garantimos", "pill": "NÃO GARANTIDO", "intro": "Tornamos a evasão cara e visível. Não podemos prometer o reembolso.", "items": ["Que todos os tomadores paguem.", "Um valor fiduciário fixo para Pi.", "Pagamento em um colapso sistêmico.", "Empréstimos pela CoreGuard. Um parceiro licenciado desembolsa.", "Uma auditoria, receita ou parceiros."], "residual": "Qualquer saldo não coberto é informado até a microunidade, nunca escondido."},
+  id: {"title": "Yang tidak kami jamin", "pill": "TIDAK DIJAMIN", "intro": "Kami membuat penghindaran mahal dan terlihat. Kami tidak bisa menjanjikan pelunasan.", "items": ["Bahwa setiap peminjam membayar.", "Nilai fiat tetap untuk Pi.", "Pembayaran saat keruntuhan sistemik.", "Pinjaman oleh CoreGuard. Mitra berlisensi yang mencairkan.", "Audit, pendapatan, atau mitra."], "residual": "Sisa yang tidak tertutup dilaporkan hingga unit mikro, tidak pernah disembunyikan."},
+  hi: {"title": "जिसकी हम गारंटी नहीं देते", "pill": "गारंटी नहीं", "intro": "हम बचकर निकलना महंगा और दिखने वाला बनाते हैं। हम भुगतान का वादा नहीं कर सकते।", "items": ["कि हर उधारकर्ता चुकाएगा।", "Pi का कोई तय फ़िएट मूल्य।", "पूरी प्रणाली के ढहने पर भुगतान।", "CoreGuard द्वारा ऋण। लाइसेंस प्राप्त साझेदार राशि देता है।", "ऑडिट, आय या साझेदार।"], "residual": "जो राशि बचती है वह सूक्ष्म इकाई तक बताई जाती है, कभी छिपाई नहीं जाती।"},
 };
 
 /* Live proof of the plan seal: the server's pinned public keys, read from
@@ -139,7 +144,7 @@ export default function BnplPage() {
       alive = false;
     };
   }, []);
-  const g = GUARANTEE[lang === 'ar' ? 'ar' : 'en'];
+  const g = GUARANTEE[(lang in GUARANTEE ? lang : 'en') as keyof typeof GUARANTEE];
 
   useEffect(() => {
     setLangState(currentLang());
@@ -316,7 +321,7 @@ export default function BnplPage() {
             </div>
           </Fold>
 
-        <Fold icon="shield" title="How repayment is protected" sub="Four barriers. One honest bound. Evasion has no return.">
+        <Fold icon="shield" title="How repayment is protected" sub="Four checks the system applies today. No repayment is guaranteed.">
             <div className="grid grid-2">
               {BARRIERS.map((b, i) => (
                 <div className="card" style={{ paddingTop: 20 }} key={b.t}>
@@ -378,14 +383,14 @@ export default function BnplPage() {
                     <td>
                       <PiCoin size={14} /> 125 Pi — your signing-day maximum
                     </td>
-                    <td>$80 — the reserve pays the $73.75 gap</td>
+                    <td>Up to $80, only as far as the reserve has funds</td>
                   </tr>
                   <tr>
                     <td className="mono">$10.00</td>
                     <td>
                       <PiCoin size={14} /> 83.33 Pi
                     </td>
-                    <td>$100 — the surplus funds the reserve</td>
+                    <td>$100 — your 83.33 Pi are worth $833; the extra goes to the reserve</td>
                   </tr>
                 </tbody>
               </table>

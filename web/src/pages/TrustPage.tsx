@@ -37,9 +37,13 @@ export default function TrustPage() {
     </section>
     <section className="trust-sec" id="review"><h2>{t('Credit model: independent review required')}</h2>
       <p>{t('The credit model is awaiting independent review before commercial launch. No independent audit, credit licence or approval is claimed here.')}</p>
-      <p>{t('A 20% price band bounds the buyer in both directions. A 2.5% seller fee contributes 30% of that fee to the reserve. New originations pause below a 5% reserve-to-open-value ratio; a critical price-volatility signal can also pause new plans.')}</p>
+      <p>{t('A 20% price band bounds the Pi amount in both directions. A 2.5% seller fee puts 30% of that fee in the reserve, about $0.75 per $100. The reserve ratio is reported with each quote but does not block new plans today; a critical price-volatility signal can pause them when enough price samples exist.')}</p>
       <p>{t('The reserve is not unlimited insurance. Below the band it supports the seller toward an 80% value floor only to the extent funds exist. An unfunded residual is reported, never hidden or promised away.')}</p>
       <p>{t('Price-source disagreement, single-source resolution, stale prices, funding adequacy, consumer protection and local credit requirements must be reviewed before commercial use. These disclosures do not change existing payment rules.')}</p>
+    </section>
+    <section className="trust-sec" id="internal-review">
+      <p>{t('An internal, AI-assisted review of the model was completed on 29 December 2026. It is not independent. Plan-term and double-payment faults it found are fixed; open risks are listed in the report.')}</p>
+      <p><a href="https://github.com/coreguard-global/CoreGuard-Verify/blob/main/docs/CREDIT-MODEL-REVIEW.md" target="_blank" rel="noopener noreferrer">{t('Read the internal review')}</a></p>
     </section>
     <section className="trust-sec" id="missed"><h2>{t('A missed installment, step by step')}</h2>
       <p>{t('Shield example: 30 Pi due on 5 January 2027. The obligation remains recorded; missing proof is never enough to declare a successful payment or proven default.')}</p>
@@ -59,10 +63,10 @@ export default function TrustPage() {
         <div><dt>{t('Most refundable against those two payments')}</dt><dd dir="ltr">60 Pi</dd></div>
         <div><dt>{t('Deposit is a separate payment')}</dt><dd dir="ltr">24 Pi</dd></div>
       </dl>
-      <p>{t('The merchant that received each settled payment requests its refund. Pending requests reserve their amount, preventing two requests from exceeding the paid total. Unpaid installments are not refundable; cancellation of remaining obligations is a separate agreement, not automatic.')}</p>
+      <p>{t('Installment refunds are recorded by the account that received the payment, today the app operator, and return Pi, not a USD value. Pending requests reserve their amount. Unpaid installments are not refundable and are not cancelled automatically. There is no buyer dispute button yet.')}</p>
       <p>{t('A paid deposit needs its own refund against its own payment. It is not silently included in the 60 Pi example. No fee or bond is promised refundable without its recorded payment and applicable agreement.')}</p>
       <ol className="trust-steps">
-        <li><strong>{t('REQUESTED')}</strong><span>{t('Seller submits the amount and reason against a settled payment.')}</span></li>
+        <li><strong>{t('REQUESTED')}</strong><span>{t('The payment receiver submits the amount and reason against a settled payment.')}</span></li>
         <li><strong>{t('AWAITING_TRANSFER')}</strong><span>{t('In live mode, approval records an awaiting-transfer state. It does not prove Pi has returned to the buyer.')}</span></li>
         <li><strong>{t('Transfer and confirmation')}</strong><span>{t('The operator must complete the Pi transfer and confirm it through the existing process. Only then is the refund settled.')}</span></li>
         <li><strong>{t('Original evidence stays')}</strong><span>{t('Refund evidence is added separately. The original payment receipt is not rewritten. Sandbox records explicitly say no money moved.')}</span></li>

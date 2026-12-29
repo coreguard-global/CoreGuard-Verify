@@ -136,7 +136,7 @@ const COLLAR: Array<{ zone: string; buyer: string; seller: string }> = [
   {
     zone: 'Price falls',
     buyer: 'You pay more Pi, capped at the floor price.',
-    seller: 'The reserve tops up the seller to the floor.',
+    seller: 'The reserve tops up the seller only as far as it has funds.',
   },
   {
     zone: 'Price rises',
@@ -402,9 +402,7 @@ export default function HomePage() {
               </table>
             </div>
             <p className="small muted mt-14">
-              Example: a $100 plan at $1.00. If Pi falls to $0.05, the buyer pays at most 125 Pi and the reserve
-              tops the seller up to $80. If Pi rises to $10, the buyer pays 83.33 Pi, the seller still receives
-              $100, and the surplus funds the next crash.
+              Example: a $100 plan at $1.00. If Pi falls to $0.05, the buyer pays at most 125 Pi and the reserve tops the seller up toward $80 only as far as it has funds. If Pi rises to $10, the buyer pays 83.33 Pi, worth $833; the extra goes to the reserve.
             </p>
           </Fold>
 

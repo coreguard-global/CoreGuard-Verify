@@ -19,12 +19,12 @@ export function useLangTick(): string {
   return lang;
 }
 
-export function useEnvironment(): { text: string; known: boolean; lane: string; mode: string } {
+export function useEnvironment(): { text: string; known: boolean; lane: string; mode: string; checking: boolean } {
 
   const health = useLaneHealth();
   const lane = health?.ok ? String(health.lane || '').toLowerCase() : '';
   const mode = health?.ok ? String(health.mode || '').toLowerCase() : '';
-  return { ...environmentLabel(lane, mode), lane, mode };
+  return { ...environmentLabel(lane, mode), lane, mode, checking: health === null };
 }
 
 export function EnvLabel({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
@@ -41,7 +41,7 @@ export function EnvLabel({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
           <b dir="ltr">{env.lane.toUpperCase()}</b> <span dir="ltr">{env.mode}</span>
         </>
       ) : (
-        <span>{t('Network unconfirmed')}</span>
+        <span>{t(env.checking ? 'Checking network…' : 'Network unconfirmed')}</span>
       )}
     </span>
   );

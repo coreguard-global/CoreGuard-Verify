@@ -48,7 +48,7 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, partnerProgramView, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
-import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, guaranteeCoverForDefault, openBnplValueUsd, openFundedExposureUsd, planBnpl, planMicroHedgeSlices, planSellerGuarantee, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, guaranteeCoverForDefault, openBnplValueUsd, openFundedExposureUsd, planBnpl, BNPL_DEFAULTS, planMicroHedgeSlices, planSellerGuarantee, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
 import { getPiPriceUsd, getPriceHistorySnapshot } from './pi-price.mjs';
@@ -518,6 +518,29 @@ const publicTenant = (tenant) => ({
 
 const openInvoices = () => db().invoices.filter((i) => i.active !== false);
 const settledInvoiceIds = () => db().payments.filter((p) => p.status === 'PAID').map((p) => p.invoiceId);
+
+const remainingFacilityPi = (facility) =>
+  Math.round((facility?.tranches || []).filter((t) => t.status !== 'paid').reduce((sum, t) => sum + Number(t.amountPi || 0), 0) * 100) / 100;
+
+/* Invoices that must never take money (again): settled ones, installments
+   already covered by a pay-all, and a pay-all whose total no longer equals
+   what remains. Derived from the records, so it also covers older plans. */
+function closedInvoiceIds() {
+  const closed = new Set(settledInvoiceIds());
+  const facilities = new Map((db().facilities || []).map((f) => [f.id, f]));
+  for (const facility of facilities.values()) {
+    for (const t of facility.tranches || []) if (t.status === 'paid') closed.add(t.invoiceId);
+  }
+  for (const invoice of db().invoices) {
+    if (invoice.kind !== 'bnpl-early-payoff') continue;
+    const remaining = remainingFacilityPi(facilities.get(invoice.facilityId));
+    if (!remaining || Number(invoice.amountPi) !== remaining) closed.add(invoice.id);
+  }
+  return [...closed];
+}
+
+const quoteFeeBps = (termResolution, tranches) =>
+  termResolution?.effectiveProfile?.model === 'PLATFORM_FUNDED' ? BNPL_DEFAULTS.feeBps + termUpliftBps(tranches) : BNPL_DEFAULTS.feeBps;
 const seenPaymentIds = () => db().payments.map((p) => p.id);
 
 function makeIntent({ invoice, uid, username }) {
@@ -752,7 +775,7 @@ async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
     // wallet), not whichever wallet the process was configured with.
     appWallet: intent.payee || db().wallet,
     usedNonces: db().nonces,
-    settledInvoiceIds: settledInvoiceIds(),
+    settledInvoiceIds: closedInvoiceIds(),
     // A retry of the same payment is not a duplicate payment id.
     seenPaymentIds: prior ? seenPaymentIds().filter((id) => id !== paymentId) : seenPaymentIds(),
     now: now(),
@@ -982,8 +1005,8 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
   // Two intents can both be authorized before either settles. Re-check at
   // completion so the same invoice is never paid twice.
   const otherSettled = db().payments.find((p) => p.invoiceId === invoice.id && p.id !== paymentId && p.status === 'PAID');
-  if (otherSettled) {
-    const reason = 'invoice already settled — duplicate payment request';
+  if (otherSettled || ((invoice.kind === 'facility-tranche' || invoice.kind === 'bnpl-early-payoff') && closedInvoiceIds().includes(invoice.id))) {
+    const reason = 'invoice already settled or its total is out of date — payment reconciliation required';
     const receipt = buildReceipt({
       subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
       steps: [
@@ -2029,7 +2052,7 @@ const publicConfig = () => ({
     attackLab: 'BUILT',
     piNetHosting: 'BUILT',
     piNetSubdomain: PINET.subdomain ? 'DECLARED' : 'PLAN_ONLY',
-    mainnet: 'PLAN_ONLY',
+    mainnet: LANE.current === 'mainnet' && pi.mode === 'live' ? 'LIVE' : 'PLAN_ONLY',
     piar1: PIAR1_ENABLED ? 'ENABLED' : 'DISABLED',
     x402: X402_ENABLED ? 'ENABLED' : 'DISABLED',
     a2uPayouts: A2U_ENABLED ? 'ENABLED' : 'DISABLED',
@@ -3215,6 +3238,20 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
       if (body.bnplValueUsd != null && Number(bnplPlan.valueUsd) !== Number(body.bnplValueUsd)) {
         throw new TypeError('quote value does not match bnplValueUsd');
       }
+      if (body.quote && body.pq) {
+        // A sealed quote opens a plan only for the Pioneer it was issued to,
+        // and only on the terms the system applies today.
+        if (body.pq.subject?.uid !== String(ctx.session.uid)) {
+          return json(res, 422, { error: 'this quote was issued to another Pioneer', code: 'QUOTE_INVALID' });
+        }
+        if (
+          bnplPlan.bandPct !== BNPL_DEFAULTS.bandPct ||
+          bnplPlan.reserveSharePctOfFee !== BNPL_DEFAULTS.reserveSharePctOfFee ||
+          bnplPlan.feeBps !== quoteFeeBps(termResolution, trancheCount)
+        ) {
+          return json(res, 422, { error: 'this quote does not carry the current plan terms; request a new quote', code: 'QUOTE_TERMS_INVALID' });
+        }
+      }
       if (!Array.isArray(bnplPlan.tranches) || bnplPlan.tranches.length !== trancheCount) {
         throw new TypeError(`quote has ${bnplPlan.tranches?.length ?? 0} tranches, facility has ${trancheCount}`);
       }
@@ -3867,11 +3904,9 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       amountUsd: body.amountUsd,
       tranches: body.tranches,
       referencePriceUsd,
-      bandPct: body.bandPct,
-      // A platform-funded profile governs its economics server-side:
-      // the discount fee carries the term-length uplift automatically.
-      feeBps: termResolution?.effectiveProfile?.model === 'PLATFORM_FUNDED' ? 250 + termUpliftBps(requestedTranches || 0) : body.feeBps,
-      reserveSharePctOfFee: body.reserveSharePctOfFee,
+      // Band, fee and reserve share are the system's terms: a buyer never
+      // sets them. A platform-funded profile adds its term-length uplift.
+      feeBps: quoteFeeBps(termResolution, requestedTranches || 0),
     });
     const reserveUsd = String(db().bnplReserveUsd || '0');
     const creditProfile = computeProfile(ctx.session.username);
@@ -4361,6 +4396,11 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
   }
   const remainingPi = Math.round(pending.reduce((sum, t) => sum + Number(t.amountPi || 0), 0) * 100) / 100;
   let payoff = (db().invoices || []).find((i) => i.kind === 'bnpl-early-payoff' && i.facilityId === facility.id && i.active);
+  // A total issued before another payment is out of date: retire it.
+  if (payoff && Number(payoff.amountPi) !== remainingPi) {
+    payoff.active = false;
+    payoff = null;
+  }
   if (!payoff) {
     payoff = {
       id: newId('inv'),
@@ -5821,6 +5861,9 @@ route('POST', '/api/intents', async (req, res, ctx) => {
     (i) => i.id === (ctx.body || {}).invoiceId && (!tenant || i.tenantId === tenant.id)
   );
   if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
+  if ((invoice.kind === 'facility-tranche' || invoice.kind === 'bnpl-early-payoff') && closedInvoiceIds().includes(invoice.id)) {
+    return json(res, 409, { error: 'this amount is already settled or out of date', code: 'INVOICE_CLOSED' });
+  }
   const idemKey = idemKeyOf(req);
   if (idemKey) {
     const priorIntent = (db().intents || []).find(

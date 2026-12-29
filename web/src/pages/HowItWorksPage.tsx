@@ -117,14 +117,14 @@ const EN: Copy = {
   },
   late: {
     title: 'If a payment is late, or someone tries to evade',
-    intro: 'Evasion has no return. The controls are boring on purpose, and every step is recorded.',
+    intro: 'What the system does today, and what is still only designed.',
     steps: [
-      'A reminder goes out before the due date. A short grace window is written into the plan.',
-      'The plan freezes. No new installment plan opens while anything is overdue.',
-      'A fixed share of every verified sale at a partner is intercepted and pays the debt first.',
-      'The named guarantor covers the first loss before the platform does.',
+      'The due date and a seven-day grace window are shown in your plan.',
+      'The next installment stays locked. An overdue accepted promise also blocks new store plans.',
+      'Designed, not active yet: a share of verified partner sales pays the debt first.',
+      'Designed, not active yet: a named guarantor covers the first loss.',
       'Past the grace window, contradictory evidence can produce DEFAULT_EVIDENCED. Missing evidence stays UNKNOWN_HOLD, never a default.',
-      'The portable passport carries the record to every lender, offline. Disputes have a recorded path.',
+      'The passport carries your settled history, offline. There is no buyer dispute button yet.',
     ],
     boxTitle: 'What we do not guarantee',
     boxPill: 'NOT GUARANTEED',
@@ -238,11 +238,11 @@ const EN: Copy = {
       },
       {
         q: 'What if Pi crashes during the plan?',
-        a: 'Inside the 20% band the Pi amount floats. Below the floor the buyer pays no more than the maximum shown at signing, and the reserve tops the seller up. A systemic collapse can still leave a loss; that residual is reported, not hidden.',
+        a: 'Inside the 20% band the Pi amount floats. Below the floor the buyer pays no more than the maximum shown at signing. The reserve is small and tops the seller up only as far as it has funds, so a large fall can leave the seller short. Any shortfall is reported, not hidden.',
       },
       {
         q: 'What happens if a buyer never pays?',
-        a: 'The plan freezes, new credit stops, revenue is intercepted, the guarantor covers first loss and the passport records the default. When a licensed partner is live, the partner was funded at origination. No system can promise zero loss.',
+        a: 'The obligation stays recorded and the next installment stays locked. Missing evidence stays UNKNOWN_HOLD; only contradictory evidence after grace produces DEFAULT_EVIDENCED. Revenue interception and guarantor cover are designed but not active today. No system can promise zero loss.',
       },
       {
         q: 'How is this different from Sanad?',
@@ -300,14 +300,14 @@ const AR: Copy = {
   },
   late: {
     title: 'إذا تأخر الدفع أو حاول أحد الهروب',
-    intro: 'الهروب لا مردود له. الضوابط واضحة عمدًا، وكل خطوة مسجلة.',
+    intro: 'ما يفعله النظام اليوم، وما لا يزال مجرد تصميم.',
     steps: [
-      'يُرسل تذكير قبل موعد الاستحقاق. ومهلة سماح قصيرة مكتوبة في الخطة.',
-      'تُجمّد الخطة. لا تُفتح خطة تقسيط جديدة ما دام هناك تأخير.',
-      'تُعترض نسبة ثابتة من كل بيع موثق عند الشريك وتُسدد الدين أولًا.',
-      'الضامن المسمى يغطي الخسارة الأولى قبل المنصة.',
+      'موعد الاستحقاق ومهلة السماح (٧ أيام) ظاهران في خطتك.',
+      'القسط التالي يبقى مقفلًا. والسند المقبول المتأخر يمنع أيضًا خطط المتجر الجديدة.',
+      'مصمّم وغير مفعّل بعد: نسبة من مبيعات الشريك الموثقة تسدد الدين أولًا.',
+      'مصمّم وغير مفعّل بعد: ضامن مسمّى يغطي الخسارة الأولى.',
       'بعد مهلة السماح، يمكن للأدلة المتناقضة أن تنتج DEFAULT_EVIDENCED. غياب الدليل يبقى UNKNOWN_HOLD، وليس تعثرًا.',
-      'جواز السداد المحمول ينقل السجل إلى كل ممول، دون اتصال. وللنزاعات مسار مسجل.',
+      'جواز السداد ينقل سجل سدادك المكتمل دون اتصال. لا يوجد زر نزاع للمشتري بعد.',
     ],
     boxTitle: 'ما لا نضمنه',
     boxPill: 'غير مضمون',
@@ -420,11 +420,11 @@ const AR: Copy = {
       },
       {
         q: 'ماذا لو انهار سعر Pi أثناء الخطة؟',
-        a: 'داخل نطاق 20% يطفو مبلغ Pi. تحت الأرضية لا يدفع المشتري أكثر من الحد الأقصى عند التوقيع، ويرفع الاحتياطي نصيب البائع. الانهيار الشامل قد يترك خسارة؛ تُبلَّغ ولا تُخفى.',
+        a: 'داخل نطاق 20% يتحرك مبلغ Pi. تحت الأرضية لا يدفع المشتري أكثر من الحد الأقصى المعروض عند التوقيع. الاحتياطي صغير ويعوّض البائع بقدر ما يتوفر فيه فقط، فالهبوط الكبير قد يترك البائع بنقص. أي نقص يُعلن ولا يُخفى.',
       },
       {
         q: 'ماذا لو لم يدفع المشتري أبدًا؟',
-        a: 'تُجمّد الخطة، ويتوقف الائتمان الجديد، ويُعترض الإيراد، ويغطي الضامن الخسارة الأولى، ويسجل الجواز التعثر. عند وجود شريك مرخّص، يكون الشريك مُموَّلًا عند الإنشاء. لا نظام يعد بانعدام الخسارة.',
+        a: 'يبقى الالتزام مسجلًا ويبقى القسط التالي مقفلًا. غياب الدليل يبقى UNKNOWN_HOLD؛ والدليل المتناقض فقط بعد المهلة ينتج DEFAULT_EVIDENCED. اعتراض الإيراد وتغطية الضامن مصمّمان لكنهما غير مفعّلين اليوم. لا نظام يعد بانعدام الخسارة.',
       },
       {
         q: 'كيف يختلف هذا عن سند؟',
