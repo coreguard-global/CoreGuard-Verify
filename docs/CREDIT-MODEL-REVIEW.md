@@ -201,3 +201,8 @@ Checks completed locally for this correction: 12 credit-regression checks,
 196 width checks / seven shock-and-consent journeys on changed pages.
 Type checking with tsgo and Vite production bundling passed. The full
 application suite and published confirmation are recorded separately.
+
+## Addendum — 30 December 2026
+The reviewer evidence pack corrects the constant-value reserve assumption: a 0.75 Pi reserve at P0=$1 is worth $0.15 after an 80% Pi drop, leaving $54.85 to the target. See `docs/reviewer-evidence/CAPITAL-PROPOSAL.md` for correlated capital stress and a conditional owner-funded Pi proposal. It is not actual capital or an independent opinion.
+
+Buyer dispute/refund requests now have an own-payment UI and authenticated path. Refunds do not transfer on request. Outgoing preparation is linked to obligations, pending until strict official confirmation. Chain submission and real seller/funder/refund settlement remain untested and operationally pending. Notifications have an explicit no-send rehearsal and a one-message test; schedules require a separately verified activation flag. No real Pi or Pi notification was sent in the tests.

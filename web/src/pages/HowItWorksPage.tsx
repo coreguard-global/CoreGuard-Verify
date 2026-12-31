@@ -124,7 +124,7 @@ const EN: Copy = {
       'Designed, not active yet: a share of verified partner sales pays the debt first.',
       'Designed, not active yet: a named guarantor covers the first loss.',
       'Past the grace window, contradictory evidence can produce DEFAULT_EVIDENCED. Missing evidence stays UNKNOWN_HOLD, never a default.',
-      'The passport carries your settled history, offline. There is no buyer dispute button yet.',
+      'The passport carries your settled history, offline. Open My installments to dispute a settled payment or request a refund.',
     ],
     boxTitle: 'What we do not guarantee',
     boxPill: 'NOT GUARANTEED',

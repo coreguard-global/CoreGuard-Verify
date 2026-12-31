@@ -169,7 +169,7 @@ export function openDispute({ payment, tenant, reason, evidence = [], actor = nu
     receiptId: null,
   };
   disputes().unshift(dispute);
-  if (disputes().length > 1000) disputes().length = 1000;
+  // Preserve dispute history: deleting records could allow duplicate open disputes.
   save();
   event('dispute.opened', { disputeId: dispute.id, paymentId: payment.id, tenantId: tenant.id, actor });
   return { ok: true, dispute };

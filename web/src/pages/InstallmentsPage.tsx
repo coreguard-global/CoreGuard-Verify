@@ -8,6 +8,7 @@
  * are a display convenience that changes no amount owed.
  */
 
+import { BuyerCase } from '../components/BuyerCase';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { evidenceState } from '../lib/trust-plan';
 import { PriceSourceCard, type PriceInfo } from '../components/TrustContract';
@@ -136,6 +137,12 @@ export default function InstallmentsPage() {
   const [nav, setNav] = useState(readUrl);
   const [query, setQuery] = useState('');
   const [alerts, setAlerts] = useState<{ enabled: boolean; leadHours: number }>({ enabled: false, leadHours: 24 });
+  const [consentRead, setConsentRead] = useState(false);
+  const [previewText, setPreviewText] = useState('');
+  const [cases, setCases] = useState<{refunds:any[];disputes:any[]}>({refunds:[],disputes:[]});
+  const [transfers, setTransfers] = useState<any[]>([]);
+  const loadCases = () => { api<{refunds:any[];disputes:any[]}>('/api/buyer/cases').then(setCases).catch(()=>{}); api<{transfers:any[]}>('/api/transfers/mine').then(r=>setTransfers(r.transfers)).catch(()=>{}); };
+  useEffect(()=>{ if(user)loadCases(); },[user]);
   const [alertBusy, setAlertBusy] = useState(false);
   const [alertFailed, setAlertFailed] = useState(false);
   const [alertLoaded, setAlertLoaded] = useState(false);
@@ -174,13 +181,28 @@ export default function InstallmentsPage() {
         const verified = await signInWithPi({ cfg, scopes: ['username', 'payments', 'wallet_address', 'in_app_notifications'] });
         if (verified.username.replace(/^@/, '').toLowerCase() !== String(user).replace(/^@/, '').toLowerCase()) { setUser(verified.username); window.dispatchEvent(new Event('cg-auth-changed')); return; }
       }
-      await api('/api/bnpl/notifications/opt-in', { method:'POST', body: { enabled, leadHours, language:lang } });
+      await api('/api/bnpl/notifications/opt-in', { method:'POST', body: { enabled, leadHours, language:lang, consentExplained:consentRead } });
       setAlerts({ enabled, leadHours });
       toast(t(enabled ? 'Pi reminder preference saved' : 'Pi reminders turned off'), 'ok');
-      if (enabled) await api('/api/bnpl/notifications/check', { method:'POST', body:{} }).catch(() => {});
+      // Saving a preference never sends anything; the test is a separate action.
       loadAlerts();
     } catch { toast(t('Could not save reminder preferences. Try again.'), 'error'); }
     finally { setAlertBusy(false); }
+  };
+  const rehearseAlerts = async (send = false) => {
+    setAlertBusy(true);
+    try {
+      if(send){
+        if(!consentRead || !piBridgeLikely()) { toast(t('Open this app in Pi Browser to allow Pi notifications.'),'error'); return; }
+        const cfg=await loadConfig();
+        const verified=await signInWithPi({cfg,scopes:['username','payments','wallet_address','in_app_notifications']});
+        if(verified.username.replace(/^@/,'').toLowerCase()!==String(user).replace(/^@/,'').toLowerCase()) { setUser(verified.username);return; }
+      }
+      const res=await api<{simulation?:boolean;sent?:number;test?:{status:string}}>('/api/bnpl/notifications/'+(send?'test':'preview'),{method:'POST',body:{language:lang,leadHours:alerts.leadHours,consentExplained:consentRead}});
+      setPreviewText(res.simulation ? 'Rehearsal complete. No notification was sent and no consent was saved.' : res.test?.status==='SENT' ? 'Pi confirmed the test. Check your Pi notification center; automatic reminders are still off until activation.' : 'Test delivery is not confirmed. Do not enable automatic reminders yet.');
+      loadAlerts();
+    } catch { setPreviewText('Test delivery is not confirmed. Do not enable automatic reminders yet.'); }
+    finally {setAlertBusy(false);}
   };
   const load = useCallback(() => {
     setFailed(false);
@@ -406,7 +428,11 @@ export default function InstallmentsPage() {
       {near.length > 0 && <div className="ins-alert" role="status"><strong>{tf('{n} installments need your attention', { n:near.length })}</strong><ul>{near.slice(0,3).map((i) => <li key={`${i.source}:${i.refId}:${i.seq}`}><bdi>{i.product}</bdi> · <bdi>{fmtPi(i.amountPi)} Pi</bdi> · {date(i.dueDate)}</li>)}</ul><p>{t('Open the purchase below for its current amount, due date and payment receipt.')}</p></div>}
       <div className="ins-export"><button type="button" className="btn btn-ghost" disabled={!fileRows.length || failed || !network} onClick={exportCsv}>{t('Download statement (CSV)')}</button><button type="button" className="btn btn-ghost" disabled={!upcoming.length || failed || !network} onClick={exportCalendar}>{t('Add dates to my calendar')}</button><button type="button" className="btn btn-ghost" onClick={() => { load(); loadAlerts(); }}>{t('Refresh installments')}</button></div>
       <p className="ins-note">{t('The statement includes all installments in this tab, person or purchase, with exact Pi amounts and receipt IDs. Search filters do not change it.')}</p>
-      <div className="ins-reminder-settings"><div className="field"><label htmlFor="reminder-lead">{t('Remind me before the due date')}</label><select id="reminder-lead" value={alerts.leadHours} disabled={alertBusy} onChange={(e) => setAlerts((a) => ({ ...a,leadHours:Number(e.target.value) }))}>{[14,24,48,72].map((h) => <option key={h} value={h}>{tf('{n} hours before', { n:h })}</option>)}</select></div><button type="button" className="btn btn-primary" disabled={alertBusy || !alertLoaded} onClick={() => void saveAlerts(true, alerts.leadHours)}>{alertBusy ? t('Saving…') : t(alerts.enabled ? 'Save Pi reminder settings' : 'Enable Pi reminders')}</button>{alerts.enabled && <button type="button" className="btn btn-ghost" disabled={alertBusy} onClick={() => void saveAlerts(false)}>{t('Turn off Pi reminders')}</button>}</div>
+      <p className="ins-note">{t('With your permission, Pi reminders include the purchase name, Pi amount and due date. You may receive one advance reminder, one due reminder and one overdue reminder per installment. They never pay or add a late fee. Turn them off here at any time; Pi permission is separate.')}</p>
+      <label className="ins-note"><input type="checkbox" checked={consentRead} onChange={e=>setConsentRead(e.target.checked)} /> {t('I have read and agree to these reminder permissions.')}</label>
+      <div className="ins-export"><button className="btn btn-ghost" type="button" disabled={alertBusy||!alertLoaded} onClick={()=>void rehearseAlerts()}>{t('Rehearse without sending')}</button><button className="btn btn-ghost" type="button" disabled={alertBusy||!consentRead||!alertLoaded} onClick={()=>void rehearseAlerts(true)}>{t('Send one Pi test notification')}</button></div>
+      {previewText && <p role="status" className="ins-note">{t(previewText)}</p>}
+      <div className="ins-reminder-settings"><div className="field"><label htmlFor="reminder-lead">{t('Remind me before the due date')}</label><select id="reminder-lead" value={alerts.leadHours} disabled={alertBusy} onChange={(e) => setAlerts((a) => ({ ...a,leadHours:Number(e.target.value) }))}>{[14,24,48,72].map((h) => <option key={h} value={h}>{tf('{n} hours before', { n:h })}</option>)}</select></div><button type="button" className="btn btn-primary" disabled={alertBusy || !alertLoaded || !consentRead} onClick={() => void saveAlerts(true, alerts.leadHours)}>{alertBusy ? t('Saving…') : t(alerts.enabled ? 'Save Pi reminder settings' : 'Enable Pi reminders')}</button>{alerts.enabled && <button type="button" className="btn btn-ghost" disabled={alertBusy} onClick={() => void saveAlerts(false)}>{t('Turn off Pi reminders')}</button>}</div>
       {alertFailed && <p className="ins-note" role="alert">{t('We could not load reminder preferences. Refresh to try again.')}</p>}
       <p className="ins-note">{t('Import the calendar file into your phone calendar and allow its reminders. It is a snapshot: re-export after a payment or date change, replacing the old calendar entries.')}</p>
       <p className="ins-note">{t(alerts.enabled ? 'Pi reminders are enabled for your account.' : 'Pi reminders are off. You choose whether to allow them in Pi Browser.')}{' '}{t(deliveryReady && schedulerReady ? 'Pi sending is available. Delivery depends on the scheduled service and your Pi permissions.' : 'Automatic Pi delivery still needs the scheduled service configured on this deployment. A saved preference is not a delivery confirmation.')}</p>
@@ -464,6 +490,9 @@ export default function InstallmentsPage() {
                       <a className={`btn btn-sm ${firstOpen ? 'btn-primary' : 'btn-ghost'}`} href={`/app?invoice=${encodeURIComponent(i.invoiceId)}`}>{t('Pay with Pi')}</a>
                     )}
                   </span>
+                  {settled && !owed && i.paymentId && <BuyerCase paymentId={i.paymentId} amountPi={i.amountPi} onSaved={()=>{load();loadCases();}} />}
+                  {!owed && i.paymentId && [...cases.disputes.filter(d=>d.paymentId===i.paymentId),...cases.refunds.filter(r=>r.paymentId===i.paymentId)].map(c=><p key={c.id} className="ins-note">{t('Request status')}: {t(c.status)} · <bdi>{c.id}</bdi>{c.resolution && <> · {t(c.resolution.outcome)} · {c.resolution.note}</>}</p>)}
+                  {i.paymentId && transfers.filter(x=>x.paymentId===i.paymentId).map(x=><p key={x.id} className="ins-note">{t('Pi transfer status')}: {t(x.status)} · <bdi>{x.amountPi} Pi</bdi>{x.txid && <> · <bdi>{x.txid}</bdi></>}</p>)}
                   <details className="ev-trail">
                     <summary>{t('Payment evidence trail')}</summary>
                     <ol className="ev-trail">

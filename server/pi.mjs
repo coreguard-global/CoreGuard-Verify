@@ -127,6 +127,12 @@ export function createPiTransport(env = process.env) {
       ledger.set(id, { amount, memo, toUid, metadata, a2u: true, completed: true });
       return { identifier: id, amount, to_uid: toUid, status: 'completed' };
     },
+    async getPaymentDTO(paymentId) {
+      const e = ledger.get(paymentId);
+      if (!e) return null;
+      return { identifier:paymentId, amount:e.amount, user_uid:e.toUid, direction:'app_to_user', network,
+        from_address:e.metadata?.fromWallet, to_address:e.metadata?.toWallet, status:{ developer_completed:true, transaction_verified:true }, transaction:{ txid:`sandbox_${paymentId}`, verified:true } };
+    },
     async getPayment(paymentId, hint = {}) {
       const entry = ledger.get(paymentId);
       if (hint.fault === 'transport_down') {
@@ -294,6 +300,7 @@ export function createPiTransport(env = process.env) {
     },
     /** Re-read after an ambiguous POST instead of repeating it. */
     retryPolicy: { retryable: ['GET'], moneyMutations: 'never blindly retried; state is re-read' },
+    async getPaymentDTO(paymentId) { return call(`/payments/${encodeURIComponent(paymentId)}`); },
     async getPayment(paymentId) {
       const p = await call(`/payments/${encodeURIComponent(paymentId)}`);
       return {

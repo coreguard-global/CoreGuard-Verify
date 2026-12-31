@@ -1,3 +1,4 @@
+import { reminderCopy } from './notification-copy.mjs';
 // Descriptive snapshots and consent-bound reminder planning; never moves money.
 export const productName = (value) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) || null : null;
 export const notificationUsername = (s) => String(s || '').trim().replace(/^@/, '').toLowerCase();
@@ -14,14 +15,16 @@ export function installmentSchedule(state, { username = null, network = process.
         const key = norm(who); const consent = state.notificationConsents?.[key];
         if (!key || (username && norm(username) !== key) || !consent?.enabled || !consent.uid) continue;
         const hours = [14,24,48,72].includes(consent.leadHours) ? consent.leadHours : 14;
-        const ar = consent.language === 'ar';
         const dueAt = new Date(row.dueDate).toISOString();
-        const itemTitle = productName(name) || (ar ? 'عملية تقسيط' : 'Installment purchase');
-        const title = ar ? (direction === 'OWE' ? 'تذكير بموعد قسطك' : 'دفعة قسط هتوصلك قريبًا') : (direction === 'OWE' ? 'Your installment is due soon' : 'An installment is due to you soon');
-        const body = ar ? `${itemTitle} · القسط ${row.seq || 1} · ${row.amountPi} Pi · الموعد ${dueAt.slice(0,10)}. افتح أقساطي للتفاصيل والمبلغ الحالي.` : `${itemTitle} · installment ${row.seq || 1} · ${row.amountPi} Pi · due ${dueAt.slice(0,10)}. Open My installments for details and the current amount.`;
-        entries.push({ source, refId: record.id, seq: row.seq || 1, kind: 'DUE_SOON', direction, recipientUsername: key, userUid: consent.uid, network,
-          itemTitle, amountPi: String(row.amountPi), dueAt, notifyAt: new Date(Date.parse(dueAt)-hours*3600000).toISOString(), windowHours: hours, title, body,
-          subroute: `/installments?view=${direction === 'OWED' ? 'owed' : 'owe'}` });
+        for (const [kind, delay] of [['DUE_SOON', -hours*3600000], ['DUE', 0], ['OVERDUE', 86400000]]) {
+          if (kind !== 'DUE_SOON' && consent.consentVersion !== 'due-overdue-v1') continue;
+          const copy = reminderCopy(consent.language, direction, kind);
+          const itemTitle = productName(name) || copy.fallback;
+          entries.push({ source, refId: record.id, seq: row.seq || 1, kind, direction, recipientUsername: key, userUid: consent.uid, network,
+            itemTitle, amountPi: String(row.amountPi), dueAt, notifyAt: new Date(Date.parse(dueAt)+delay).toISOString(), windowHours: hours,
+            title: copy.title, body: `${itemTitle} · ${row.seq || 1} · ${row.amountPi} Pi · ${dueAt.slice(0,10)}. ${copy.footer}`,
+            subroute: `/installments?view=${direction === 'OWED' ? 'owed' : 'owe'}` });
+        }
       }
     }
   }
@@ -36,7 +39,11 @@ export function installmentSchedule(state, { username = null, network = process.
 }
 export function dueNotifications(entries, delivery = {}, now = Date.now()) {
   return entries.filter((e) => {
-    if (Date.parse(e.notifyAt) > now || Date.parse(e.dueAt) <= now) return false;
+    const due = Date.parse(e.dueAt);
+    if (Date.parse(e.notifyAt) > now) return false;
+    if (e.kind === 'DUE_SOON' && due <= now) return false;
+    if (e.kind === 'DUE' && (now < due || now >= due + 86400000)) return false;
+    if (e.kind === 'OVERDUE' && now < due + 86400000) return false;
     const prior = delivery[notificationKey(e)];
     // Unknown transport failures may already have delivered: do not resend them.
     if (!prior) return true;

@@ -832,9 +832,34 @@ export const OPENAPI_SPEC = {
         responses: { 200: json(free), 401: err('Session required'), 422: err('Missing adId') },
       },
     },
+    '/api/bnpl/notifications/preview': {
+      post: { summary:'Private no-send no-save reminder rehearsal', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/bnpl/notifications/test': {
+      post: { summary:'One consented self-account Pi notification test; persistent claim prevents duplicate sends', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/transfers/mine': {
+      get: { summary:'Private source-linked outgoing transfers for recipient or operator', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/transfers/seller-allocation': {
+      post: { summary:'Operator exact Pi reconciliation: seller net, fee, reserve and refunds must total the collected payment', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/transfers': {
+      post: { summary:'Operator creates one source-linked outgoing PaymentDTO; no blockchain signing or submission; pending is not paid', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/transfers/{id}/confirm': {
+      post: { summary:'Read matching completed verified Pi outgoing PaymentDTO before confirmation and receipt', security:[{cookieAuth:[]}], parameters:[param('id','Record identifier')], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/buyer/cases': {
+      get: { summary:'Own-payment refund and dispute cases', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+      post: { summary:'Buyer request on own PAID payment; request moves no money', security:[{cookieAuth:[]}], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
+    '/api/refunds/{id}/approve': {
+      post: { summary:'Receiver approves a requested refund; live status waits for Pi transfer', security:[{cookieAuth:[]}], parameters:[param('id','Record identifier')], responses:{200:json(free),201:json(free),202:json(free),401:err('Session required'),403:err('Not authorized'),409:err('Evidence or reconciliation required'),422:err('Invalid request'),503:err('Activation pending')} },
+    },
     '/api/bnpl/notifications/opt-in': {
       post: {
-        summary: 'User-controlled consent for advance Pi installment reminders in both directions, with a chosen 14/24/48/72-hour lead and en/ar language. The user grants in_app_notifications in Pi Browser. Automatic live delivery requires the separately configured scheduler and server API key; saving consent is not delivery confirmation.',
+        summary: 'Explicit explained consent for advance, due and overdue Pi reminders in both directions, a chosen lead time and all seven languages. The user grants in_app_notifications in Pi Browser. Automatic live delivery requires the separately configured scheduler and server API key; saving consent is not delivery confirmation.',
         security: [{ cookieAuth: [] }],
         requestBody: body({ type: 'object', required: [], additionalProperties: true, description: '{enabled?: boolean, leadHours?: 14|24|48|72, language?: en|ar}' }),
         responses: { 200: json(free), 401: err('Session required') },

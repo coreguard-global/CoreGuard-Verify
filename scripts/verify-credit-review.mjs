@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PORT = 3300 + (process.pid % 500);
+const PORT = 4100 + (process.pid % 500);
 const BASE = `http://127.0.0.1:${PORT}`;
 const data = mkdtempSync(join(tmpdir(), 'cg-review-'));
 const server = spawn(process.execPath, [join(ROOT, 'server/index.mjs')], {

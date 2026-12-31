@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { stressReserve } from '../server/reserve-stress.mjs';
+import { confirmOutgoing,canRequestBuyerCase,validRequestKey } from '../server/transfer-evidence.mjs';
+import { installmentSchedule,dueNotifications } from '../server/installment-reminders.mjs';
+const due='2026-12-30T12:00:00Z',now=Date.parse(due);
+const state={facilities:[{id:'f',borrowerUsername:'buyer',tranches:[{seq:1,amountPi:'1',status:'pending',dueDate:due}]}],notificationConsents:{buyer:{enabled:true,uid:'u',language:'en',leadHours:24,consentVersion:'due-overdue-v1'}}};
+for(const network of ['mainnet','testnet']) {
+ const e=installmentSchedule(state,{network});
+ assert.equal(e.length,3);
+ assert.deepEqual(dueNotifications(e,{},now-1).map(x=>x.kind),['DUE_SOON']);
+ assert.deepEqual(dueNotifications(e,{},now).map(x=>x.kind),['DUE']);
+ assert.deepEqual(dueNotifications(e,{},now+86400000).map(x=>x.kind),['OVERDUE']);
+ assert.equal(dueNotifications(installmentSchedule({...state,notificationConsents:{}}),{},now+86400000).length,0);
+ assert.equal(installmentSchedule({...state,facilities:[{...state.facilities[0],tranches:[{...state.facilities[0].tranches[0],status:'paid'}]}]}).length,0);
+ const legacy={...state,notificationConsents:{buyer:{...state.notificationConsents.buyer,consentVersion:null}}};assert.deepEqual(installmentSchedule(legacy).map(x=>x.kind),['DUE_SOON']);
+ const expect={paymentId:'p',network,uid:'u',fromWallet:'Gfrom',toWallet:'Gto',amountPi:'1.1234567'};
+ const dto={identifier:'p',network:network==='mainnet'?'Pi Network':'Pi Testnet',direction:'app_to_user',user_uid:'u',from_address:'Gfrom',to_address:'Gto',amount:1.1234567,status:{developer_completed:true,transaction_verified:true},transaction:{txid:'12345678',verified:true}};
+ assert(confirmOutgoing(dto,expect));
+ for(const delta of [{network:network==='mainnet'?'testnet':'mainnet'},{direction:'user_to_app'},{user_uid:'other'},{amount:1.1234568},{from_address:'other'},{to_address:'other'},{identifier:'other'},{status:{developer_completed:false,transaction_verified:true}},{status:{developer_completed:true,transaction_verified:true,cancelled:true}},{transaction:{txid:'12345678',verified:false}}]) assert.equal(confirmOutgoing({...dto,...delta},expect),false);
+}
+assert.equal(canRequestBuyerCase({uid:'a',status:'PAID'},{uid:'a'}),true);
+assert.equal(canRequestBuyerCase({uid:'a',status:'PAID'},{uid:'b'}),false);
+assert.equal(canRequestBuyerCase({uid:'a',status:'UNKNOWN'},{uid:'a'}),false);
+assert.equal(validRequestKey(''),false);assert.equal(validRequestKey('refund_12345'),true);
+const base={exposureUsd:'100',reservePi:'0.75',spotPriceUsd:'0.2'};
+const feeOnly=stressReserve(base);assert.equal(feeOnly.reserveValueUsd,'0.15');assert.equal(feeOnly.requiredValueUsd,'55');assert.equal(feeOnly.shortfallUsd,'54.85');assert.equal(feeOnly.capitalPiRequired,'275');
+const funded=stressReserve({...base,reservePi:'275'});assert.equal(funded.shortfallUsd,'0');assert.equal(funded.funded,true);
+const combined=stressReserve({...base,reservePi:'350',defaultBps:1000,refundBps:1000,operationsUsd:'2.5'});assert.equal(combined.requiredValueUsd,'70');assert.equal(combined.shortfallUsd,'0');
+assert.equal(stressReserve({...base,reservePi:'350',spotPriceUsd:'0.1',defaultBps:1000,refundBps:1000,operationsUsd:'2.5'}).shortfallUsd,'46.25');
+assert.throws(()=>stressReserve({...base,defaultBps:10001}));assert.throws(()=>stressReserve({...base,spotPriceUsd:'0'}));
+console.log('PASS: consent boundaries, due/overdue windows, paid exclusions, both networks, strict outgoing proof and 80%/90% correlated Pi capital shocks. Offline only.');

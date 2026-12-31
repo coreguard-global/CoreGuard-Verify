@@ -19,3 +19,8 @@ Delivery claims are committed before external sends, separated by network, recip
 ## Checks
 
 `node scripts/verify-installment-reminders.mjs` exercises consent, all sources, date windows, Arabic, network-separated keys and deduplication with an offline Pi sender. `bun scripts/verify-installment-files.ts` exercises CSV injection protection, exact decimals and Unicode ICS folding. `node scripts/verify-reminder-delivery.mjs` exercises the authenticated cron handler and persisted deduplication against a local fake Pi server on both networks. Existing `verify:clean`, `check:p5` and `verify-lanes.mjs` cover the shared app and checkout invariants.
+
+## Consent and pre-activation update — 30 December 2026
+New consent explains DUE_SOON, DUE (from due instant to +24h) and OVERDUE (one notice after +24h), all seven languages, no payment and no late fee. Legacy consent remains advance-only. Saving settings no longer initiates a send. `POST /api/bnpl/notifications/preview` is no-send/no-save; the dedicated `test` endpoint sends at most one self-account message after explicit permission, independent of the schedule. The user must confirm arrival in Pi before `PI_INSTALLMENT_DELIVERY_TESTED=1` is set. The scheduler also needs its existing enable flag and secret.
+
+Postgres atomic permanent per-action claims prevent duplicate external sends across instances. Ambiguous and explicit unconfirmed live claims stay locked for investigation; the earlier three-attempt policy applies only to single-writer/offline planning and is not an automatic live resend policy. Do not delete claims without reconciling the official outcome. See the reviewer safe-test matrix; no real notification has been claimed delivered by assistant tests.

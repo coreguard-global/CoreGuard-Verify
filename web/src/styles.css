@@ -2172,3 +2172,7 @@ input[type='text'],input[type='number'],input[type='search'],input[type='email']
 .env-label.env-sm { font-size: 11px; padding: 4px 10px; }
 .env-label.env-lg { font-size: 15px; padding: 9px 18px; }
 
+
+/* Signed-in identity must share the narrow row with visible language/menu controls. */
+@media(max-width:760px){.nav-actions{flex:1 1 0;min-width:0}.identity-wrap{flex:1 1 0;min-width:0}.identity-wrap .me-chip{min-width:0}.me-name{min-width:0;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:360px){.brand-word{font-size:14px}.brand img.brand-mark{width:26px;height:26px}.identity-wrap .me-chip{padding-inline:5px}.identity-wrap .me-pi{display:none}.lang-menu-btn{padding-inline:6px}}

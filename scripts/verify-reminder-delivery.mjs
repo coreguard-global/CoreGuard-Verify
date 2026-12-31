@@ -15,7 +15,7 @@ try {
   const dir=mkdtempSync(join(tmpdir(),'cg-reminder-'));const port=await freePort();const base=`http://127.0.0.1:${port}`;const secret='offline-scheduler-test';
   const data={createdAt:new Date().toISOString(),invoices:[],payments:[],events:[],facilities:[{id:'f',status:'active',itemTitle:'Snapshot phone',borrowerUid:'buyer-uid',borrowerUsername:'buyer',tranches:[{seq:1,status:'pending',amountPi:'1.1234567',dueDate:new Date(Date.now()+12*3600000).toISOString()}]}],notificationConsents:{buyer:{enabled:true,uid:'buyer-uid',leadHours:24,language:'en'}}};
   writeFileSync(join(dir,'store.json'),JSON.stringify(data));
-  let logs='';const child=spawn(process.execPath,[join(root,'server/index.mjs')],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',PI_DATA_DIR:dir,PI_STORE:'json',PI_API_KEY:'offline-test-only',PI_PLATFORM_BASE:`http://127.0.0.1:${provider.address().port}`,PI_NETWORK:network,CRON_SECRET:secret,PI_INSTALLMENT_SCHEDULER_ENABLED:'1',VERCEL:'',PI_MERCHANT_UID:''},stdio:['ignore','pipe','pipe']});
+  let logs='';const child=spawn(process.execPath,[join(root,'server/index.mjs')],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',PI_DATA_DIR:dir,PI_STORE:'json',PI_API_KEY:'offline-test-only',PI_PLATFORM_BASE:`http://127.0.0.1:${provider.address().port}`,PI_NETWORK:network,CRON_SECRET:secret,PI_INSTALLMENT_SCHEDULER_ENABLED:'1',PI_INSTALLMENT_DELIVERY_TESTED:'1',VERCEL:'',PI_MERCHANT_UID:''},stdio:['ignore','pipe','pipe']});
   child.stdout.on('data',d=>logs+=d);child.stderr.on('data',d=>logs+=d);
   try{
    let ready=false;for(let i=0;i<80;i++){try{ready=(await fetch(base+'/api/health')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,100));}assert(ready,'scratch server startup: '+logs);

@@ -5150,7 +5150,7 @@ const main = async () => {
     const notifyOptIn = await req('/api/bnpl/notifications/opt-in', {
       method: 'POST',
       cookie: notifyUser.cookie,
-      body: { enabled: true },
+      body: { enabled: true, consentExplained:true },
     });
     const anonymousSchedule = await req('/api/bnpl/notifications/mine');
     const anonymousCheck = await req('/api/bnpl/notifications/check', { method:'POST', body:{} });
@@ -5161,9 +5161,10 @@ const main = async () => {
     const disableAlerts = await req('/api/bnpl/notifications/opt-in', { method:'POST', cookie:notifyUser.cookie, body:{enabled:false} });
     const disabledSchedule = await req('/api/bnpl/notifications/mine', { cookie:notifyUser.cookie });
     ok('revoking Pi notification consent removes the scheduled entries', disableAlerts.status === 200 && disabledSchedule.json?.schedule?.length === 0);
-    await req('/api/bnpl/notifications/opt-in', { method:'POST', cookie:notifyUser.cookie, body:{enabled:true} });
+    await req('/api/bnpl/notifications/opt-in', { method:'POST', cookie:notifyUser.cookie, body:{enabled:true,consentExplained:true} });
     const notifyMine = await req('/api/bnpl/notifications/mine', { cookie: notifyUser.cookie });
-    const sched = notifyMine.json?.schedule || [];
+    const allNotices = notifyMine.json?.schedule || [];
+    const sched = allNotices.filter(e=>e.kind==='DUE_SOON');
     const planCheck = planTrancheNotifications({ facility: notifyFacility.json?.facility, buyerUsername: 'notify_user' });
     const dispatched = await dispatchPiNotifications({
       entries: planCheck.entries,
@@ -5172,11 +5173,11 @@ const main = async () => {
       now: 1700000000000,
     });
     ok(
-      'installment alerts: one-tap consent recorded, 14h-lead schedule for the buyer, sandbox dispatch honest SIMULATED with exact payload',
+      'installment alerts: explicit explained consent recorded, 14h-lead schedule for the buyer, sandbox dispatch honest SIMULATED with exact payload',
       notifyFacility.status === 201 &&
         notifyOptIn.status === 200 && notifyOptIn.json?.enabled === true &&
         notifyMine.json?.consent?.enabled === true &&
-        sched.length === 4 &&
+        allNotices.length === 12 && allNotices.filter(e=>e.kind==='DUE').length===4 && allNotices.filter(e=>e.kind==='OVERDUE').length===4 && sched.length === 4 &&
         sched.every((e) => e.kind === 'DUE_SOON' && e.direction === 'OWE' && e.windowHours === 14) &&
         (Date.parse(sched[0].dueAt) - Date.parse(sched[0].notifyAt)) === 14 * 60 * 60 * 1000 &&
         dispatched.every((d) => d.status === 'SIMULATED' && d.channel === 'PI_IN_APP_NOTIFICATION_CENTER' && d.payload?.title),

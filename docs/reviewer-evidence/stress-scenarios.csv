@@ -1,0 +1,5 @@
+name,reservePi,spotPriceUsd,exposureUsd,reserveValueUsd,volatilityNeedUsd,defaultNeedUsd,refundLiquidityUsd,requiredValueUsd,shortfallUsd,capitalPiRequired,funded,defaultBps,refundBps,operationsUsd
+fee_only_80pct,0.75,0.2,100,0.15,55,0,0,55,54.85,275,false,,,
+proposal_combined_80pct,350,0.2,100,70,49.5,8,10,70,0,350,true,1000,1000,2.5
+proposal_combined_90pct,350,0.1,100,35,60.75,8,10,81.25,46.25,812.5,false,1000,1000,2.5
+proposal_total_default,350,0.2,100,70,0,80,10,92.5,22.5,462.5,false,10000,1000,2.5

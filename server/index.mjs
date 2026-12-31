@@ -1,3 +1,5 @@
+import { testNotificationCopy, reminderLanguages } from './notification-copy.mjs';
+import { canRequestBuyerCase, confirmOutgoing, validRequestKey } from './transfer-evidence.mjs';
 import { installmentEvidence } from './installment-evidence.mjs';
 // CoreGuard Pi Verify — HTTP server (zero dependencies, Node 20+).
 //
@@ -86,6 +88,7 @@ import {
 import { issuerKeyHistory, keyId } from './kms.mjs';
 import { readAudit, auditBytes, auditMode, auditStats, flushAudit } from './audit.mjs';
 import {
+  toStroops,
   createMandate,
   mandateById,
   mandatesForPayer,
@@ -97,6 +100,7 @@ import {
   publicMandate,
 } from './mandates.mjs';
 import {
+  refundsForPayment,
   requestRefund,
   settleRefund,
   refundsForTenant,
@@ -3597,6 +3601,7 @@ route('GET', '/api/bnpl/funding-pool', async (req, res, ctx) => {
 });
 route('POST', '/api/bnpl/funding-pool/contribute', async (req, res, ctx) => {
   if (!ctx.session || !isStoreOwner(ctx.session)) return json(res, 403, { error: 'only the store owner can fund the pool', code: 'OWNER_REQUIRED' });
+  if(pi.mode==='live')return json(res,409,{code:'VERIFIED_CAPITAL_REQUIRED',error:'A declared USD balance is not funded Pi. Reconcile an actual segregated capital deposit first.'});
   const body = ctx.body || {};
   const amount = String(body.amountUsd || '0');
   if (!/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) return json(res, 422, { error: 'a positive amountUsd is required', code: 'INVALID_AMOUNT' });
@@ -4440,10 +4445,11 @@ route('POST', '/api/bnpl/notifications/opt-in', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   db().notificationConsents ??= {};
   const key = notificationUsername(ctx.session.username);
-  const enabled = (ctx.body || {}).enabled !== false;
+  const enabled = ctx.body?.enabled === true;
+  if (enabled && ctx.body?.consentExplained !== true) return json(res, 422, { code:'CONSENT_REQUIRED', error:'Confirm reminder consent after reading what it permits' });
   const hours = [14, 24, 48, 72].includes(Number(ctx.body?.leadHours)) ? Number(ctx.body.leadHours) : 14;
-  const language = ctx.body?.language === 'ar' ? 'ar' : 'en';
-  if (enabled) db().notificationConsents[key] = { enabled: true, leadHours: hours, language, at: new Date().toISOString(), uid: ctx.session.uid };
+  const language = reminderLanguages.includes(ctx.body?.language) ? ctx.body.language : 'en';
+  if (enabled) db().notificationConsents[key] = { enabled: true, leadHours: hours, language, consentVersion:'due-overdue-v1', at: new Date().toISOString(), uid: ctx.session.uid };
   else delete db().notificationConsents[key];
   save();
   json(res, 200, { enabled, username: ctx.session.username });
@@ -4456,21 +4462,29 @@ route('GET', '/api/bnpl/notifications/mine', async (req, res, ctx) => {
   const delivery = Object.values(db().installmentNotificationDelivery || {}).filter((d) => d.recipientUsername === key).map(({ recipientUsername, userUid, ...d }) => d).sort((a,b) => String(b.plannedAt).localeCompare(String(a.plannedAt))).slice(0, 50);
   json(res, 200, { consent: (db().notificationConsents || {})[key] || null, schedule, delivery,
     deliveryReady: pi.mode === 'live' && (!process.env.VERCEL || STORE_BACKEND === 'postgres'),
-    schedulerConfigured: Boolean(process.env.CRON_SECRET) && process.env.PI_INSTALLMENT_SCHEDULER_ENABLED === '1', network: pi.network });
+    schedulerConfigured: Boolean(process.env.CRON_SECRET) && process.env.PI_INSTALLMENT_SCHEDULER_ENABLED === '1' && process.env.PI_INSTALLMENT_DELIVERY_TESTED === '1', network: pi.network });
 });
 
 // One claim is committed before external delivery. A crash after acceptance
 // leaves SENDING (uncertain), not a blind retry that could notify twice.
+// Permanent, database-enforced claim: ambiguous sends stay locked for investigation.
+async function claimExternalAction(key) {
+ if(STORE_BACKEND!=='postgres')return true; // disposable/single-writer tests
+ const result=await pgQuery('INSERT INTO leases(name,owner,expires_at) VALUES($1,$2,$3) ON CONFLICT(name) DO NOTHING RETURNING name',[`external:${pi.network}:${key}`,INSTANCE,Number.MAX_SAFE_INTEGER]);
+ return result.rows.length===1;
+}
 let notificationDispatchBusy = false;
 async function sendInstallmentReminders(username = null) {
   if (notificationDispatchBusy) return { busy: true, attempted: 0 };
+  if (process.env.PI_INSTALLMENT_SCHEDULER_ENABLED !== '1' || process.env.PI_INSTALLMENT_DELIVERY_TESTED !== '1') return { activationPending:true, attempted:0 };
   if (pi.mode !== 'live') return { mode: 'sandbox', attempted: 0 };
   if (process.env.VERCEL && STORE_BACKEND !== 'postgres') return { storageRequired: true, attempted: 0 };
   notificationDispatchBusy = true;
   try {
     const now = Date.now();
     db().installmentNotificationDelivery ??= {};
-    const entries = dueNotifications(installmentSchedule(db(), { username, network: pi.network }), db().installmentNotificationDelivery, now).slice(0, 24);
+    const candidates = dueNotifications(installmentSchedule(db(), { username, network: pi.network }), db().installmentNotificationDelivery, now).slice(0, 24);
+    const entries=[];for(const e of candidates)if(await claimExternalAction('reminder:'+notificationKey(e,pi.network)))entries.push(e);
     if (!entries.length) return { attempted: 0 };
     for (const e of entries) db().installmentNotificationDelivery[notificationKey(e, pi.network)] = {
       ...e, status: 'SENDING', plannedAt: new Date(now).toISOString(), attempts: (db().installmentNotificationDelivery[notificationKey(e, pi.network)]?.attempts || 0) + 1,
@@ -4488,6 +4502,33 @@ async function sendInstallmentReminders(username = null) {
     return { attempted: results.length, sent: results.filter((d) => d.status === 'SENT').length };
   } finally { notificationDispatchBusy = false; }
 }
+// A rehearsal neither saves consent nor contacts Pi. Use it before enabling.
+route('POST', '/api/bnpl/notifications/preview', async (req, res, ctx) => {
+  if (!ctx.session) return json(res, 401, { error:'Pi session required' });
+  const key = notificationUsername(ctx.session.username);
+  const hours = [14,24,48,72].includes(Number(ctx.body?.leadHours)) ? Number(ctx.body.leadHours) : 24;
+  const language = reminderLanguages.includes(ctx.body?.language) ? ctx.body.language : 'en';
+  const state = { ...db(), notificationConsents:{ [key]:{ enabled:true, uid:ctx.session.uid, leadHours:hours, language } } };
+  const entries = installmentSchedule(state, { username:key, network:pi.network });
+  json(res, 200, { simulation:true, sent:0, consentSaved:false, network:pi.network, entries:entries.slice(0,30), eligibleNow:dueNotifications(entries).length });
+});
+// Explicit one-message test, independent of the schedule. Never pays anything.
+route('POST','/api/bnpl/notifications/test',async(req,res,ctx)=>{
+ if(!ctx.session)return json(res,401,{error:'Pi session required'});
+ if(ctx.body?.consentExplained!==true)return json(res,422,{code:'CONSENT_REQUIRED'});
+ if(pi.mode!=='live'||(process.env.VERCEL&&STORE_BACKEND!=='postgres'))return json(res,503,{code:'DELIVERY_CONFIGURATION_REQUIRED'});
+ const key=notificationUsername(ctx.session.username),id=pi.network+'|'+ctx.session.uid;
+ db().notificationTests??={};
+ if(db().notificationTests[id])return json(res,200,{test:db().notificationTests[id],idempotent:true});
+ const language=reminderLanguages.includes(ctx.body?.language)?ctx.body.language:'en';
+ if(!await claimExternalAction('notification-test:'+id))return json(res,409,{code:'TEST_ALREADY_CLAIMED'});
+ const state={facilities:[{id:'self-test',borrowerUsername:key,itemTitle:'CoreGuard',tranches:[{seq:1,amountPi:'0',dueDate:new Date(Date.now()+3600000).toISOString()}]}],notificationConsents:{[key]:{enabled:true,uid:ctx.session.uid,language}}};
+ const entry={...installmentSchedule(state,{username:key,network:pi.network})[0],...testNotificationCopy(language)};
+ db().notificationTests[id]={status:'SENDING',network:pi.network,at:new Date().toISOString()};save();await flushStorage();
+ const [result]=await dispatchPiNotifications({entries:[entry],consents:{[key]:true},apiKey:process.env.PI_API_KEY,base:process.env.PI_PLATFORM_BASE||'https://api.minepi.com'});
+ db().notificationTests[id]={status:result.status,network:pi.network,at:result.plannedAt};save();await flushStorage();
+ json(res,200,{test:db().notificationTests[id],paymentMade:false});
+});
 route('POST', '/api/bnpl/notifications/check', async (req, res, ctx) => {
   if (!ctx.session) return json(res, 401, { error: 'Pi session required' });
   json(res, 200, await sendInstallmentReminders(notificationUsername(ctx.session.username)));
@@ -6076,6 +6117,7 @@ function a2uSpentToday() {
 
 // App-to-user payout under an explicit operator policy: store-owner session
 // only, a per-payment cap and a per-day cap. Disabled unless PI_A2U_ENABLED=1.
+// Legacy unlinked money endpoint cannot safely prove an obligation or recipient.
 route('POST', '/api/payments/a2u', async (req, res, ctx) => {
   if (!A2U_ENABLED) {
     return json(res, 503, { error: 'A2U payouts are disabled on this deployment', code: 'A2U_DISABLED', hint: 'set PI_A2U_ENABLED=1' });
@@ -6084,6 +6126,7 @@ route('POST', '/api/payments/a2u', async (req, res, ctx) => {
   if (!isStoreOwner(ctx.session)) {
     return json(res, 403, { error: 'only the store owner can authorize payouts', code: 'A2U_OPERATOR_REQUIRED' });
   }
+  if(pi.mode==='live')return json(res,503,{code:'LINKED_TRANSFER_REQUIRED',error:'Use a source-linked seller or refund transfer. Creation is not proof of payment.'});
   const body = ctx.body || {};
   const toUid = String(body.toUid || '').trim();
   const amountPi = Number(body.amountPi);
@@ -6152,6 +6195,112 @@ route('POST', '/api/payments/a2u', async (req, res, ctx) => {
   });
   storeReceipt(receipt, { kind: 'a2u', status: 'COMPLETED' });
   json(res, 200, { ok: true, verdict: VERDICT.ALLOW, payout: record, receipt });
+});
+
+function transferList() { db().piTransfers ??= []; return db().piTransfers; }
+async function reserveOutgoingBudget(amount) {
+ if(STORE_BACKEND!=='postgres')return true;
+ const maximum=toStroops(String(A2U_MAX_PER_DAY));
+ if(amount>BigInt(Number.MAX_SAFE_INTEGER)||maximum>BigInt(Number.MAX_SAFE_INTEGER))return false;
+ const day=new Date().toISOString().slice(0,10),key=`outgoing-budget:${pi.network}:${day}`;
+ const result=await pgQuery('INSERT INTO leases(name,owner,expires_at) VALUES($1,$2,$3) ON CONFLICT(name) DO UPDATE SET expires_at=leases.expires_at+$3 WHERE leases.expires_at+$3<=$4 RETURNING name',[key,'Pi outgoing reserved stroops',Number(amount),Number(maximum)]);
+ return result.rows.length===1;
+}
+
+route('GET','/api/transfers/mine',async(req,res,ctx)=>{
+  if(!ctx.session) return json(res,401,{error:'Pi session required'});
+  json(res,200,{transfers:transferList().filter(t=>t.uid===ctx.session.uid||isStoreOwner(ctx.session)).slice(0,100)});
+});
+// A named operator reconciles the exact collected Pi; never an USD ledger credit.
+route('POST','/api/transfers/seller-allocation',async(req,res,ctx)=>{
+ if(!ctx.session||!isStoreOwner(ctx.session))return json(res,403,{code:'OWNER_REQUIRED'});
+ const b=ctx.body||{},payment=readPayment(b.paymentId);
+ if(!payment||payment.status!=='PAID'||b.confirmReconciled!==true)return json(res,409,{code:'RECONCILIATION_REQUIRED'});
+ if(transferList().some(t=>t.paymentId===payment.id))return json(res,409,{code:'ALLOCATION_FROZEN'});
+ let net,fee,reserve,refund;
+ try{
+  net=toStroops(String(b.netPi));fee=toStroops(String(b.feePi));reserve=toStroops(String(b.reservePi));
+  refund=refundsForPayment(payment.id).filter(r=>r.status!=='REFUSED').reduce((n,r)=>n+toStroops(r.amountPi),0n);
+  if(net<=0n||fee<0n||reserve<0n||net+fee+reserve+refund!==toStroops(String(payment.amountPi)))return json(res,422,{code:'ALLOCATION_TOTAL_MISMATCH'});
+ }catch{return json(res,422,{code:'AMOUNT_INVALID'});}
+ db().sellerAllocations??=[];
+ const rec={paymentId:payment.id,network:pi.network,netPi:String(b.netPi),feePi:String(b.feePi),reservePi:String(b.reservePi),refundPi:String(refund),reconciled:true,reconciledBy:ctx.session.uid,at:new Date().toISOString()};
+ const index=db().sellerAllocations.findIndex(a=>a.paymentId===payment.id);
+ if(index>=0)db().sellerAllocations[index]=rec;else db().sellerAllocations.push(rec);
+ save();json(res,200,{allocation:rec,transferred:false});
+});
+route('POST','/api/transfers',async(req,res,ctx)=>{
+  if(!ctx.session||!isStoreOwner(ctx.session)) return json(res,403,{code:'OWNER_REQUIRED'});
+  if(!A2U_ENABLED || (pi.mode==='live' && pi.network==='mainnet' && process.env.PI_MAINNET_OUTGOING_APPROVED!=='1')) return json(res,503,{code:'A2U_APPROVAL_REQUIRED'});
+  if(process.env.VERCEL && STORE_BACKEND!=='postgres') return json(res,503,{code:'DURABLE_STORAGE_REQUIRED'});
+  const b=ctx.body||{};
+  if(!validRequestKey(b.requestKey)) return json(res,422,{code:'REQUEST_KEY_REQUIRED'});
+  const previous=transferList().find(t=>t.requestKey===b.requestKey);
+  if(previous) return json(res,200,{transfer:previous,idempotent:true});
+  const payment=readPayment(b.paymentId);
+  if(!payment||payment.status!=='PAID') return json(res,409,{code:'SETTLED_PAYMENT_REQUIRED'});
+  let uid,toWallet,amountPi,refund=null;
+  if(b.kind==='REFUND') {
+    refund=refundsForPayment(payment.id).find(r=>r.id===b.refundId);
+    if(!refund||refund.status!=='AWAITING_TRANSFER') return json(res,409,{code:'APPROVED_REFUND_REQUIRED'});
+    if(transferList().some(t=>t.refundId===refund.id)) return json(res,409,{code:'TRANSFER_EXISTS'});
+    const original=await pi.getPaymentDTO(payment.id);
+    uid=payment.uid;toWallet=original?.from_address;amountPi=refund.amountPi;
+  } else if(b.kind==='SELLER') {
+    const invoice=db().invoices.find(i=>i.id===payment.invoiceId);
+    const f=(db().facilities||[]).find(f=>f.id===invoice?.facilityId);
+    const instruction=f?.settlementInstruction;
+    const profile=(db().settlementProfiles||[]).find(p=>p.tenantKey===instruction?.tenantKey);
+    if(!instruction||instruction.payoutAsset!=='PI'||!profile?.ownerUid) return json(res,409,{code:'SELLER_INSTRUCTION_REQUIRED'});
+    // Upfront financing cannot be inferred from a buyer's paid tranche.
+    if(instruction.model!=='MERCHANT_FUNDED') return json(res,409,{code:'FUNDER_ALLOCATION_REQUIRED'});
+    uid=profile.ownerUid;toWallet=instruction.payoutDestination;amountPi=String(b.amountPi||'');
+    let amount,available;
+    try {
+      amount=toStroops(amountPi);
+      const held=refundsForPayment(payment.id).filter(r=>r.status!=='REFUSED').reduce((n,r)=>n+toStroops(r.amountPi),0n);
+      const allocated=transferList().filter(t=>t.paymentId===payment.id&&t.kind==='SELLER').reduce((n,t)=>n+toStroops(t.amountPi),0n);
+      // Operator must reconcile the net seller entitlement including fees,
+      // collateral and reserve. Default deny unless its exact Pi allocation
+      // was reconciled, not a client-supplied claim of the gross amount.
+      const allocation=(db().sellerAllocations||[]).find(a=>a.paymentId===payment.id && a.reconciled===true && a.network===pi.network);
+      if(!allocation) return json(res,409,{code:'RECONCILED_SELLER_ALLOCATION_REQUIRED'});
+      available=toStroops(allocation.netPi)-allocated;
+      const collected=toStroops(String(payment.amountPi))-held-allocated;
+      if(amount<=0n||amount>available||amount>collected) return json(res,422,{code:'SELLER_AMOUNT_EXCEEDS_AVAILABLE'});
+    } catch { return json(res,422,{code:'AMOUNT_INVALID'}); }
+  } else return json(res,422,{code:'TRANSFER_KIND_INVALID'});
+  if(!uid||!/^G[A-Z2-7]{55}$/.test(toWallet||'')) return json(res,409,{code:'VERIFIED_RECIPIENT_REQUIRED'});
+  let amount;try{amount=toStroops(amountPi);}catch{return json(res,422,{code:'AMOUNT_INVALID'});}
+  const spent=transferList().filter(t=>t.at.slice(0,10)===new Date().toISOString().slice(0,10)).reduce((n,t)=>n+toStroops(t.amountPi),0n);
+  if(amount<=0n||amount>toStroops(String(A2U_MAX_PER_PAYMENT))||spent+amount>toStroops(String(A2U_MAX_PER_DAY))) return json(res,422,{code:'A2U_OVER_LIMIT'});
+  if(!await claimExternalAction('transfer:'+payment.id))return json(res,409,{code:'PAYMENT_TRANSFER_ALREADY_CLAIMED'});
+  if(!await reserveOutgoingBudget(amount))return json(res,422,{code:'A2U_DAILY_LIMIT_EXCEEDED'});
+  const transfer={id:newId('transfer'),requestKey:b.requestKey,paymentId:payment.id,refundId:refund?.id||null,kind:b.kind,uid,toWallet,fromWallet:db().wallet,amountPi,network:pi.network,mode:pi.mode,status:'CREATING',at:new Date().toISOString(),platformPaymentId:null,txid:null};
+  if(transferList().some(t=>t.paymentId===payment.id))return json(res,409,{code:'PAYMENT_TRANSFER_ALREADY_CLAIMED'});
+  transferList().push(transfer);save();await flushStorage();
+  try {
+    const dto=await pi.createA2UPayment({amount:Number(amountPi),memo:`CoreGuard ${b.kind}`,toUid:uid,metadata:{transferId:transfer.id,toWallet,fromWallet:db().wallet,network:pi.network}});
+    transfer.platformPaymentId=dto?.identifier||null;transfer.status=transfer.platformPaymentId?'AWAITING_CHAIN':'UNKNOWN';
+  } catch { transfer.status='UNKNOWN'; }
+  save();await flushStorage();
+  json(res,202,{transfer,completed:false});
+});
+route('POST','/api/transfers/:id/confirm',async(req,res,ctx)=>{
+  if(!ctx.session||!isStoreOwner(ctx.session)) return json(res,403,{code:'OWNER_REQUIRED'});
+  const transfer=transferList().find(t=>t.id===ctx.params.id && t.network===pi.network);
+  if(!transfer?.platformPaymentId) return json(res,409,{code:'TRANSFER_NOT_CREATED'});
+  if(transfer.status==='CONFIRMED') return json(res,200,{transfer,idempotent:true});
+  let dto;try{dto=await pi.getPaymentDTO(transfer.platformPaymentId);}catch{return json(res,502,{code:'TRANSFER_NOT_CONFIRMED'});}
+  if(!confirmOutgoing(dto,{paymentId:transfer.platformPaymentId,uid:transfer.uid,network:transfer.network,amountPi:transfer.amountPi,fromWallet:transfer.fromWallet,toWallet:transfer.toWallet})) return json(res,409,{code:'TRANSFER_NOT_CONFIRMED',transfer});
+  if(transferList().some(t=>t.id!==transfer.id && t.txid===dto.transaction.txid)) return json(res,409,{code:'TRANSACTION_ALREADY_USED'});
+  transfer.status='CONFIRMED';transfer.txid=dto.transaction.txid;transfer.confirmedAt=new Date().toISOString();
+  const receipt=buildReceipt({subject:{receiptId:newId('rcpt'),paymentId:transfer.platformPaymentId,sourcePaymentId:transfer.paymentId,transferId:transfer.id,amountPi:transfer.amountPi,uid:transfer.uid,payee:transfer.toWallet,txid:transfer.txid},steps:[{kind:'pi_outgoing_confirmed',at:transfer.confirmedAt,payload:{network:transfer.network,direction:'app_to_user',txid:transfer.txid}}],checks:[{id:'pi_outgoing',label:'Pi confirms the outgoing transfer and frozen recipient',pass:true,detail:transfer.platformPaymentId}],verdict:VERDICT.ALLOW,reason:'Outgoing Pi transfer confirmed by Platform read-back',network:pi.network,mode:pi.mode,key:receiptKey()});
+  transfer.receiptId=receipt.receiptId;storeReceipt(receipt,{kind:'pi-transfer',status:'CONFIRMED'});
+
+  const refund=transfer.refundId?refundsForPayment(transfer.paymentId).find(r=>r.id===transfer.refundId):null;
+  if(refund){refund.status='SETTLED';refund.settlement='PI_TRANSFER_CONFIRMED';refund.settledAt=transfer.confirmedAt;refund.txid=transfer.txid;refund.transferId=transfer.id;refund.receiptId=transfer.receiptId;}
+  save();await flushStorage();json(res,200,{transfer});
 });
 
 route('GET', '/api/receipts', async (req, res, ctx) => {
@@ -7110,6 +7259,37 @@ function refundReceipt({ payment, tenant, refund, remainingBefore }) {
   });
 }
 
+// Buyer-owned support cases. Acceptance does not cancel a plan or move Pi.
+route('GET','/api/buyer/cases',async(req,res,ctx)=>{
+ if(!ctx.session) return json(res,401,{error:'Pi session required'});
+ const ids=new Set(db().payments.filter(p=>p.uid===ctx.session.uid).map(p=>p.id));
+ json(res,200,{refunds:(db().refunds||[]).filter(r=>ids.has(r.paymentId)),disputes:(db().disputes||[]).filter(d=>ids.has(d.paymentId))});
+});
+route('POST','/api/buyer/cases',async(req,res,ctx)=>{
+ if(!ctx.session) return json(res,401,{error:'Pi session required'});
+ const b=ctx.body||{},payment=readPayment(b.paymentId);
+ if(!canRequestBuyerCase(payment,ctx.session)) return json(res,404,{code:'OWN_SETTLED_PAYMENT_REQUIRED'});
+ const tenant=tenantById(payment.tenantId||DEFAULT_TENANT_ID);
+ if(!tenant) return json(res,409,{code:'RECEIVER_NOT_RECORDED'});
+ if(b.kind==='REFUND') {
+   if(!validRequestKey(b.requestKey))return json(res,422,{code:'REQUEST_KEY_REQUIRED'});
+   const requested=requestRefund({payment,tenant,amountPi:b.amountPi??payment.amountPi,reason:b.reason,actor:ctx.session.username,requestKey:b.requestKey});
+   if(!requested.ok) return json(res,409,{code:requested.code,error:requested.error});
+   return json(res,requested.idempotent?200:201,{refund:requested.refund,transferred:false});
+ }
+ if(b.kind!=='DISPUTE') return json(res,422,{code:'CASE_KIND_INVALID'});
+ const opened=openDispute({payment,tenant,reason:b.reason,evidence:b.evidence,actor:ctx.session.username});
+ if(!opened.ok) return json(res,409,{code:opened.code,error:opened.error});
+ json(res,201,{dispute:opened.dispute,transferred:false});
+});
+route('POST','/api/refunds/:id/approve',async(req,res,ctx)=>{
+ const tenant=tenantGate(req,res,ctx);if(!tenant)return;
+ const refund=refundsForTenant(tenant.id).find(r=>r.id===ctx.params.id);
+ if(!refund)return json(res,404,{code:'REFUND_NOT_FOUND'});
+ if(refund.status!=='REQUESTED')return json(res,200,{refund,idempotent:true});
+ settleRefund({refund,receiptId:null,mode:pi.mode});
+ json(res,200,{refund,transferred:false});
+});
 route('GET', '/api/refunds', async (req, res, ctx) => {
   const tenant = tenantGate(req, res, ctx);
   if (!tenant) return;
