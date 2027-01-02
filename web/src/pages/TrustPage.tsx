@@ -63,10 +63,10 @@ export default function TrustPage() {
         <div><dt>{t('Most refundable against those two payments')}</dt><dd dir="ltr">60 Pi</dd></div>
         <div><dt>{t('Deposit is a separate payment')}</dt><dd dir="ltr">24 Pi</dd></div>
       </dl>
-      <p>{t('Installment refunds are recorded by the account that received the payment, today the app operator, and return Pi, not a USD value. Pending requests reserve their amount. Unpaid installments are not refundable and are not cancelled automatically. There is no buyer dispute button yet.')}</p>
+      <p>{t('Buyers can open My installments to dispute a settled payment or request a refund. Requests reserve the amount but do not cancel unpaid installments. The payment receiver reviews the request; only a confirmed Pi transfer completes a live refund.')}</p>
       <p>{t('A paid deposit needs its own refund against its own payment. It is not silently included in the 60 Pi example. No fee or bond is promised refundable without its recorded payment and applicable agreement.')}</p>
       <ol className="trust-steps">
-        <li><strong>{t('REQUESTED')}</strong><span>{t('The payment receiver submits the amount and reason against a settled payment.')}</span></li>
+        <li><strong>{t('REQUESTED')}</strong><span>{t('The buyer can submit a request from My installments. The payment receiver reviews the amount and reason against the settled payment.')}</span></li>
         <li><strong>{t('AWAITING_TRANSFER')}</strong><span>{t('In live mode, approval records an awaiting-transfer state. It does not prove Pi has returned to the buyer.')}</span></li>
         <li><strong>{t('Transfer and confirmation')}</strong><span>{t('The operator must complete the Pi transfer and confirm it through the existing process. Only then is the refund settled.')}</span></li>
         <li><strong>{t('Original evidence stays')}</strong><span>{t('Refund evidence is added separately. The original payment receipt is not rewritten. Sandbox records explicitly say no money moved.')}</span></li>
