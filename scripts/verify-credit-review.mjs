@@ -7,6 +7,7 @@
 // Each check states a rule the app already publishes to the buyer.
 
 import { spawn } from 'node:child_process';
+import { seedSandboxReserve } from './sandbox-reserve-fixture.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = 4100 + (process.pid % 500);
 const BASE = `http://127.0.0.1:${PORT}`;
 const data = mkdtempSync(join(tmpdir(), 'cg-review-'));
+seedSandboxReserve(data, '100');
 const server = spawn(process.execPath, [join(ROOT, 'server/index.mjs')], {
   env: { ...process.env, PI_API_KEY: '', PI_MERCHANT_UID: '', PI_DATA_DIR: data, PORT: String(PORT), HOST: '127.0.0.1' },
   stdio: 'ignore',

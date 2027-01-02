@@ -13,9 +13,9 @@
 //   2. Parse and validate each ticker strictly (pair + positive price).
 //   3. Take the median of the survivors; discard sources deviating more
 //      than 5% from it; recompute the median over the survivors.
-//   4. Fewer than the required agreement -> fall back to the 30s cache
-//      (labelled stale), and with a cold cache fail closed
-//      (PRICE_UNAVAILABLE) instead of inventing a number.
+//   4. A resolved price is reused for 30s only. If every source fails
+//      after that, fail closed (PRICE_UNAVAILABLE): an old price is
+//      never used to price a plan or a payment.
 //
 // This is strictly stronger than any single feed — including the OKX-only
 // resolution it replaces — at zero cost and with no API keys to manage.
@@ -122,10 +122,10 @@ function medianMicro(values) {
  * Returns { priceUsd, source, sourcesUsed, fetchedAt, cached, stale }.
  * `source` is 'MEDIAN' when ≥2 independent sources agree after outlier
  * rejection, otherwise the single surviving source id ('OKX' etc.).
- * Throws PRICE_UNAVAILABLE when no source answers and the cache is cold.
+ * Throws PRICE_UNAVAILABLE when no source answers and the price is older than 30s.
  */
 export async function getPiPriceUsd({ fetchImpl = fetch, now = Date.now(), sources = DEFAULT_PRICE_SOURCES, timeoutMs = 6000 } = {}) {
-  if (cache && now - cache.fetchedAt < CACHE_MS) {
+  if (cache && now >= cache.fetchedAt && now - cache.fetchedAt < CACHE_MS) {
     return { ...cache, cached: true, stale: false };
   }
   const settled = await Promise.allSettled(
@@ -140,8 +140,7 @@ export async function getPiPriceUsd({ fetchImpl = fetch, now = Date.now(), sourc
   );
   const parsed = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
   if (!parsed.length) {
-    if (cache) return { ...cache, cached: true, stale: true };
-    const wrapped = new Error('Pi reference price unavailable: all sources failed');
+    const wrapped = new Error('Pi reference price unavailable: all sources failed (an older price is never reused)');
     wrapped.code = 'PRICE_UNAVAILABLE';
     throw wrapped;
   }

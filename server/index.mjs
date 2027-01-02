@@ -50,7 +50,7 @@ import { buildRepaymentPassport, computeShieldTerms, sumPiAmounts, verifyRepayme
 import { evaluateTurn as evaluateCircleTurn, planCircle } from './assured-circle.mjs';
 import { quotePartnerSettlement } from './partner-settlement.mjs';
 import { applyCollarSettlement, buildCollarReceipt, buildMerchantPayoutPreview, buildSettlementInstruction, computeCgPoints, fundingBadge, maskDestination, normalizeSettlementProfile, partnerProgramView, settledValueUsdFor, termUpliftBps } from './merchant-settlement.mjs';
-import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, guaranteeCoverForDefault, openBnplValueUsd, openFundedExposureUsd, planBnpl, BNPL_DEFAULTS, planMicroHedgeSlices, planSellerGuarantee, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
+import { addUsd, applyReserveMovement, assessInstallmentRisk, assessOracleVolatility, clientPriceAllowed, evaluateOrigination, guaranteeCoverForDefault, openBnplValueUsd, openFundedExposureUsd, fundedReserveUsd, priceInstallments, planBnpl, BNPL_DEFAULTS, planMicroHedgeSlices, planSellerGuarantee, resolveReferencePrice, settleInstallment, usdToPiAtPrice } from './pi-bnpl.mjs';
 import { attestBnplPlan, pqPlanPublicKeys, verifyBnplPlanAttestation } from './pq-plan.mjs';
 import { attestReceiptPq, pqReceiptMode, pqReceiptPublicKeys, verifyReceiptPq } from './pq-receipt.mjs';
 import { getPiPriceUsd, getPriceHistorySnapshot } from './pi-price.mjs';
@@ -537,10 +537,50 @@ function closedInvoiceIds() {
   }
   for (const invoice of db().invoices) {
     if (invoice.kind !== 'bnpl-early-payoff') continue;
-    const remaining = remainingFacilityPi(facilities.get(invoice.facilityId));
-    if (!remaining || Number(invoice.amountPi) !== remaining) closed.add(invoice.id);
+    const facility = facilities.get(invoice.facilityId);
+    const pending = (facility?.tranches || []).filter(t => t.status !== 'paid').map(t => t.seq);
+    if (!pending.length || (invoice.tranchesCovered
+      ? JSON.stringify(invoice.tranchesCovered) !== JSON.stringify(pending)
+      : Number(invoice.amountPi) !== remainingFacilityPi(facility))) closed.add(invoice.id);
   }
   return [...closed];
+}
+
+function payoffMatchesPending(intent, invoice) {
+  if (invoice?.kind !== 'bnpl-early-payoff' || !intent?.payoffLines) return true;
+  const f = (db().facilities || []).find(f => f.id === invoice.facilityId);
+  const pending = (f?.tranches || []).filter(t => t.status !== 'paid').map(t => t.seq);
+  return JSON.stringify(pending) === JSON.stringify(intent.payoffLines.map(t => t.seq));
+}
+
+function originationGate(newValueUsd = '0', oracle = null) {
+  const reserveUsd = String(db().bnplReserveUsd || '0');
+  return evaluateOrigination({ reserveUsd,
+    fundedUsd: fundedReserveUsd({ reserveUsd, facilities: db().facilities || [] }),
+    openValueUsd: openBnplValueUsd(db().facilities || []), newValueUsd,
+    oracle: oracle || assessOracleVolatility({ samplesUsd: getPriceHistorySnapshot() }),
+  });
+}
+
+async function paymentPrice(facility) {
+  if (pi.mode === 'live') {
+    const live = await getPiPriceUsd();
+    return { priceUsd: live.priceUsd, priceSource: live.source, priceFetchedAt: new Date(live.fetchedAt).toISOString() };
+  }
+  return { priceUsd: process.env.PI_BNPL_REFERENCE_PRICE_USD
+    ? resolveReferencePrice(undefined, process.env.PI_BNPL_REFERENCE_PRICE_USD)
+    : facility.bnplPlan.referencePriceUsd,
+    priceSource: process.env.PI_BNPL_REFERENCE_PRICE_USD ? 'SERVER_ENV' : 'REFERENCE',
+    priceFetchedAt: new Date().toISOString() };
+}
+
+async function priceFacilityLines(facility, tranches) {
+  const fix = facility.bnplPlan ? await paymentPrice(facility) : null;
+  const priced = priceInstallments({ facility, tranches, priceNowUsd: fix?.priceUsd,
+    reserveBalanceUsd: fundedReserveUsd({ reserveUsd: String(db().bnplReserveUsd || '0'), facilities: db().facilities || [] }) });
+  priced.lines = priced.lines.map(line => ({ ...line, collar: line.collar ? { ...line.collar,
+    priceSource: fix.priceSource, priceFetchedAt: fix.priceFetchedAt, pricedAt: new Date().toISOString() } : null }));
+  return priced;
 }
 
 const quoteFeeBps = (termResolution, tranches) =>
@@ -555,6 +595,8 @@ function makeIntent({ invoice, uid, username }) {
     uid,
     username,
     amountPi: invoice.amountPi, // server-side value, never client supplied
+    ...(invoice.collar ? { collar: structuredClone(invoice.collar) } : {}),
+    ...(invoice.payoffLines ? { payoffLines: structuredClone(invoice.payoffLines) } : {}),
     // The payee is the tenant's own wallet: a receipt can never bind another
     // merchant's address, and PIAR/1 refuses a wallet that is not a Pi address.
     payee: (tenantById(invoice.tenantId) || defaultTenant())?.wallet || db().wallet,
@@ -779,7 +821,7 @@ async function authorizePaymentInner({ intent, invoice, paymentId, session }) {
     // wallet), not whichever wallet the process was configured with.
     appWallet: intent.payee || db().wallet,
     usedNonces: db().nonces,
-    settledInvoiceIds: closedInvoiceIds(),
+    settledInvoiceIds: payoffMatchesPending(intent, invoice) ? closedInvoiceIds() : [...closedInvoiceIds(), invoice.id],
     // A retry of the same payment is not a duplicate payment id.
     seenPaymentIds: prior ? seenPaymentIds().filter((id) => id !== paymentId) : seenPaymentIds(),
     now: now(),
@@ -1009,7 +1051,7 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
   // Two intents can both be authorized before either settles. Re-check at
   // completion so the same invoice is never paid twice.
   const otherSettled = db().payments.find((p) => p.invoiceId === invoice.id && p.id !== paymentId && p.status === 'PAID');
-  if (otherSettled || ((invoice.kind === 'facility-tranche' || invoice.kind === 'bnpl-early-payoff') && closedInvoiceIds().includes(invoice.id))) {
+  if (otherSettled || !payoffMatchesPending(intent, invoice) || (((invoice.kind === 'facility-tranche' || invoice.kind === 'direct-deal-tranche') || invoice.kind === 'bnpl-early-payoff') && closedInvoiceIds().includes(invoice.id))) {
     const reason = 'invoice already settled or its total is out of date — payment reconciliation required';
     const receipt = buildReceipt({
       subject: subjectFor({ intent, invoice, paymentId, receiptId: newId('rcpt') }),
@@ -1142,22 +1184,22 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
   // settled amount was computed, not only that the payment matched it.
   let collarReserveMove = null;
   let collarReserveBeforeUsd = null;
-  if (status === 'PAID' && invoice?.kind === 'facility-tranche' && invoice.collar) {
+  if (status === 'PAID' && (invoice?.kind === 'facility-tranche' || invoice?.kind === 'direct-deal-tranche') && (intent.collar || invoice.collar)) {
     const collarFacility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
     const collarTranche = collarFacility?.tranches?.find((t) => t.invoiceId === invoice.id);
     if (collarFacility && collarTranche && collarTranche.status !== 'paid') {
       collarReserveBeforeUsd = String(db().bnplReserveUsd || '0');
       collarReserveMove = applyReserveMovement({
         reserveUsd: collarReserveBeforeUsd,
-        drawUsd: invoice.collar.reserveDrawUsd,
-        creditUsd: invoice.collar.reserveCreditUsd,
+        drawUsd: (intent.collar || invoice.collar).reserveDrawUsd,
+        creditUsd: (intent.collar || invoice.collar).reserveCreditUsd,
       });
       const planTranche = (collarFacility.bnplPlan?.tranches || []).find((t) => t.seq === collarTranche.seq);
       baseSteps.push({
         kind: 'collar',
         at: new Date().toISOString(),
         payload: buildCollarReceipt({
-          collar: invoice.collar,
+          collar: (intent.collar || invoice.collar),
           trancheValueUsd: planTranche?.valueUsd ?? null,
           appliedTopUpUsd: collarReserveMove.drawAppliedUsd,
           reserveBeforeUsd: collarReserveBeforeUsd,
@@ -1166,6 +1208,23 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
           seq: collarTranche.seq,
         }),
       });
+    }
+  }
+  const payoffMovements = [];
+  if (status === 'PAID' && invoice.kind === 'bnpl-early-payoff') {
+    let reserve = String(db().bnplReserveUsd || '0');
+    const facility = (db().facilities || []).find(f => f.id === invoice.facilityId);
+    for (const line of intent.payoffLines || []) {
+      const tranche = facility?.tranches?.find(t => t.seq === line.seq);
+      if (!tranche || tranche.status === 'paid' || !line.collar) continue;
+      const before = reserve;
+      const move = applyReserveMovement({ reserveUsd: reserve, drawUsd: line.collar.reserveDrawUsd, creditUsd: line.collar.reserveCreditUsd });
+      reserve = move.reserveUsd;
+      payoffMovements.push({ line, move, before });
+      baseSteps.push({ kind: 'collar', at: new Date().toISOString(), payload: buildCollarReceipt({
+        collar: line.collar, trancheValueUsd: facility.bnplPlan.tranches.find(t => t.seq === line.seq)?.valueUsd,
+        appliedTopUpUsd: move.drawAppliedUsd, reserveBeforeUsd: before, reserveAfterUsd: reserve,
+        instructionId: facility.settlementInstruction?.instructionId || null, seq: line.seq }) });
     }
   }
   const receipt = buildReceipt({
@@ -1324,7 +1383,7 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
       if (circleTouched) save();
     }
     // Facility tranches: settlement unlocks the next tranche's invoice.
-    if (invoice.kind === 'facility-tranche') {
+    if ((invoice.kind === 'facility-tranche' || invoice.kind === 'direct-deal-tranche')) {
       const facility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
       const tranche = facility?.tranches?.find((t) => t.invoiceId === invoice.id);
       if (facility && tranche && tranche.status !== 'paid') {
@@ -1334,12 +1393,12 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
         // Apply the collar's reserve movement exactly once, at settlement,
         // and post the seller top-up onto the merchant's settlement
         // instruction (not only into the event log).
-        if (invoice.collar) {
+        if ((intent.collar || invoice.collar)) {
           const reserveBeforeUsd = collarReserveBeforeUsd ?? String(db().bnplReserveUsd || '0');
           const moved = collarReserveMove || applyReserveMovement({
             reserveUsd: reserveBeforeUsd,
-            drawUsd: invoice.collar.reserveDrawUsd,
-            creditUsd: invoice.collar.reserveCreditUsd,
+            drawUsd: (intent.collar || invoice.collar).reserveDrawUsd,
+            creditUsd: (intent.collar || invoice.collar).reserveCreditUsd,
           });
           db().bnplReserveUsd = moved.reserveUsd;
           let collarEntry = null;
@@ -1348,7 +1407,7 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
             const ledger = applyCollarSettlement({
               instruction: facility.settlementInstruction,
               tranche: { seq: tranche.seq, receiptId: receipt.receiptId, valueUsd: planTranche?.valueUsd ?? null },
-              collar: invoice.collar,
+              collar: (intent.collar || invoice.collar),
               appliedTopUpUsd: moved.drawAppliedUsd,
               reserveBeforeUsd,
               reserveAfterUsd: moved.reserveUsd,
@@ -1373,7 +1432,7 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
             instructionId: facility.settlementInstruction?.instructionId || null,
             drawUsd: moved.drawAppliedUsd,
             residualUsd: moved.residualUsd,
-            creditUsd: invoice.collar.reserveCreditUsd,
+            creditUsd: (intent.collar || invoice.collar).reserveCreditUsd,
             actor: intent.username,
           });
         }
@@ -1441,8 +1500,16 @@ async function completePaymentInner({ intent, invoice, paymentId, session }) {
       const facility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
       if (facility) {
         let payoffTouched = false;
+        for (const { line, move, before } of payoffMovements) {
+          db().bnplReserveUsd = move.reserveUsd;
+          if (facility.settlementInstruction) applyCollarSettlement({ instruction: facility.settlementInstruction,
+            tranche: { seq: line.seq, receiptId: receipt.receiptId, valueUsd: facility.bnplPlan.tranches.find(t => t.seq === line.seq)?.valueUsd },
+            collar: line.collar, appliedTopUpUsd: move.drawAppliedUsd, reserveBeforeUsd: before, reserveAfterUsd: move.reserveUsd, at: paidAt });
+        }
         for (const t of facility.tranches || []) {
           if (t.status !== 'paid') {
+            const line = (intent.payoffLines || []).find(line => line.seq === t.seq);
+            if (line) { t.amountPi = line.amountPi; t.collar = line.collar; }
             t.status = 'paid';
             t.paidAt = paidAt;
             t.receiptId = receipt.receiptId;
@@ -3233,6 +3300,11 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
           return json(res, 422, { error: 'the BNPL quote seal does not verify', code: 'QUOTE_INVALID', checks: verdict.checks });
         }
         bnplPlan = body.quote;
+        if (!bnplPlan.expiresAt || Date.parse(bnplPlan.expiresAt) <= Date.now()
+          || !bnplPlan.priceFetchedAt || Date.now() - Date.parse(bnplPlan.priceFetchedAt) >= 30000
+          || !Number.isFinite(Date.parse(bnplPlan.expiresAt)) || !Number.isFinite(Date.parse(bnplPlan.priceFetchedAt))) {
+          return json(res, 422, { error: 'This price quote expired. Request a fresh quote before accepting.', code: 'QUOTE_EXPIRED' });
+        }
       } else if (!clientPriceAllowed(pi.mode)) {
         return json(res, 422, { error: 'a sealed BNPL quote is required in live mode', code: 'QUOTE_REQUIRED' });
       } else {
@@ -3271,26 +3343,21 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
   // Origination breaker (reserve ratio + oracle volatility): a paused
   // book refuses new BNPL exposure explicitly instead of widening the tail.
   if (bnplPlan) {
-    const oracleNow = assessOracleVolatility({ samplesUsd: getPriceHistorySnapshot() });
-    const gate = evaluateOrigination({
-      reserveUsd: String(db().bnplReserveUsd || '0'),
-      openValueUsd: openBnplValueUsd(db().facilities || []),
-      oracle: oracleNow,
-    });
-    // Enforced here on the oracle breaker alone: the reserve-ratio verdict
-    // stays advisory at creation (it is surfaced on every quote), while a
-    // volatility-critical window must never accept fresh collar exposure.
-    if (gate.pausedBy === 'ORACLE_VOLATILITY') {
-      return json(res, 422, { error: 'BNPL origination is paused by the oracle volatility breaker', code: 'ORIGINATION_PAUSED', origination: gate });
+    const gate = originationGate(bnplPlan.valueUsd);
+    if (!gate.acceptsNewOriginations) {
+      return json(res, 422, { error: 'New plans are paused: the collected reserve cannot cover this plan and the open installments.', code: 'ORIGINATION_PAUSED', origination: gate });
     }
   }
+
   const profile = computeProfile(ctx.session.username);
   const terms = facilityTermsFor(profile, purpose, amountPi);
   if (!terms.eligible) {
     return json(res, 403, { error: 'not eligible for a facility at this time', code: 'NOT_ELIGIBLE', eligibility: terms });
   }
   const tenant = defaultTenant();
-  const parts = splitAmount(Math.round(amountPi * 100) / 100, trancheCount);
+  const parts = bnplPlan ? priceInstallments({ facility: { bnplPlan }, tranches: bnplPlan.tranches,
+    priceNowUsd: bnplPlan.referencePriceUsd }).lines.map(t => t.amountPi)
+    : splitAmount(Math.round(amountPi * 100) / 100, trancheCount);
   const facilityId = newId('facility');
   const tranches = parts.map((part, i) => {
     const invoice = {
@@ -3324,7 +3391,7 @@ route('POST', '/api/finance/facilities', async (req, res, ctx) => {
     idemKey: idemKeyOf(req) || undefined,
     payerWallet: ctx.session.walletAddress || ctx.session.wallet_address || null,
     purpose,
-    totalPi: Math.round(amountPi * 100) / 100,
+    totalPi: bnplPlan ? Number(sumPiAmounts(parts.map(String))) : Math.round(amountPi * 100) / 100,
     tranches,
     status: 'active',
     collateralPi: terms.collateralPi,
@@ -3874,7 +3941,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
     let priceSourcesUsed = null;
     let priceFetchedAt = null;
     let priceDispersionBps = 0;
-    if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
+    if (pi.mode !== 'live' && process.env.PI_BNPL_REFERENCE_PRICE_USD) {
       referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
       priceSource = 'SERVER_ENV';
     } else if (body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '') {
@@ -3913,6 +3980,8 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
       // sets them. A platform-funded profile adds its term-length uplift.
       feeBps: quoteFeeBps(termResolution, requestedTranches || 0),
     });
+    plan.priceFetchedAt = priceFetchedAt || new Date().toISOString();
+    plan.expiresAt = new Date(Math.min(Date.now(), Date.parse(plan.priceFetchedAt)) + 30000).toISOString();
     const reserveUsd = String(db().bnplReserveUsd || '0');
     const creditProfile = computeProfile(ctx.session.username);
     const pendingParts = [];
@@ -3932,7 +4001,7 @@ route('POST', '/api/bnpl/quote', async (req, res, ctx) => {
     // Dynamic oracle breaker: rolling price dispersion + venue disagreement
     // can pause new originations before reserve losses accumulate.
     const oracleBreaker = assessOracleVolatility({ samplesUsd: getPriceHistorySnapshot(), dispersionBps: priceDispersionBps });
-    const origination = evaluateOrigination({ reserveUsd, openValueUsd, oracle: oracleBreaker });
+    const origination = originationGate(plan.valueUsd, oracleBreaker);
     const preview =
       body.priceNowUsd != null
         ? settleInstallment({
@@ -4201,8 +4270,9 @@ route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
   }
   let referencePriceUsd;
   let priceSource;
+  let priceFetchedAt = new Date().toISOString();
   try {
-    if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
+    if (pi.mode !== 'live' && process.env.PI_BNPL_REFERENCE_PRICE_USD) {
       referencePriceUsd = resolveReferencePrice(body.referencePriceUsd, process.env.PI_BNPL_REFERENCE_PRICE_USD);
       priceSource = 'SERVER_ENV';
     } else if (body.referencePriceUsd != null && String(body.referencePriceUsd).trim() !== '') {
@@ -4211,6 +4281,7 @@ route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
     } else {
       const live = await getPiPriceUsd();
       referencePriceUsd = live.priceUsd;
+      priceFetchedAt = new Date(live.fetchedAt).toISOString();
       priceSource = live.source === 'MEDIAN' ? 'MULTI_SOURCE_LIVE' : `${live.source}_LIVE`;
     }
     const preview = buildMerchantPayoutPreview({
@@ -4234,6 +4305,8 @@ route('POST', '/api/bnpl/direct-deal', async (req, res, ctx) => {
       valueUsd: preview.totalValueUsd,
       referencePriceUsd,
       priceSource,
+      priceFetchedAt,
+      expiresAt: new Date(Date.parse(priceFetchedAt) + 30000).toISOString(),
       tranches: termMonths,
       feeBps: preview.fees.engineFeeBps,
       feeUsd: preview.fees.engineFeeUsd,
@@ -4266,6 +4339,11 @@ route('POST', '/api/bnpl/direct-deal/accept', async (req, res, ctx) => {
   }
   const sellerProfile = directDealSellerProfile(deal.sellerKey);
   if (!sellerProfile) return json(res, 422, { error: 'seller profile no longer exists', code: 'SELLER_PROFILE_REQUIRED' });
+  if (!deal.expiresAt || !Number.isFinite(Date.parse(deal.expiresAt)) || Date.parse(deal.expiresAt) <= Date.now()) {
+    return json(res, 422, { error: 'The deal price expired. Ask the buyer for a fresh proposal.', code: 'QUOTE_EXPIRED' });
+  }
+  const gate = originationGate(deal.valueUsd);
+  if (!gate.acceptsNewOriginations) return json(res, 422, { error: 'New plans are paused until the collected reserve is sufficient.', code: 'ORIGINATION_PAUSED', origination: gate });
   const amountPi = Number(usdToPiAtPrice({ valueUsd: deal.valueUsd, priceUsd: deal.referencePriceUsd }));
   if (!Number.isFinite(amountPi) || amountPi <= 0 || amountPi > 10000) {
     return json(res, 422, { error: 'deal value converts outside the facility limit', code: 'INVALID_DIRECT_DEAL' });
@@ -4388,18 +4466,21 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
   const pending = (facility.tranches || []).filter((t) => t.status !== 'paid').sort((a, b) => a.seq - b.seq);
   if (!pending.length) return json(res, 409, { error: 'nothing left to settle early', code: 'NOTHING_TO_SETTLE_EARLY' });
   const mode = String(body.mode || 'next') === 'all' ? 'all' : 'next';
+  let priced;
+  try { priced = await priceFacilityLines(facility, mode === 'next' ? [pending[0]] : pending); }
+  catch (err) { return json(res, 502, { error: err.message, code: err.code || 'PRICE_UNAVAILABLE' }); }
   if (mode === 'next') {
     const t = pending[0];
     return json(res, 200, {
       mode,
       earlySettlementFeePi: '0',
       policy: 'no-early-settlement-penalty',
-      tranche: { seq: t.seq, amountPi: t.amountPi, dueDate: t.dueDate, invoiceId: t.invoiceId },
+      tranche: { seq: t.seq, amountPi: priced.totalPi, dueDate: t.dueDate, invoiceId: t.invoiceId },
       remainingTranches: pending.length,
       firstPayPath: `/app?invoice=${t.invoiceId}`,
     });
   }
-  const remainingPi = Math.round(pending.reduce((sum, t) => sum + Number(t.amountPi || 0), 0) * 100) / 100;
+  const remainingPi = priced.totalPi;
   let payoff = (db().invoices || []).find((i) => i.kind === 'bnpl-early-payoff' && i.facilityId === facility.id && i.active);
   // A total issued before another payment is out of date: retire it.
   if (payoff && Number(payoff.amountPi) !== remainingPi) {
@@ -4412,6 +4493,8 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
       label: `Early payoff — all remaining installments`.slice(0, 120),
       memo: `Early payoff for facility ${facility.id}`.slice(0, 120),
       amountPi: remainingPi,
+      tranchesCovered: pending.map(t => t.seq),
+      payoffLines: priced.lines,
       kind: 'bnpl-early-payoff',
       active: true,
       tenantId: defaultTenant().id,
@@ -4422,6 +4505,9 @@ route('POST', '/api/bnpl/early-settle', async (req, res, ctx) => {
     db().invoices.unshift(payoff);
     save();
   }
+  payoff.tranchesCovered = pending.map(t => t.seq);
+  payoff.payoffLines = priced.lines;
+  save();
   event('facility.early_payoff_requested', { facilityId: facility.id, mode, remainingPi, actor: ctx.session.username });
   json(res, 200, {
     mode,
@@ -5902,7 +5988,7 @@ route('POST', '/api/intents', async (req, res, ctx) => {
     (i) => i.id === (ctx.body || {}).invoiceId && (!tenant || i.tenantId === tenant.id)
   );
   if (!invoice) return json(res, 404, { error: 'invoice not found in the server price book' });
-  if ((invoice.kind === 'facility-tranche' || invoice.kind === 'bnpl-early-payoff') && closedInvoiceIds().includes(invoice.id)) {
+  if (((invoice.kind === 'facility-tranche' || invoice.kind === 'direct-deal-tranche') || invoice.kind === 'bnpl-early-payoff') && closedInvoiceIds().includes(invoice.id)) {
     return json(res, 409, { error: 'this amount is already settled or out of date', code: 'INVOICE_CLOSED' });
   }
   const idemKey = idemKeyOf(req);
@@ -5918,7 +6004,7 @@ route('POST', '/api/intents', async (req, res, ctx) => {
   await withKeyLock(`invoice:${invoice.id}`, async () => {
   // Graduated facilities: a tranche invoice opens only after the previous
   // tranche settled. This is the Receipt-Backed Security tranche lock.
-  if (invoice.kind === 'facility-tranche') {
+  if ((invoice.kind === 'facility-tranche' || invoice.kind === 'direct-deal-tranche')) {
     const facility = (db().facilities || []).find((f) => f.id === invoice.facilityId);
     const tranche = facility?.tranches?.find((t) => t.invoiceId === invoice.id);
     if (facility && tranche && tranche.seq > 1) {
@@ -5931,43 +6017,28 @@ route('POST', '/api/intents', async (req, res, ctx) => {
         });
       }
     }
-    // The collar is applied when the tranche is priced, not only in the
-    // preview. Sandbox prices at the recorded reference (deterministic);
-    // live deployments use the server feed and fail closed if it is cold.
     if (facility && tranche && facility.bnplPlan) {
-      const planTranche = (facility.bnplPlan.tranches || []).find((t) => t.seq === tranche.seq);
-      if (planTranche) {
-        let priceUsd;
-        let priceSource;
-        if (process.env.PI_BNPL_REFERENCE_PRICE_USD) {
-          priceUsd = resolveReferencePrice(undefined, process.env.PI_BNPL_REFERENCE_PRICE_USD);
-          priceSource = 'SERVER_ENV';
-        } else if (pi.mode === 'live') {
-          const live = await getPiPriceUsd();
-          priceUsd = live.priceUsd;
-          priceSource = live.stale ? `${live.source}_CACHE_STALE` : live.source;
-        } else {
-          priceUsd = facility.bnplPlan.referencePriceUsd;
-          priceSource = 'REFERENCE';
-        }
-        const priced = settleInstallment({
-          trancheValueUsd: planTranche.valueUsd,
-          referencePriceUsd: facility.bnplPlan.referencePriceUsd,
-          priceNowUsd: priceUsd,
-          bandPct: facility.bnplPlan.bandPct,
-          reserveBalanceUsd: String(db().bnplReserveUsd || '0'),
-        });
-        const due = Number(priced.piDuePi);
-        if (Number.isFinite(due) && due > 0 && Math.abs(due - Number(invoice.amountPi)) > 0.0000001) {
-          invoice.amountPi = due;
-          tranche.amountPi = due;
-        }
-        const microHedgeLot = (facility.bnplMicroHedge?.lots || []).find((l) => l.seq === tranche.seq) || null;
-        invoice.collar = { ...priced, microHedge: microHedgeLot, priceSource, pricedAt: new Date().toISOString() };
+      try {
+        const priced = await priceFacilityLines(facility, [tranche]);
+        invoice.amountPi = priced.totalPi;
+        tranche.amountPi = priced.totalPi;
+        invoice.collar = priced.lines[0].collar;
         tranche.collar = invoice.collar;
         save();
-      }
+      } catch (err) { return json(res, 502, { error: err.message, code: err.code || 'PRICE_UNAVAILABLE' }); }
     }
+  }
+  if (invoice.kind === 'bnpl-early-payoff') {
+    const facility = (db().facilities || []).find(f => f.id === invoice.facilityId);
+    if (!facility || facility.borrowerUid !== ctx.session.uid) return json(res, 403, { error: 'Only the borrower may pay this plan.', code: 'NOT_THE_BORROWER' });
+    const pending = (facility.tranches || []).filter(t => t.status !== 'paid');
+    try {
+      const priced = await priceFacilityLines(facility, pending);
+      invoice.amountPi = priced.totalPi;
+      invoice.tranchesCovered = pending.map(t => t.seq);
+      invoice.payoffLines = priced.lines;
+      save();
+    } catch (err) { return json(res, 502, { error: err.message, code: err.code || 'PRICE_UNAVAILABLE' }); }
   }
   const intent = makeIntent({ invoice, uid: ctx.session.uid, username: ctx.session.username });
   if (idemKey) {

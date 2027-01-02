@@ -8,6 +8,7 @@
 // against it, then deletes the ledger — the demo store is never touched.
 
 import { spawn } from 'node:child_process';
+import { seedSandboxReserve } from './sandbox-reserve-fixture.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -66,6 +67,8 @@ function stopServer(child) {
 const dataDir = mkdtempSync(join(tmpdir(), 'cg-verify-clean-'));
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
+// Explicit test capital: creating unpaid plans no longer funds the reserve.
+seedSandboxReserve(dataDir, '100000');
 const server = startServer(port, dataDir);
 
 let code = 1;

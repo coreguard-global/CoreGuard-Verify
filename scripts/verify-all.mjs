@@ -10,6 +10,7 @@
 // disagreement, so it can gate a release or a demo rehearsal.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { seedSandboxReserve } from './sandbox-reserve-fixture.mjs';
 import { createServer as createHttpServer } from 'node:http';
 import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -4134,7 +4135,7 @@ const main = async () => {
     } catch (err) {
       coldThrew = err?.code === 'PRICE_UNAVAILABLE';
     }
-    ok('price failure falls back to honest stale cache, then fails closed', cachedPrice.stale === false && cachedPrice.cached === true && coldThrew === true);
+    ok('a fresh cached price remains usable, then a cold price fails closed', cachedPrice.stale === false && cachedPrice.cached === true && coldThrew === true);
     const priceHttp = await req('/api/bnpl/price');
     ok(
       'the live price endpoint answers honestly (fresh price or explicit unavailability)',
@@ -5302,27 +5303,11 @@ const main = async () => {
     };
     try {
       ok('the collar HTTP store starts at the reference price', await start(), httpChild.tail());
-      // Fund the volatility reserve with eight unrelated $50 plans: each
-      // credits 30% of the 2.5% fee (0.375 USD), so a full 3 USD top-up is
-      // payable when the price drops below the collar floor.
-      let funded = 0;
-      for (let i = 1; i <= 8; i += 1) {
-        const funder = await signIn(`collar_http_funder_${i}`, httpBase);
-        const funderQuote = await req('/api/bnpl/quote', {
-          method: 'POST',
-          cookie: funder.cookie,
-          base: httpBase,
-          body: { amountUsd: '50', tranches: 2, referencePriceUsd: '1' },
-        });
-        const funderFacility = await req('/api/finance/facilities', {
-          method: 'POST',
-          cookie: funder.cookie,
-          base: httpBase,
-          body: { purpose: 'purchase', amountPi: 50, tranches: 2, bnplValueUsd: '50', referencePriceUsd: '1', quote: funderQuote.json?.plan, pq: funderQuote.json?.pq },
-        });
-        if (funderQuote.status === 200 && funderFacility.status === 201) funded += 1;
-      }
-      ok('eight reserve-funding plans are created over HTTP', funded === 8, `funded=${funded}`);
+      // Old tests "funded" the reserve by creating eight unpaid plans.
+      // Those are no longer funds. Use explicit sandbox capital instead.
+      await stop();
+      seedSandboxReserve(httpDir, '3');
+      ok('an explicit 3 USD sandbox reserve is seeded (not unpaid fees)', await start(), httpChild.tail());
       const seller = await signIn('collar_http_seller', httpBase);
       const buyer = await signIn('collar_http_buyer', httpBase);
       const profile = await req('/api/partners/settlement-profile', {

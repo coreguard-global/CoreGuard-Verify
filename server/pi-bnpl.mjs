@@ -222,10 +222,14 @@ export function assessOracleVolatility({ samplesUsd = [], dispersionBps = 0 } = 
   };
 }
 
-export function evaluateOrigination({ reserveUsd = '0', openValueUsd = '0', oracle = null } = {}) {
+export function evaluateOrigination({ reserveUsd = '0', fundedUsd = null, openValueUsd = '0', newValueUsd = '0', oracle = null } = {}) {
   const reserve = toMicro(reserveUsd || '0', 'reserveUsd');
+  // Only collected money covers exposure, and it must cover the plan being
+  // requested as well as what is already open.
+  const funded = fundedUsd == null ? reserve : toMicro(fundedUsd, 'fundedUsd');
   const open = toMicro(openValueUsd || '0', 'openValueUsd');
-  const ratioBps = open === 0n ? 10000 : Number((reserve * 10000n) / open);
+  const exposure = open + toMicro(newValueUsd || '0', 'newValueUsd');
+  const ratioBps = exposure === 0n ? 10000 : Number((funded * 10000n) / exposure);
   let status = ratioBps >= BNPL_DEFAULTS.healthyRatioBps ? 'HEALTHY' : ratioBps >= BNPL_DEFAULTS.thinRatioBps ? 'THIN' : 'PAUSED';
   const reasons =
     status === 'PAUSED'
@@ -244,7 +248,9 @@ export function evaluateOrigination({ reserveUsd = '0', openValueUsd = '0', orac
     pausedBy: oracleCritical ? 'ORACLE_VOLATILITY' : status === 'PAUSED' ? 'RESERVE_RATIO' : null,
     reserveRatioBps: ratioBps,
     reserveUsd: fromMicro(reserve),
+    fundedReserveUsd: fromMicro(funded),
     openValueUsd: fromMicro(open),
+    maxNewPlanUsd: maxNewPlanUsd({ fundedUsd: fromMicro(funded), openValueUsd: fromMicro(open) }),
     oracle: oracle || null,
     reasons,
   };
@@ -571,4 +577,67 @@ export function reserveContributionFor({ valueUsd, feeBps = BNPL_DEFAULTS.feeBps
   const share = validatePct('reserveSharePctOfFee', reserveSharePctOfFee, 0, 100);
   const feeTotal = (total * BigInt(fee) + 5000n) / 10000n;
   return fromMicro((feeTotal * BigInt(share)) / 100n);
+}
+
+/** Largest new plan value the collected reserve can still cover. */
+export function maxNewPlanUsd({ fundedUsd = '0', openValueUsd = '0' } = {}) {
+  const ceiling = (toMicro(fundedUsd || '0', 'fundedUsd') * 10000n) / BigInt(BNPL_DEFAULTS.thinRatioBps);
+  const open = toMicro(openValueUsd || '0', 'openValueUsd');
+  return fromMicro(ceiling > open ? ceiling - open : 0n);
+}
+
+/**
+ * Reserve that is actually collected. Each plan books its reserve share when
+ * it is created, before the buyer pays anything, so the share of the still
+ * unpaid installments is not money and is taken out here.
+ */
+export function fundedReserveUsd({ reserveUsd = '0', facilities = [] } = {}) {
+  let pending = 0n;
+  for (const f of facilities || []) {
+    const booked = f?.reserveContributionUsd
+      ?? f?.settlementInstruction?.fees?.reserveContributionUsd
+      ?? f?.bnplPlan?.totals?.reserveContributionUsd
+      ?? '0';
+    const contribution = toMicro(String(booked), 'reserveContributionUsd');
+    const tranches = Array.isArray(f?.tranches) ? f.tranches : [];
+    const unpaid = tranches.filter((t) => t && t.status !== 'paid').length;
+    if (!contribution || !unpaid) continue;
+    pending += ceilDiv(contribution * BigInt(unpaid), BigInt(tranches.length));
+  }
+  const reserve = toMicro(reserveUsd || '0', 'reserveUsd');
+  return fromMicro(reserve > pending ? reserve - pending : 0n);
+}
+
+const toStroops = (pi) => {
+  const [whole, frac = ''] = Number(pi).toFixed(7).split('.');
+  return BigInt(whole) * STROOP + BigInt(frac);
+};
+
+/**
+ * Price a set of unpaid installments at one price. Paying one installment and
+ * paying all of them both come through here, so the "pay all" total is always
+ * the exact sum of the individual amounts.
+ */
+export function priceInstallments({ facility, tranches, priceNowUsd = null, reserveBalanceUsd = '0' } = {}) {
+  let reserve = String(reserveBalanceUsd || '0');
+  let total = 0n;
+  const lines = (tranches || []).map((tranche) => {
+    const planned = (facility?.bnplPlan?.tranches || []).find((t) => t.seq === tranche.seq);
+    let collar = null;
+    let amountPi = Number(tranche.amountPi);
+    if (planned) {
+      collar = settleInstallment({
+        trancheValueUsd: planned.valueUsd,
+        referencePriceUsd: facility.bnplPlan.referencePriceUsd,
+        priceNowUsd,
+        bandPct: facility.bnplPlan.bandPct,
+        reserveBalanceUsd: reserve,
+      });
+      reserve = collar.reserveAfterUsd;
+      amountPi = Number(collar.piDuePi);
+    }
+    total += toStroops(amountPi);
+    return { seq: tranche.seq, amountPi, collar };
+  });
+  return { lines, totalPi: Number(fromStroops(total)) };
 }

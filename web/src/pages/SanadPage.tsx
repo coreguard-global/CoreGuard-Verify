@@ -132,6 +132,8 @@ export default function SanadPage() {
 
   const [bnplQuery, setBnplQuery] = useState<{ amountUsd: string; tranches: string; referencePriceUsd: string; merchantId?: string; mallId?: string } | null>(null);
   const [bnplPlan, setBnplPlan] = useState<any>(null);
+  const [bnplPaused, setBnplPaused] = useState(false);
+  const [bnplQuoteError, setBnplQuoteError] = useState(false);
   const [bnplPq, setBnplPq] = useState<any>(null);
   const [bnplBusy, setBnplBusy] = useState(false);
   const [bnplCreditLine, setBnplCreditLine] = useState<any>(null);
@@ -165,6 +167,8 @@ export default function SanadPage() {
         });
         if (alive) {
           setBnplPlan(res.plan || null);
+          setBnplPaused(res.origination?.acceptsNewOriginations === false);
+          setBnplQuoteError(false);
           setBnplPq(res.pq || null);
           setBnplCreditLine(res.creditLine || null);
           setQuotePrice(res.plan ? {priceUsd: res.plan.referencePriceUsd, source: res.priceSource || '', sourcesUsed: res.priceSourcesUsed || [], fetchedAt: res.priceFetchedAt || undefined, stale: /STALE/.test(res.priceSource || '')} : null);
@@ -175,7 +179,7 @@ export default function SanadPage() {
           }
         }
       } catch {
-        if (alive) setBnplPlan(null);
+        if (alive) { setBnplPlan(null); setBnplQuoteError(true); }
       }
     })();
     return () => {
@@ -206,7 +210,7 @@ export default function SanadPage() {
     if (!bnplPlan || bnplBusy) return;
     setBnplBusy(true);
     try {
-      const amountPi = Math.round((Number(bnplPlan.valueUsd) / Number(bnplPlan.referencePriceUsd)) * 100) / 100;
+      const amountPi = Number((Number(bnplPlan.valueUsd) / Number(bnplPlan.referencePriceUsd)).toFixed(7));
       await api('/api/finance/facilities', {
         method: 'POST',
         body: {
@@ -405,7 +409,7 @@ export default function SanadPage() {
                 <div className="showcase-name">Buy Now, Pay Later — in Pi only</div>
               </div>
               <div className="showcase-body">
-                {user && bnplPlan ? (
+                {user && bnplQuoteError ? <p role="alert">{t("The price quote is unavailable. Request a fresh quote before accepting.")}</p> : user && bnplPlan ? (
                   <>
                     <p className="small muted mt-8">
                       {bnplPlan.tranches.length} × {bnplPlan.tranches[0].valueUsd} USD · up to {bnplPlan.tranches[0].maxPiAtFloor} Pi per
@@ -422,7 +426,7 @@ export default function SanadPage() {
                       </>
                     )}
                     <div className="field mt-14"><label htmlFor="bnpl-item-title">{t('Product name')}</label><input id="bnpl-item-title" maxLength={120} value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder={t('Name of the product you are buying')} /><p className="small muted">{t('Saved with this purchase, even if the store changes its listing later.')}</p></div>
-                    <TrustContract plan={issuedTrustPlan(bnplPlan, quoteCollateral)} price={quotePrice} onAccept={() => void confirmBnpl()} acceptLabel={t('Create my plan')} busy={bnplBusy} />
+                    <TrustContract plan={issuedTrustPlan(bnplPlan, quoteCollateral)} price={quotePrice} blockedReason={bnplPaused ? "New plans are paused until the reserve is sufficient. Existing installments can still be paid." : undefined} onAccept={() => void confirmBnpl()} acceptLabel={t('Create my plan')} busy={bnplBusy} />
                   </>
                 ) : (
                   <>
@@ -518,6 +522,7 @@ export default function SanadPage() {
                         })}
                         {g.source === 'facility' && !isOwed && Number(g.outstandingPi || 0) > 0 && (
                           <div className="flex flex-wrap mt-8" style={{ gap: 8 }}>
+                            <p className="small muted">{t("Pay all uses the same price and limits as each remaining installment. The amount is recalculated before payment; no early-settlement fee is added.")}</p>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"

@@ -33,11 +33,11 @@ export default function TrustPage() {
     <section className="trust-sec" id="price"><h2>{t('Pi-only settlement. Transparent reference value.')}</h2><PriceSourceCard price={price} />
       <p>{t('Some venues quote PI/USDT and others PI/USD. USDT quotes are treated as a USD reference, not as settlement or a promise of a fixed exchange rate.')}</p>
       <p>{t('The system can use a configured reference feed at signing. Otherwise it uses available spot sources. The issued plan records the binding source and time; this public price card is not a binding quote.')}</p>
-      <div className="trust-rule">{t('If all price feeds fail, the existing last-known price fallback remains. A stale price is labelled with its actual timestamp. There is currently no maximum cache age: do not treat stale data as a current market price.')}</div>
+      <div className="trust-rule">{t('Prices are valid for 30 seconds. If the sources fail after that, no plan or payment is priced from the old quote. Request a fresh quote before accepting.')}</div>
     </section>
     <section className="trust-sec" id="review"><h2>{t('Credit model: independent review required')}</h2>
       <p>{t('The credit model is awaiting independent review before commercial launch. No independent audit, credit licence or approval is claimed here.')}</p>
-      <p>{t('A 20% price band bounds the Pi amount in both directions. A 2.5% seller fee puts 30% of that fee in the reserve, about $0.75 per $100. The reserve ratio is reported with each quote but does not block new plans today; a critical price-volatility signal can pause them when enough price samples exist.')}</p>
+      <p>{t('A 20% price band bounds Pi in both directions. The seller fee allocates 30% to the reserve. New plans are refused when the available reserve covers less than 5% of existing and proposed exposure. Unpaid fee allocations are not available funds.')}</p>
       <p>{t('The reserve is not unlimited insurance. Below the band it supports the seller toward an 80% value floor only to the extent funds exist. An unfunded residual is reported, never hidden or promised away.')}</p>
       <p>{t('Price-source disagreement, single-source resolution, stale prices, funding adequacy, consumer protection and local credit requirements must be reviewed before commercial use. These disclosures do not change existing payment rules.')}</p>
     </section>

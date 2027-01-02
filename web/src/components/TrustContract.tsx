@@ -75,6 +75,7 @@ export function TrustContract({
   acceptLabel,
   acceptHref,
   busy,
+  blockedReason,
 }: {
   plan: TrustPlan;
   price: PriceInfo | null;
@@ -83,6 +84,7 @@ export function TrustContract({
   acceptLabel?: string;
   acceptHref?: string;
   busy?: boolean;
+  blockedReason?: string;
 }) {
   useLangTick();
   const [seen, setSeen] = useState(false);
@@ -92,7 +94,7 @@ export function TrustContract({
   const collar = plan.kind === 'collar';
   const showUsd = plan.scenarioPrice > 0;
   const first = plan.rows[0];
-  const locked = !(seen && agreed);
+  const locked = !(seen && agreed) || !!blockedReason;
 
   return (
     <section className="trust-contract" aria-label={t('Plan terms before you commit')}>
@@ -238,7 +240,8 @@ export function TrustContract({
               {acceptLabel || t('Accept plan')}
             </button>
           )}
-          {locked && <span className="tc-fine">{t('Open the worst case and confirm it to continue.')}</span>}
+          {blockedReason && <p className="tc-warn" role="status">{t(blockedReason)}</p>}
+          {locked && !blockedReason && <span className="tc-fine">{t('Open the worst case and confirm it to continue.')}</span>}
         </div>
       )}
     </section>
