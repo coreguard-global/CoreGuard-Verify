@@ -18,7 +18,7 @@
  * not encrypt the plan, because a plan is not secret.
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -73,8 +73,20 @@ function createKeys() {
 
 function keys() {
   if (cachedKeys) return cachedKeys;
-  const existing = readKeys();
-  const stored = existing || createKeys();
+  // Serverless filesystems are read-only and local key files do not
+  // coordinate instances. Derive purpose- and network-separated plan keys.
+  const seed = String(process.env.PI_BNPL_PLAN_SEED_HEX || process.env.PI_PQ_RECEIPT_SEED_HEX || '').trim().toLowerCase();
+  let stored;
+  if (seed) {
+    if (!/^[0-9a-f]{64}$/.test(seed)) throw new Error('BNPL plan signing seed must be 32 bytes of hex');
+    const network = String(process.env.PI_NETWORK || 'testnet').toLowerCase();
+    const derive = role => createHmac('sha256', Buffer.from(seed, 'hex'))
+      .update(`coreguard/bnpl-plan/v1/${network}/${role}`).digest('hex');
+    stored = { v: 1, ed25519SeedHex: derive('ed25519'), mldsaSeedHex: derive('mldsa65') };
+  } else {
+    if (process.env.VERCEL) throw new Error('A stable BNPL signing seed must be configured for this deployment');
+    stored = readKeys() || createKeys();
+  }
   const issuer = ed25519IssuerFromSeedHex(stored.ed25519SeedHex);
   const mldsa = mldsaKeyGen({ parameterSet: "ML-DSA-65", seedHex: stored.mldsaSeedHex });
   cachedKeys = {

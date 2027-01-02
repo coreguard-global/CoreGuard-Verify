@@ -13,6 +13,8 @@ This is an internal implementation/test report, not an independent credit review
 - Collar facility amounts retain seven-decimal precision instead of being rounded to two decimals before repricing.
 - The buyer sees the updated price-age and reserve rules; a paused quote cannot be accepted in the screen. New explanatory text has translations for all six non-English language packs, with English as the default.
 
+- Live checking also found plan signing attempted to write a new key file on Vercel’s read-only filesystem. Plan keys now derive from the existing private deployment seed with purpose and network separation. No new secret or real Pi transfer is needed, and receipt-signing keys remain unchanged.
+
 ## Reproducible checks
 
 Run against disposable local sandbox state only:
